@@ -1,0 +1,83 @@
+using Engram.Web.Components;
+using Engram.Web.Services;
+using Engram.Web.ViewModels;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// Blazor services
+builder.Services
+    .AddRazorComponents()
+    .AddInteractiveServerComponents();
+
+// API configuration
+var apiKey = builder.Configuration["EngramWeb:ApiKey"];
+
+if (string.IsNullOrWhiteSpace(apiKey) || apiKey.Length < 32)
+{
+    throw new InvalidOperationException(
+        "Set EngramWeb__ApiKey to your existing Engram API key.");
+}
+
+// API client
+builder.Services
+    .AddHttpClient<IEngramApiClient, EngramApiClient>(client =>
+    {
+        client.BaseAddress =
+            new Uri("http://127.0.0.1:5000/");
+
+        client.DefaultRequestHeaders.Add(
+            "X-Api-Key",
+            apiKey);
+
+        client.Timeout = TimeSpan.FromSeconds(15);
+    })
+    .ConfigurePrimaryHttpMessageHandler(() =>
+        new HttpClientHandler
+        {
+            AllowAutoRedirect = false,
+            UseProxy = false,
+            UseCookies = false
+        });
+
+// ViewModels
+builder.Services.AddTransient<DashboardViewModel>();
+
+var app = builder.Build();
+
+// Exception handling
+if (!app.Environment.IsDevelopment())
+{
+    app.UseExceptionHandler(
+        "/Error",
+        createScopeForErrors: true);
+}
+
+// Restrict access to the local management interface
+app.Use(async (context, next) =>
+{
+    if (context.Request.Host.Host != "127.0.0.1")
+    {
+        context.Response.StatusCode = 400;
+        return;
+    }
+
+    var origin = context.Request.Headers["Origin"].ToString();
+
+    if (!string.IsNullOrEmpty(origin) &&
+        origin != "http://127.0.0.1:5001")
+    {
+        context.Response.StatusCode = 403;
+        return;
+    }
+
+    await next(context);
+});
+
+app.UseAntiforgery();
+
+app.MapStaticAssets();
+
+app.MapRazorComponents<App>()
+    .AddInteractiveServerRenderMode();
+
+app.Run("http://127.0.0.1:5001");

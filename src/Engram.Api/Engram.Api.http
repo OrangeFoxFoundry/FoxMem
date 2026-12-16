@@ -1,0 +1,6 @@
+@Engram.Api_HostAddress = http://localhost:5169
+
+GET {{Engram.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

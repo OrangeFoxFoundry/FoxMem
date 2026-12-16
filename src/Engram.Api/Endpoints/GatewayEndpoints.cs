@@ -1,0 +1,254 @@
+using System.Text.Json.Nodes;
+using Engram.Application.Memory;
+using Engram.Providers.Abstractions;
+using Microsoft.AspNetCore.Http.Features;
+using Engram.Api.BackgroundServices;
+
+namespace Engram.Api.Endpoints;
+
+public static class GatewayEndpoints
+{
+    private const string UserId = "local";
+
+    public static IEndpointRouteBuilder MapGatewayEndpoints(
+        this IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/v1");
+
+        group.MapGet("/models", GetModelsAsync);
+        group.MapPost("/chat/completions", ChatAsync);
+
+        return app;
+    }
+
+    private static Task GetModelsAsync(
+        ILlmProvider provider,
+        HttpContext context)
+    {
+        return ForwardAsync(
+            context,
+            ct => provider.GetModelsAsync(ct));
+    }
+
+private static async Task ChatAsync(
+    JsonObject request,
+    MemoryContextBuilder memoryBuilder,
+    ILlmProvider provider,
+    MemoryLearningQueue learningQueue,
+    HttpContext context,
+    ILoggerFactory loggerFactory,
+    CancellationToken cancellationToken)
+    {
+        if (request["messages"] is not JsonArray messages ||
+            messages.Count == 0)
+        {
+            await WriteErrorAsync(
+                context,
+                400,
+                "A non-empty messages array is required.");
+
+            return;
+        }
+
+        var model = GetString(request["model"]);
+
+        var learningText = messages[messages.Count - 1] is JsonObject finalMessage &&
+        GetString(finalMessage["role"]) == "user"
+        ? GetString(finalMessage["content"]): null;
+
+        var latestUserMessage = messages
+            .OfType<JsonObject>()
+            .LastOrDefault(message =>
+                GetString(message["role"]) == "user");
+
+        var query = ExtractText(
+            latestUserMessage?["content"]);
+
+        var memoryContext = await memoryBuilder.BuildAsync(
+            UserId,
+            query,
+            cancellationToken);
+
+        if (!string.IsNullOrWhiteSpace(memoryContext))
+        {
+            if (messages[0] is JsonObject first &&
+                GetString(first["role"]) == "system")
+            {
+                var existing = GetString(first["content"]);
+
+                if (existing is null)
+                {
+                    await WriteErrorAsync(
+                        context,
+                        400,
+                        "System message must contain plain text.");
+
+                    return;
+                }
+
+                first["content"] =
+                    $"{existing}\n\n{memoryContext}";
+            }
+            else
+            {
+                messages.Insert(0, new JsonObject
+                {
+                    ["role"] = "system",
+                    ["content"] = memoryContext
+                });
+            }
+
+            loggerFactory
+                .CreateLogger("Engram.Gateway")
+                .LogInformation(
+                    "Injected {CharacterCount} characters of memory context.",
+                    memoryContext.Length);
+        }
+
+        var forwarded = await ForwardAsync(context, ct => provider.ChatAsync(request, ct));
+
+        if (forwarded &&
+            learningQueue.Enabled &&
+            !string.IsNullOrWhiteSpace(model) &&
+            !string.IsNullOrWhiteSpace(learningText) &&
+            learningText.Length <= 4000)
+        {
+            var queued = learningQueue.TryEnqueue(
+                new MemoryLearningJob(
+                    UserId,
+                    model,
+                    learningText));
+
+            if (!queued)
+            {
+                loggerFactory
+                    .CreateLogger("Engram.Gateway")
+                    .LogWarning(
+                        "Memory learning queue is full.");
+            }
+        }
+    }
+
+    private static string? GetString(JsonNode? node)
+    {
+        return node is JsonValue value &&
+               value.TryGetValue<string>(out var text)
+            ? text
+            : null;
+    }
+
+    private static string ExtractText(JsonNode? content)
+    {
+        if (GetString(content) is { } text)
+            return text;
+
+        if (content is JsonArray parts)
+        {
+            return string.Join(" ",
+                parts.OfType<JsonObject>()
+                    .Where(part =>
+                        GetString(part["type"]) == "text")
+                    .Select(part =>
+                        GetString(part["text"]))
+                    .OfType<string>());
+        }
+
+        return string.Empty;
+    }
+
+    private static async Task<bool> ForwardAsync(
+        HttpContext context,
+        Func<CancellationToken, Task<HttpResponseMessage>> send)
+    {
+        using var timeout =
+            CancellationTokenSource.CreateLinkedTokenSource(
+                context.RequestAborted);
+
+        timeout.CancelAfter(TimeSpan.FromMinutes(10));
+
+        var ct = timeout.Token;
+
+        try
+        {
+            using var response = await send(ct);
+
+            context.Response.StatusCode =
+                (int)response.StatusCode;
+
+            context.Response.ContentType =
+                response.Content.Headers.ContentType?.ToString()
+                ?? "application/json";
+
+            context.Response.Headers.CacheControl = "no-store";
+
+            context.Features
+                .Get<IHttpResponseBodyFeature>()
+                ?.DisableBuffering();
+
+            await using var stream =
+                await response.Content.ReadAsStreamAsync(ct);
+                
+
+            var buffer = new byte[8192];
+
+            while (true)
+            {
+                var bytesRead = await stream.ReadAsync(
+                    buffer.AsMemory(), ct);
+
+                if (bytesRead == 0)
+                    break;
+
+                await context.Response.Body.WriteAsync(
+                    buffer.AsMemory(0, bytesRead), ct);
+
+                await context.Response.Body.FlushAsync(ct);
+
+                return response.IsSuccessStatusCode;
+            }
+        }
+        catch (OperationCanceledException)
+            when (context.RequestAborted.IsCancellationRequested)
+        {
+            // The client disconnected.
+        }
+        catch (OperationCanceledException)
+        {
+            if (context.Response.HasStarted)
+                context.Abort();
+            else
+                await WriteErrorAsync(
+                    context, 504, "LLM provider timed out.");
+        }
+        catch (Exception ex)
+            when (ex is HttpRequestException or IOException)
+        {
+            if (context.Response.HasStarted)
+                context.Abort();
+            else
+                await WriteErrorAsync(
+                    context, 502, "LLM provider is unavailable.");
+        }
+
+        return false;
+    }
+
+    private static Task WriteErrorAsync(
+        HttpContext context,
+        int statusCode,
+        string message)
+    {
+        context.Response.StatusCode = statusCode;
+
+        return context.Response.WriteAsJsonAsync(
+            new
+            {
+                error = new
+                {
+                    message,
+                    type = "engram_gateway_error"
+                }
+            },
+            cancellationToken: context.RequestAborted);
+    }
+}

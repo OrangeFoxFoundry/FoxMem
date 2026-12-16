@@ -1,0 +1,325 @@
+﻿using Microsoft.Data.Sqlite;
+
+namespace Engram.Storage.Sqlite;
+
+internal static class SqliteSchema
+{
+    private const int CurrentVersion = 5;
+
+    public static void Initialise(string connectionString)
+    {
+        using var connection = new SqliteConnection(connectionString);
+        connection.Open();
+
+        using var command = connection.CreateCommand();
+
+        command.CommandText = "PRAGMA journal_mode = WAL;";
+        command.ExecuteScalar();
+
+        using var transaction = connection.BeginTransaction();
+
+        command.Transaction = transaction;
+        command.CommandText = "PRAGMA user_version;";
+
+        var version = Convert.ToInt32(command.ExecuteScalar());
+
+        if (version > CurrentVersion)
+        {
+            throw new InvalidOperationException(
+                $"Unsupported database version: {version}");
+        }
+
+        if (version == 0)
+        {
+            MigrateToVersion1(command);
+            version = 1;
+        }
+
+        if (version < 2)
+        {
+            MigrateToVersion2(command);
+            version = 2;
+        }
+
+        if (version < 3)
+        {
+            MigrateToVersion3(connection, transaction);
+            version = 3;
+        }
+
+        if (version == 3)
+        {
+            MigrateToVersion4(connection, transaction);
+            version = 4;
+        }
+
+        if (version == 4)
+        {
+            MigrateToVersion5(connection, transaction);
+            version = 5;
+        }
+
+        transaction.Commit();
+    }
+
+    private static void MigrateToVersion1(SqliteCommand command)
+    {
+        command.CommandText = """
+            CREATE TABLE IF NOT EXISTS memories (
+                id TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                content TEXT NOT NULL,
+                type INTEGER NOT NULL,
+                subject TEXT,
+                tags TEXT NOT NULL DEFAULT '[]',
+                importance REAL NOT NULL
+                    CHECK (importance BETWEEN 0 AND 1),
+                confidence REAL NOT NULL
+                    CHECK (confidence BETWEEN 0 AND 1),
+                is_pinned INTEGER NOT NULL DEFAULT 0,
+                source_conversation_id TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                expires_at TEXT,
+
+                PRIMARY KEY (user_id, id)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_memories_subject
+                ON memories(user_id, subject);
+
+            CREATE INDEX IF NOT EXISTS idx_memories_type
+                ON memories(user_id, type);
+
+            CREATE INDEX IF NOT EXISTS idx_memories_updated
+                ON memories(user_id, updated_at);
+
+            PRAGMA user_version = 1;
+            """;
+
+        command.ExecuteNonQuery();
+    }
+
+    private static void MigrateToVersion2(SqliteCommand command)
+    {
+        command.CommandText = """
+            CREATE VIRTUAL TABLE memories_fts USING fts5(
+                memory_id UNINDEXED,
+                user_id UNINDEXED,
+                content,
+                subject,
+                tags,
+                tokenize = 'unicode61'
+            );
+
+            INSERT INTO memories_fts (
+                memory_id, user_id, content, subject, tags
+            )
+            SELECT id, user_id, content, subject, tags
+            FROM memories;
+
+            CREATE TRIGGER memories_fts_insert
+            AFTER INSERT ON memories
+            BEGIN
+                INSERT INTO memories_fts (
+                    memory_id, user_id, content, subject, tags
+                )
+                VALUES (
+                    new.id,
+                    new.user_id,
+                    new.content,
+                    new.subject,
+                    new.tags
+                );
+            END;
+
+            CREATE TRIGGER memories_fts_delete
+            AFTER DELETE ON memories
+            BEGIN
+                DELETE FROM memories_fts
+                WHERE memory_id = old.id
+                  AND user_id = old.user_id;
+            END;
+
+            CREATE TRIGGER memories_fts_update
+            AFTER UPDATE ON memories
+            BEGIN
+                DELETE FROM memories_fts
+                WHERE memory_id = old.id
+                  AND user_id = old.user_id;
+
+                INSERT INTO memories_fts (
+                    memory_id, user_id, content, subject, tags
+                )
+                VALUES (
+                    new.id,
+                    new.user_id,
+                    new.content,
+                    new.subject,
+                    new.tags
+                );
+            END;
+
+            PRAGMA user_version = 2;
+            """;
+
+        command.ExecuteNonQuery();
+    }
+
+    private static void MigrateToVersion3(SqliteConnection connection,SqliteTransaction transaction)
+    {
+        using var command = connection.CreateCommand();
+
+        command.Transaction = transaction;
+
+        command.CommandText = """
+            CREATE TABLE memory_embeddings (
+                user_id TEXT NOT NULL,
+                memory_id TEXT NOT NULL,
+                embedding_space_id TEXT NOT NULL,
+                dimensions INTEGER NOT NULL,
+                vector BLOB NOT NULL,
+                content_hash TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+
+                PRIMARY KEY (
+                    user_id,
+                    memory_id,
+                    embedding_space_id
+                ),
+
+                FOREIGN KEY (user_id, memory_id)
+                    REFERENCES memories(user_id, id)
+                    ON DELETE CASCADE,
+
+                CHECK (dimensions > 0),
+                CHECK (length(vector) = dimensions * 4)
+            );
+
+            CREATE INDEX idx_memory_embeddings_space
+            ON memory_embeddings (
+                user_id,
+                embedding_space_id
+            );
+
+            CREATE TRIGGER memory_embeddings_after_delete
+            AFTER DELETE ON memories
+            BEGIN
+                DELETE FROM memory_embeddings
+                WHERE user_id = OLD.user_id
+                AND memory_id = OLD.id;
+            END;
+
+            CREATE TRIGGER memory_embeddings_after_update
+            AFTER UPDATE OF content, subject, tags ON memories
+            WHEN OLD.content IS NOT NEW.content
+            OR OLD.subject IS NOT NEW.subject
+            OR OLD.tags IS NOT NEW.tags
+            BEGIN
+                DELETE FROM memory_embeddings
+                WHERE user_id = OLD.user_id
+                AND memory_id = OLD.id;
+            END;
+
+            PRAGMA user_version = 3;
+            """;
+
+        command.ExecuteNonQuery();
+    }
+
+    private static void MigrateToVersion4(SqliteConnection connection,SqliteTransaction transaction)
+    {
+        using var command = connection.CreateCommand();
+
+        command.Transaction = transaction;
+
+        command.CommandText = """
+            CREATE TABLE memory_candidates (
+                id TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                subject TEXT NOT NULL,
+                content TEXT NOT NULL,
+                type TEXT NOT NULL
+                    CHECK (type IN (
+                        'semantic',
+                        'episodic',
+                        'procedural'
+                    )),
+                tags TEXT NOT NULL,
+                evidence TEXT NOT NULL,
+                importance REAL NOT NULL
+                    CHECK (importance BETWEEN 0 AND 1),
+                status TEXT NOT NULL DEFAULT 'pending'
+                    CHECK (status IN (
+                        'pending',
+                        'approved',
+                        'rejected'
+                    )),
+                created_at TEXT NOT NULL,
+                reviewed_at TEXT NULL,
+
+                PRIMARY KEY (user_id, id)
+            );
+
+            CREATE INDEX ix_memory_candidates_user_status
+                ON memory_candidates (
+                    user_id,
+                    status,
+                    created_at
+                );
+
+            CREATE UNIQUE INDEX ux_memory_candidates_pending
+                ON memory_candidates (
+                    user_id,
+                    subject,
+                    content
+                )
+                WHERE status = 'pending';
+
+            PRAGMA user_version = 4;
+            """;
+
+        command.ExecuteNonQuery();
+    }
+
+    private static void MigrateToVersion5(
+    SqliteConnection connection,
+    SqliteTransaction transaction)
+    {
+        using var command = connection.CreateCommand();
+
+        command.Transaction = transaction;
+
+        command.CommandText = """
+            CREATE TABLE memory_candidate_resolutions (
+                user_id TEXT NOT NULL,
+                candidate_id TEXT NOT NULL,
+
+                recommendation TEXT NOT NULL
+                    CHECK (recommendation IN (
+                        'review_new',
+                        'review_duplicate',
+                        'review_additional',
+                        'review_conflict',
+                        'review_uncertain'
+                    )),
+
+                comparison_limit_reached INTEGER NOT NULL
+                    CHECK (comparison_limit_reached IN (0, 1)),
+
+                generated_at TEXT NOT NULL,
+                comparisons TEXT NOT NULL,
+
+                PRIMARY KEY (user_id, candidate_id),
+
+                FOREIGN KEY (user_id, candidate_id)
+                    REFERENCES memory_candidates (user_id, id)
+                    ON DELETE CASCADE
+            );
+
+            PRAGMA user_version = 5;
+            """;
+
+        command.ExecuteNonQuery();
+    }
+}

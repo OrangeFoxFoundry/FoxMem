@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.0-rc.1.25451.107" />
+    <PackageReference Include="Microsoft.OpenApi" Version="2.7.5" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Engram.Core\Engram.Core.csproj" />
+    <ProjectReference Include="..\Engram.Storage.Sqlite\Engram.Storage.Sqlite.csproj" />
+    <ProjectReference Include="..\Engram.Application\Engram.Application.csproj" />
+    <ProjectReference Include="..\Engram.Providers\Engram.Providers.csproj" />
+  </ItemGroup>
+
+</Project>
