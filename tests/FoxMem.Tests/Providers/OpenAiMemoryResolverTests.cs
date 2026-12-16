@@ -31,7 +31,7 @@ public sealed class OpenAiMemoryResolverTests
             Subject: "preferences.editor",
             Content: "Neovim is the user's preferred IDE.",
             Type: "semantic",
-            Tags: ["programming", "rider", "ide"],
+            Tags: ["programming", "neovim", "ide"],
             Evidence: "Neovim is my preferred IDE.",
             Importance: 0.8,
             Status: "pending",

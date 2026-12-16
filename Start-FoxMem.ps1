@@ -4,9 +4,9 @@ param(
     [switch]$SkipModels,
     [switch]$EnableLearning,
     [switch]$NoBrowser,
-    [string]$LlamaServer = '<local-llama-server-path>',
-    [string]$ChatModel = '<local-chat-model-path>',
-    [string]$EmbeddingModel = '<local-embedding-model-path>'
+    [string]$LlamaServer = $env:FOXMEM_LLAMA_SERVER,
+    [string]$ChatModel = $env:FOXMEM_CHAT_MODEL,
+    [string]$EmbeddingModel = $env:FOXMEM_EMBEDDING_MODEL
 )
 
 $ErrorActionPreference = 'Stop'
@@ -61,6 +61,23 @@ function Get-LocalApiKey {
         ConvertFrom-SecureString |
         Set-Content -LiteralPath $keyPath -Encoding ASCII -NoNewline
     return $key
+}
+
+function Resolve-ModelPath {
+    param(
+        [string]$Path,
+        [string]$ParameterName,
+        [string]$EnvironmentVariable
+    )
+
+    if ([string]::IsNullOrWhiteSpace($Path)) {
+        throw "Set -$ParameterName or the $EnvironmentVariable environment variable to a file path."
+    }
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        throw "File not found for -$ParameterName. Check your local configuration."
+    }
+
+    return (Resolve-Path -LiteralPath $Path).ProviderPath
 }
 
 function Assert-PortFree {
@@ -147,9 +164,9 @@ try {
     if (-not $SkipModels) {
         Assert-PortFree 8080
         Assert-PortFree 8081
-        foreach ($file in @($LlamaServer, $ChatModel, $EmbeddingModel)) {
-            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "File not found: $file" }
-        }
+        $LlamaServer = Resolve-ModelPath $LlamaServer 'LlamaServer' 'FOXMEM_LLAMA_SERVER'
+        $ChatModel = Resolve-ModelPath $ChatModel 'ChatModel' 'FOXMEM_CHAT_MODEL'
+        $EmbeddingModel = Resolve-ModelPath $EmbeddingModel 'EmbeddingModel' 'FOXMEM_EMBEDDING_MODEL'
     }
 
     New-Item -ItemType Directory -Path $stateDir, $logDir -Force | Out-Null

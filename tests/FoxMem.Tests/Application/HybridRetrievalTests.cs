@@ -59,13 +59,13 @@ public sealed class HybridRetrievalTests
                 provider,
                 0.60);
 
-            var rider = CreateMemory(
+            var neovim = CreateMemory(
                 "User prefers using Neovim.");
 
             var gpu = CreateMemory(
                 "User owns an AMD graphics card.");
 
-            await store.UpsertAsync(rider, ct);
+            await store.UpsertAsync(neovim, ct);
             await store.UpsertAsync(gpu, ct);
 
             // Index the existing memories.
@@ -88,7 +88,7 @@ public sealed class HybridRetrievalTests
 
             var match = Assert.Single(results);
 
-            Assert.Equal(rider.Id, match.Memory.Id);
+            Assert.Equal(neovim.Id, match.Memory.Id);
             Assert.Equal(1.0, match.Score, precision: 6);
 
             // Capture the original embedding.
@@ -98,15 +98,15 @@ public sealed class HybridRetrievalTests
                 ct);
 
             var oldEmbedding = embeddings.Single(
-                embedding => embedding.MemoryId == rider.Id);
+                embedding => embedding.MemoryId == neovim.Id);
 
             // Update the memory.
-            rider = rider with
+            neovim = neovim with
             {
                 Content = "User prefers Visual Studio Code."
             };
 
-            await store.UpsertAsync(rider, ct);
+            await store.UpsertAsync(neovim, ct);
 
             // Simulate an outdated indexing operation
             // finishing after the memory was updated.
@@ -139,19 +139,19 @@ public sealed class HybridRetrievalTests
     {
         var ct = TestContext.Current.CancellationToken;
 
-        var rider = CreateMemory("Rider");
+        var neovim = CreateMemory("Neovim");
         var gpu = CreateMemory("GPU");
         var other = CreateMemory("Other");
 
         var keyword = new StubRetriever(
         [
             new MemorySearchResult(gpu, 0.0002),
-            new MemorySearchResult(rider, 0.0001)
+            new MemorySearchResult(neovim, 0.0001)
         ]);
 
         var semantic = new StubRetriever(
         [
-            new MemorySearchResult(rider, 0.9),
+            new MemorySearchResult(neovim, 0.9),
             new MemorySearchResult(other, 0.7)
         ]);
 
@@ -163,7 +163,7 @@ public sealed class HybridRetrievalTests
             "local", "test", 10, ct);
 
         Assert.Equal(
-            new[] { rider.Id, gpu.Id, other.Id },
+            new[] { neovim.Id, gpu.Id, other.Id },
             results.Select(result => result.Memory.Id));
 
         Assert.True(results[0].Score > results[1].Score);
@@ -174,7 +174,7 @@ public sealed class HybridRetrievalTests
     {
         var ct = TestContext.Current.CancellationToken;
 
-        var memory = CreateMemory("Rider");
+        var memory = CreateMemory("Neovim");
 
         var keyword = new StubRetriever(
         [
@@ -193,7 +193,7 @@ public sealed class HybridRetrievalTests
             _ => fallbackCount++);
 
         var results = await hybrid.SearchAsync(
-            "local", "Rider", 10, ct);
+            "local", "Neovim", 10, ct);
 
         var result = Assert.Single(results);
 
@@ -237,7 +237,7 @@ public sealed class HybridRetrievalTests
 
             return Task.FromResult<float[]>(
                 text.Contains(
-                    "Rider",
+                    "Neovim",
                     StringComparison.OrdinalIgnoreCase)
                     ? [1f, 0f, 0f]
                     : [0f, 1f, 0f]);

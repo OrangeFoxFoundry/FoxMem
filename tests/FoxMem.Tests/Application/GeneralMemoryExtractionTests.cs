@@ -62,7 +62,7 @@ public sealed class GeneralMemoryExtractionTests
             "equipment.3d_printer",
             "User owns a Creality Ender-3 V3.",
             "semantic",
-            ["3d printing", "bambu"],
+            ["3d printing", "creality"],
             message,
             0.8);
 

@@ -82,7 +82,7 @@ public sealed class OpenAiGeneralMemoryExtractor : IGeneralMemoryExtractor
                     "subject": "equipment.3d_printer",
                     "content": "User owns a Creality Ender-3 V3.",
                     "type": "semantic",
-                    "tags": ["3d printing", "bambu lab", "a1"],
+                    "tags": ["3d printing", "creality", "ender-3"],
                     "evidence": "I own a Creality Ender-3 V3",
                     "importance": 0.8
                 }

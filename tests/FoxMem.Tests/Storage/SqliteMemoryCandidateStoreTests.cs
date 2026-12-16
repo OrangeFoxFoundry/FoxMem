@@ -47,7 +47,7 @@ public sealed class SqliteMemoryCandidateStoreTests : IDisposable
             "equipment.3d_printer",
             "User owns a Creality Ender-3 V3.",
             "semantic",
-            ["3d printing", "bambu", "a1"],
+            ["3d printing", "creality", "ender-3"],
             "I own a Creality Ender-3 V3.",
             0.8,
             "pending",
@@ -75,7 +75,7 @@ public sealed class SqliteMemoryCandidateStoreTests : IDisposable
             await _memories.GetAllAsync("local", ct));
 
         Assert.Empty(
-            await _memories.SearchAsync("local", "Bambu", 5, ct));
+            await _memories.SearchAsync("local", "Creality", 5, ct));
     }
 
     [Fact]
@@ -124,7 +124,7 @@ public sealed class SqliteMemoryCandidateStoreTests : IDisposable
         Assert.NotNull(reviewed.ReviewedAt);
 
         var search = await _memories.SearchAsync(
-            "local", "Bambu", 5, ct);
+            "local", "Creality", 5, ct);
 
         Assert.Single(search);
         Assert.Equal(candidate.Id, search[0].Memory.Id);

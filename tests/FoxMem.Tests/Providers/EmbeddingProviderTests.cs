@@ -20,10 +20,10 @@ public sealed class EmbeddingProviderTests
     [Theory]
     [InlineData(
         EmbeddingPurpose.Document,
-        "search_document: Rider")]
+        "search_document: Neovim")]
     [InlineData(
         EmbeddingPurpose.Query,
-        "search_query: Rider")]
+        "search_query: Neovim")]
     public async Task EmbedAsync_AppliesCorrectPrefix(
         EmbeddingPurpose purpose,
         string expectedInput)
@@ -42,7 +42,7 @@ public sealed class EmbeddingProviderTests
             Options);
 
         var result = await provider.EmbedAsync(
-            "Rider",
+            "Neovim",
             purpose,
             TestContext.Current.CancellationToken);
 
@@ -91,7 +91,7 @@ public sealed class EmbeddingProviderTests
 
         await Assert.ThrowsAsync<InvalidDataException>(
             () => provider.EmbedAsync(
-                "Rider",
+                "Neovim",
                 EmbeddingPurpose.Document,
                 TestContext.Current.CancellationToken));
     }
