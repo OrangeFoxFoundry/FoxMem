@@ -1,0 +1,29 @@
+name: Code quality
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore
+        run: dotnet restore FoxMem.slnx
+      - name: Check braces
+        run: dotnet format style FoxMem.slnx --diagnostics IDE0011 --severity info --verify-no-changes --no-restore
+      - name: Check formatting
+        run: dotnet format whitespace FoxMem.slnx --verify-no-changes --no-restore
+      - name: Build
+        run: dotnet build FoxMem.slnx --no-restore
+      - name: Test
+        run: dotnet test FoxMem.slnx --no-build

@@ -1,0 +1,192 @@
+@page "/memories"
+@namespace FoxMem.Web.Components.Pages
+@using FoxMem.Web.Services
+@using FoxMem.Web.ViewModels
+@using Microsoft.AspNetCore.Components.Web
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject IFoxMemApiClient Api
+
+<PageTitle>FoxMem - Memories</PageTitle>
+
+<div class="page-heading">
+    <div>
+        <h1>Memories</h1>
+    </div>
+    <button type="button" class="foxmem-button" @onclick="RefreshAsync" disabled="@ViewModel.IsLoading">
+        @(ViewModel.IsLoading ? "Refreshing..." : "↻ Refresh")
+    </button>
+</div>
+
+@if (ViewModel.IsLoading)
+{
+    <div class="foxmem-panel" role="status">Loading memories...</div>
+}
+else if (ViewModel.Error is not null)
+{
+    <div class="error-panel" role="alert">
+        <h3>Unable to load memories</h3>
+        <p>@ViewModel.Error</p>
+        <button type="button" class="foxmem-button" @onclick="RefreshAsync">Retry</button>
+    </div>
+}
+else
+{
+    var visible = ViewModel.VisibleMemories;
+
+    <div class="stats-grid">
+        <div class="stat-card">
+            <div class="stat-label">Active memories</div>
+            <div class="stat-value">@ViewModel.ActiveCount</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Pinned active memories</div>
+            <div class="stat-value">@ViewModel.PinnedCount</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Expired memories</div>
+            <div class="stat-value">@ViewModel.ExpiredCount</div>
+        </div>
+    </div>
+
+    <section class="foxmem-panel memory-browser">
+        <div class="section-heading">
+            <div>
+                <h2>Stored memories</h2>
+                <p class="muted">Filter stored memories without invoking an inference model.</p>
+            </div>
+            <span class="foxmem-tag">@visible.Count of @ViewModel.Memories.Count</span>
+        </div>
+
+        <div class="memory-filters">
+            <label class="memory-field memory-search">
+                <span>Search</span>
+                <input type="search" placeholder="Content, subject or tag..."
+                       @bind="ViewModel.SearchText" @bind:event="oninput" />
+            </label>
+            <label class="memory-field">
+                <span>Subject</span>
+                <select @bind="ViewModel.SubjectFilter">
+                    <option value="">All subjects</option>
+                    @foreach (var subject in ViewModel.Subjects)
+                    {
+                        <option value="@subject">@subject</option>
+                    }
+                </select>
+            </label>
+            <label class="memory-field">
+                <span>Type</span>
+                <select @bind="ViewModel.TypeFilter">
+                    <option value="">All types</option>
+                    @foreach (var type in ViewModel.Types)
+                    {
+                        <option value="@type">@type</option>
+                    }
+                </select>
+            </label>
+            <label class="memory-field">
+                <span>Status</span>
+                <select @bind="ViewModel.StatusFilter">
+                    <option value="active">Active</option>
+                    <option value="expired">Expired</option>
+                    <option value="all">All statuses</option>
+                </select>
+            </label>
+            <label class="memory-field">
+                <span>Sort by</span>
+                <select @bind="ViewModel.SortBy">
+                    <option value="updated">Recently updated</option>
+                    <option value="oldest">Oldest updated</option>
+                    <option value="importance">Importance</option>
+                    <option value="confidence">Confidence</option>
+                    <option value="subject">Subject A–Z</option>
+                </select>
+            </label>
+        </div>
+        <div class="memory-filter-actions">
+            <label class="memory-check"><input type="checkbox" @bind="ViewModel.PinnedOnly" /> Pinned only</label>
+            <button type="button" class="foxmem-button" @onclick="ClearFilters">Clear filters</button>
+        </div>
+
+        @if (visible.Count == 0)
+        {
+            <div class="empty-state">
+                <strong>No matching memories</strong>
+                <p>Try changing your filters.</p>
+            </div>
+        }
+        else
+        {
+            <div class="memory-table-scroll">
+                <table class="memory-table">
+                    <thead>
+                        <tr><th scope="col">Memory</th><th scope="col">Type</th><th scope="col">Importance</th><th scope="col">Confidence</th><th scope="col">Updated</th><th scope="col">Actions</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var memory in visible)
+                        {
+                            <tr @key="memory.Id">
+                                <td>
+                                    <div class="memory-subject">@(memory.Subject ?? "Uncategorised")</div>
+                                    <div class="memory-content">@memory.Content</div>
+                                    <div class="memory-tags">
+                                        @if (memory.IsPinned) { <span class="foxmem-tag">Pinned</span> }
+                                        @if (MemoriesViewModel.IsExpired(memory)) { <span class="foxmem-tag pending-tag">Expired</span> }
+                                        @foreach (var tag in memory.Tags ?? []) { <span class="foxmem-tag">@tag</span> }
+                                    </div>
+                                </td>
+                                <td><span class="foxmem-tag">@memory.Type</span></td>
+                                <td>@(memory.Importance.ToString("P0"))</td>
+                                <td>@(memory.Confidence.ToString("P0"))</td>
+                                <td>@(memory.UpdatedAt.ToLocalTime().ToString("dd MMM yyyy"))</td>
+                                <td><button type="button" class="foxmem-button" @onclick="() => ViewModel.Select(memory.Id)">Details</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+
+    @if (ViewModel.SelectedMemory is { } selected)
+    {
+        <section class="foxmem-panel memory-detail" aria-labelledby="memory-detail-title">
+            <div class="section-heading">
+                <div>
+                    <h2 id="memory-detail-title">Memory details</h2>
+                    <p class="memory-subject">@(selected.Subject ?? "Uncategorised")</p>
+                </div>
+                <button type="button" class="foxmem-button" @onclick="CloseDetails">Close</button>
+            </div>
+            <p class="memory-detail-content">@selected.Content</p>
+            <dl class="memory-detail-grid">
+                <div><dt>Type</dt><dd>@selected.Type</dd></div>
+                <div><dt>Status</dt><dd>@(MemoriesViewModel.IsExpired(selected) ? "Expired" : "Active")</dd></div>
+                <div><dt>Importance</dt><dd>@(selected.Importance.ToString("P0"))</dd></div>
+                <div><dt>Confidence</dt><dd>@(selected.Confidence.ToString("P0"))</dd></div>
+                <div><dt>Pinned</dt><dd>@(selected.IsPinned ? "Yes" : "No")</dd></div>
+                <div><dt>Created</dt><dd>@(selected.CreatedAt?.ToLocalTime().ToString("dd MMM yyyy, HH:mm") ?? "Not supplied")</dd></div>
+                <div><dt>Updated</dt><dd>@(selected.UpdatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm"))</dd></div>
+                <div><dt>Expires</dt><dd>@(selected.ExpiresAt?.ToLocalTime().ToString("dd MMM yyyy, HH:mm") ?? "Never")</dd></div>
+                <div><dt>Source conversation</dt><dd>@(selected.SourceConversationId ?? "Not supplied")</dd></div>
+                <div><dt>Memory ID</dt><dd class="memory-id">@selected.Id</dd></div>
+            </dl>
+            <div class="memory-tags">
+                @foreach (var tag in selected.Tags ?? []) { <span class="foxmem-tag">@tag</span> }
+            </div>
+        </section>
+    }
+}
+
+@code {
+    private MemoriesViewModel ViewModel = default!;
+
+    protected override Task OnInitializedAsync()
+    {
+        ViewModel = new MemoriesViewModel(Api);
+        return ViewModel.RefreshAsync();
+    }
+
+    private Task RefreshAsync() => ViewModel.RefreshAsync();
+    private void ClearFilters() => ViewModel.ClearFilters();
+    private void CloseDetails() => ViewModel.CloseDetails();
+}
