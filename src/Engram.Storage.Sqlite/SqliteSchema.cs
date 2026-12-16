@@ -4,7 +4,7 @@ namespace Engram.Storage.Sqlite;
 
 internal static class SqliteSchema
 {
-    private const int CurrentVersion = 5;
+    private const int CurrentVersion = 6;
 
     public static void Initialise(string connectionString)
     {
@@ -57,6 +57,11 @@ internal static class SqliteSchema
         {
             MigrateToVersion5(connection, transaction);
             version = 5;
+        }
+
+        if (version == 5)
+        {
+            MigrateToVersion6(connection, transaction);
         }
 
         transaction.Commit();
@@ -320,6 +325,42 @@ internal static class SqliteSchema
             PRAGMA user_version = 5;
             """;
 
+        command.ExecuteNonQuery();
+    }
+    private static void MigrateToVersion6(
+        SqliteConnection connection, SqliteTransaction transaction)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            CREATE TABLE chat_sessions (
+                user_id TEXT NOT NULL,
+                id TEXT NOT NULL,
+                title TEXT NOT NULL,
+                model TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (user_id, id)
+            );
+
+            CREATE INDEX idx_chat_sessions_recent
+                ON chat_sessions(user_id, updated_at DESC, id);
+
+            CREATE TABLE chat_messages (
+                user_id TEXT NOT NULL,
+                session_id TEXT NOT NULL,
+                sequence INTEGER NOT NULL CHECK (sequence > 0),
+                role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+                content TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                is_partial INTEGER NOT NULL DEFAULT 0 CHECK (is_partial IN (0, 1)),
+                PRIMARY KEY (user_id, session_id, sequence),
+                FOREIGN KEY (user_id, session_id)
+                    REFERENCES chat_sessions(user_id, id) ON DELETE CASCADE
+            );
+
+            PRAGMA user_version = 6;
+            """;
         command.ExecuteNonQuery();
     }
 }

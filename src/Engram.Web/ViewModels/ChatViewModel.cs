@@ -1,0 +1,237 @@
+using System.Text;
+using Engram.Web.Contracts;
+using Engram.Web.Services;
+
+namespace Engram.Web.ViewModels;
+
+public sealed class ChatViewModel(IChatApiClient api)
+{
+    public ChatSessionDto[] Sessions { get; private set; } = [];
+    public ChatSessionDto? ActiveSession { get; private set; }
+    public List<ChatMessageDto> Messages { get; } = [];
+    public string[] Models { get; private set; } = [];
+    public string SelectedModel { get; set; } = "";
+    public string Search { get; set; } = "";
+    public string Draft { get; set; } = "";
+    public bool RetrieveMemory { get; set; } = true;
+    public bool LearnMemory { get; set; } = true;
+    public bool IsBusy { get; private set; }
+    public bool IsGenerating { get; private set; }
+    public string? Error { get; private set; }
+    public string? ProviderError { get; private set; }
+    public string? Status { get; private set; }
+    public string CurrentResponse { get; private set; } = "";
+    public bool HasUnansweredPrompt => Messages.LastOrDefault()?.Role == "user";
+    public bool CanSend => !IsBusy && !HasUnansweredPrompt &&
+        !string.IsNullOrWhiteSpace(Draft) && !string.IsNullOrWhiteSpace(ActiveSession?.Model ?? SelectedModel);
+
+    public IEnumerable<ChatSessionDto> VisibleSessions => Sessions.Where(s =>
+        string.IsNullOrWhiteSpace(Search) || s.Title.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    private CancellationTokenSource? _generation;
+
+    public Task InitializeAsync() => RunAsync(async () =>
+    {
+        await RefreshSessionsAsync();
+        await RefreshModelsCoreAsync();
+    });
+
+    public Task RefreshAsync() => RunAsync(async () =>
+    {
+        await RefreshSessionsAsync();
+        if (ActiveSession is not null)
+            await OpenCoreAsync(ActiveSession.Id);
+        await RefreshModelsCoreAsync();
+    });
+
+    private async Task RefreshModelsCoreAsync()
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            Models = await api.GetModelsAsync(timeout.Token);
+            if (!Models.Contains(SelectedModel, StringComparer.Ordinal))
+                SelectedModel = Models.FirstOrDefault() ?? "";
+            ProviderError = Models.Length == 0 ? "No chat models are available." : null;
+        }
+        catch (Exception ex) when (IsExpected(ex))
+        {
+            ProviderError = "Chat provider unavailable. Start Qwen or your configured provider, then refresh.";
+            Models = [];
+            SelectedModel = "";
+        }
+    }
+
+    public void NewChat()
+    {
+        if (IsBusy) return;
+        ActiveSession = null;
+        Messages.Clear();
+        CurrentResponse = "";
+        Draft = "";
+        Error = null;
+        Status = null;
+    }
+
+    public Task OpenAsync(Guid id) => RunAsync(() => OpenCoreAsync(id));
+
+    private async Task OpenCoreAsync(Guid id)
+    {
+        var detail = await api.GetAsync(id);
+        ActiveSession = detail.Session;
+        Messages.Clear();
+        Messages.AddRange(detail.Messages);
+        Draft = "";
+        CurrentResponse = "";
+    }
+
+    public Task RenameAsync(string title) => RunAsync(async () =>
+    {
+        if (ActiveSession is null) return;
+        await api.RenameAsync(ActiveSession.Id, title);
+        ActiveSession = ActiveSession with { Title = title.Trim() };
+        await RefreshSessionsAsync();
+    });
+
+    public Task DeleteAsync() => RunAsync(async () =>
+    {
+        if (ActiveSession is null) return;
+        await api.DeleteAsync(ActiveSession.Id);
+        ActiveSession = null;
+        Messages.Clear();
+        Draft = "";
+        CurrentResponse = "";
+        await RefreshSessionsAsync();
+    });
+
+    public Task SendAsync(Func<Task> render) => RunAsync(async () =>
+    {
+        if (HasUnansweredPrompt) return;
+        var text = Draft.Trim();
+        if (text.Length == 0 || text.Length > 16000) return;
+        if (ActiveSession is null)
+        {
+            if (string.IsNullOrWhiteSpace(SelectedModel)) return;
+            ActiveSession = await api.CreateAsync(SelectedModel);
+        }
+
+        var sessionId = ActiveSession.Id;
+        var message = await api.AppendAsync(sessionId, Messages.Count, "user", text, false);
+        Messages.Add(message);
+        Draft = "";
+        await render();
+        await GenerateAsync(render);
+    });
+
+    public Task RetryAsync(Func<Task> render) => RunAsync(async () =>
+    {
+        if (HasUnansweredPrompt && ActiveSession is not null)
+            await GenerateAsync(render);
+    });
+
+    public void Stop() => _generation?.Cancel();
+
+    private async Task GenerateAsync(Func<Task> render)
+    {
+        var session = ActiveSession!;
+        var response = new StringBuilder();
+        bool partial = false;
+        CurrentResponse = "";
+        using var cts = new CancellationTokenSource();
+        _generation = cts;
+        IsGenerating = true;
+        var lastRender = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            await render();
+            // Keep the full saved transcript; send the full conversation in order.
+            // No silent truncation: providers can return a context-limit error.
+            await foreach (var chunk in api.StreamAsync(session.Model, Messages.ToArray(),
+                RetrieveMemory, LearnMemory, cts.Token))
+            {
+                if (response.Length + chunk.Length > 262144)
+                    throw new InvalidDataException("The response exceeded the storage limit.");
+                response.Append(chunk);
+                if (lastRender.ElapsedMilliseconds >= 60)
+                {
+                    CurrentResponse = response.ToString();
+                    await render();
+                    lastRender.Restart();
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            partial = true;
+            Status = cts.IsCancellationRequested ? "Response stopped." : "Response timed out.";
+        }
+        catch (Exception ex) when (IsExpected(ex))
+        {
+            partial = true;
+            Error = Describe(ex);
+        }
+        finally
+        {
+            _generation = null;
+            IsGenerating = false;
+        }
+
+        CurrentResponse = response.ToString();
+        if (string.IsNullOrWhiteSpace(CurrentResponse))
+        {
+            if (Error is null && Status is null)
+                Error = "The model produced no visible text. Retry the last message.";
+            CurrentResponse = "";
+        }
+        else
+        {
+            // Use a fresh timeout so that stopping the stream doesn't cancel persistence.
+            using var saveTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var saved = await api.AppendAsync(session.Id, Messages.Count,
+                "assistant", CurrentResponse, partial, saveTimeout.Token);
+            Messages.Add(saved);
+            CurrentResponse = "";
+        }
+
+        var detail = await api.GetAsync(session.Id);
+        ActiveSession = detail.Session;
+        Messages.Clear();
+        Messages.AddRange(detail.Messages);
+        await RefreshSessionsAsync();
+    }
+
+    private async Task RefreshSessionsAsync() => Sessions = await api.ListAsync();
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        if (IsBusy) return;
+        IsBusy = true;
+        Error = null;
+        Status = null;
+        try { await action(); }
+        catch (Exception ex) when (IsExpected(ex)) { Error = Describe(ex); }
+        finally { IsBusy = false; }
+    }
+
+    private static bool IsExpected(Exception ex) =>
+        ex is HttpRequestException or IOException or InvalidDataException or System.Text.Json.JsonException or OperationCanceledException;
+
+    private static string Describe(Exception ex) => ex switch
+    {
+        HttpRequestException { StatusCode: System.Net.HttpStatusCode.Conflict } =>
+            "This chat changed in another tab. Refresh before continuing.",
+        HttpRequestException { StatusCode: System.Net.HttpStatusCode.Unauthorized } =>
+            "FoxMem rejected the API key. Check the launcher configuration.",
+        HttpRequestException { StatusCode: System.Net.HttpStatusCode.BadRequest } =>
+            "Request rejected. Check the model's context size and the API logs.",
+        HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound } =>
+            "The conversation or model no longer exists. Start a new chat or refresh.",
+        HttpRequestException { StatusCode: not null } error =>
+            $"The API returned HTTP {(int)error.StatusCode.Value}. Check the service logs.",
+        HttpRequestException => "Cannot reach FoxMem or the chat provider. Check that the services are running.",
+        OperationCanceledException => "The request was cancelled or timed out.",
+        InvalidDataException => "The provider returned an incomplete or invalid response.",
+        IOException => "The response could not be read or saved. Refresh to check the saved conversation.",
+        _ => "The provider returned an unexpected response. Check the service logs."
+    };
+}

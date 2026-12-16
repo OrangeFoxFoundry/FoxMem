@@ -1,0 +1,102 @@
+@namespace Engram.Web.Components
+@inject IJSRuntime JS
+
+@foreach (var block in Blocks)
+{
+    if (block.Code)
+    {
+        <div class="chat-code">
+            <div class="chat-code-head">
+                <span>@(string.IsNullOrEmpty(block.Language) ? "Code" : block.Language)</span>
+                <button type="button" class="chat-copy" @onclick="() => CopyAsync(block.Text)">Copy code</button>
+            </div>
+            <pre><code>@block.Text</code></pre>
+        </div>
+    }
+    else
+    {
+        <div class="chat-prose">@RenderInline(block.Text)</div>
+    }
+}
+@if (_copied is not null)
+{
+    <span class="chat-small" role="status">@_copied</span>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Content { get; set; } = "";
+    private List<Block> Blocks { get; set; } = [];
+    private string? _copied;
+
+    protected override void OnParametersSet() => Blocks = Parse(Content);
+
+    // Intentionally restricted formatting. Razor encodes every string; user/model
+    // supplied HTML is never inserted as markup.
+    private sealed record Block(bool Code, string Language, string Text);
+    private sealed record InlinePart(int Kind, string Text);
+
+    private static List<Block> Parse(string text)
+    {
+        var result = new List<Block>();
+        var lines = text.Replace("\r\n", "\n").Split('\n');
+        var buffer = new List<string>();
+        bool code = false;
+        var language = "";
+        foreach (var line in lines)
+        {
+            var trimmed = line.TrimStart();
+            bool fence = trimmed.StartsWith("```", StringComparison.Ordinal) &&
+                (!code || string.IsNullOrWhiteSpace(trimmed[3..]));
+            if (fence)
+            {
+                if (buffer.Count > 0)
+                    result.Add(new Block(code, language, string.Join("\n", buffer)));
+                buffer.Clear();
+                code = !code;
+                language = code ? trimmed[3..].Trim() : "";
+            }
+            else buffer.Add(line);
+        }
+        if (buffer.Count > 0) result.Add(new Block(code, language, string.Join("\n", buffer)));
+        return result;
+    }
+
+    private static RenderFragment RenderInline(string text) => builder =>
+    {
+        foreach (var part in InlineParts(text))
+        {
+            if (part.Kind == 0)
+            {
+                builder.AddContent(0, part.Text);
+            }
+            else
+            {
+                builder.OpenElement(1, part.Kind == 1 ? "strong" : "code");
+                builder.AddContent(2, part.Text);
+                builder.CloseElement();
+            }
+        }
+    };
+
+    private static IEnumerable<InlinePart> InlineParts(string text)
+    {
+        // Limited bold/inline-code parsing, escaped as text by the Razor renderer.
+        var pattern = new System.Text.RegularExpressions.Regex(@"(`[^`\n]+`|\*\*[^*\n]+\*\*)");
+        int position = 0;
+        foreach (System.Text.RegularExpressions.Match match in pattern.Matches(text))
+        {
+            if (match.Index > position) yield return new InlinePart(0, text[position..match.Index]);
+            var code = match.Value.StartsWith('`');
+            var offset = code ? 1 : 2;
+            yield return new InlinePart(code ? 2 : 1, match.Value[offset..^offset]);
+            position = match.Index + match.Length;
+        }
+        if (position < text.Length) yield return new InlinePart(0, text[position..]);
+    }
+
+    private async Task CopyAsync(string text)
+    {
+        try { await JS.InvokeVoidAsync("navigator.clipboard.writeText", text); _copied = "Copied."; }
+        catch (JSException) { _copied = "Unable to copy. Select the code manually."; }
+    }
+}

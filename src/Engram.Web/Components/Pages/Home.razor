@@ -175,9 +175,10 @@ else if (ViewModel.IsConnected)
                 </p>
             </div>
 
-            <span class="engram-tag">
-                @ViewModel.PendingCandidateCount loaded
-            </span>
+            <div class="candidate-dashboard-actions">
+                <span class="engram-tag">@ViewModel.PendingCandidateCount loaded</span>
+                <a class="engram-button" href="/candidates">Review candidates</a>
+            </div>
         </div>
 
         @if (!ViewModel.HasPendingCandidates)

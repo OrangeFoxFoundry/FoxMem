@@ -1,4 +1,4 @@
-using Engram.Web.contracts;
+using Engram.Web.Contracts;
 
 namespace Engram.Web.Models;
 

@@ -1,0 +1,64 @@
+/* Candidate review — extends the existing dark workspace theme. */
+.candidate-dashboard-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.candidate-workspace { display: grid; grid-template-columns: minmax(260px, 0.85fr) minmax(0, 1.35fr); gap: 18px; align-items: start; }
+.candidate-inbox, .candidate-detail { min-width: 0; padding: 18px; }
+.candidate-filter-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 16px; }
+.candidate-filter {
+    border: 1px solid transparent; background: transparent; color: var(--muted); cursor: pointer;
+    padding: 7px 10px; font-weight: 600; font-size: 12px; border-radius: 6px;
+}
+.candidate-filter.selected { color: var(--accent); background: var(--accent-surface); border-color: #28504d; }
+.candidate-filter:hover:not(:disabled) { background: var(--surface-hover); color: var(--text); }
+.candidate-count { color: var(--muted); font-size: 11px; margin: 12px 0; }
+.candidate-list { display: flex; flex-direction: column; gap: 7px; max-height: 620px; overflow-y: auto; padding: 2px; }
+.candidate-card {
+    background: var(--sidebar); border: 1px solid var(--border); color: var(--text); padding: 13px;
+    border-radius: 8px; text-align: left; cursor: pointer; min-width: 0; overflow-wrap: anywhere; width: 100%;
+}
+.candidate-card:hover:not(:disabled), .candidate-card.selected { background: var(--surface-hover); border-color: var(--accent); }
+.candidate-card.selected { box-shadow: inset 3px 0 0 var(--accent); }
+.candidate-card-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 6px; }
+.candidate-card-content { margin-top: 7px; font-size: 13px; line-height: 1.55; }
+.candidate-list-date { font-size: 11px; color: var(--muted); margin-top: 6px; }
+.candidate-status { display: inline-flex; align-items: center; border: 1px solid var(--border); background: var(--sidebar); border-radius: 5px; padding: 2px 7px; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.candidate-status-warning { color: var(--warning); background: #302719; border-color: #514026; }
+.candidate-status-good { color: var(--accent); background: var(--accent-surface); border-color: #28504d; }
+.candidate-status-bad { color: #fca5a5; background: #391f25; border-color: #60343b; }
+.candidate-detail-empty { min-height: 340px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
+.candidate-detail-heading { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 10px; }
+.candidate-detail-heading p { font-size: 12px; margin-top: 3px; }
+.candidate-quote { background: var(--sidebar); padding: 16px; margin: 12px 0 20px; border: 1px solid var(--border); border-radius: 9px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 16px; }
+.candidate-evidence { margin: 10px 0 16px; padding: 10px 13px; color: var(--muted); border-left: 3px solid var(--accent); background: var(--sidebar); white-space: pre-wrap; overflow-wrap: anywhere; }
+.candidate-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.candidate-resolution { border-top: 1px solid var(--border); margin-top: 20px; padding-top: 18px; }
+.candidate-no-report { margin-top: 12px; font-size: 12px; }
+.candidate-report { border: 1px solid var(--border); border-radius: 8px; padding: 12px; background: var(--sidebar); margin-top: 12px; }
+.candidate-report-header { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 9px; }
+.candidate-report-header .candidate-list-date { margin: 0; }
+.candidate-warning { margin: 6px 0; font-size: 12px; color: var(--warning); }
+.candidate-comparisons { display: grid; gap: 8px; margin-top: 10px; }
+.candidate-comparison { border-top: 1px solid var(--border); padding-top: 8px; }
+.candidate-comparison p { font-size: 13px; overflow-wrap: anywhere; margin-top: 5px; }
+.candidate-alert { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; font-size: 13px; border: 1px solid var(--border); background: var(--surface); }
+.candidate-alert a { text-decoration: underline; }
+.candidate-error { color: #fca5a5; border-color: #783b40; background: #281b24; }
+.candidate-success { color: var(--accent); border-color: #28504d; background: var(--accent-surface); }
+.candidate-resolution .candidate-alert { margin: 10px 0; }
+.candidate-review-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; padding-top: 18px; margin-top: 18px; border-top: 1px solid var(--border); }
+.candidate-primary, .candidate-reject { font: inherit; font-weight: 600; border-radius: 7px; padding: 9px 14px; cursor: pointer; }
+.candidate-primary { background: var(--accent); color: #102322; border: 1px solid var(--accent); }
+.candidate-primary:hover:not(:disabled) { background: #9af5e6; }
+.candidate-reject { background: transparent; color: #fca5a5; border: 1px solid #783b40; }
+.candidate-reject:hover:not(:disabled) { background: #391f25; }
+.candidate-primary:disabled, .candidate-reject:disabled, .candidate-filter:disabled, .candidate-card:disabled { opacity: .6; cursor: default; }
+.candidate-confirm { flex: 1 0 100%; background: var(--sidebar); border: 1px solid var(--border); padding: 14px; border-radius: 8px; }
+.candidate-confirm p { margin: 5px 0 12px; font-size: 12px; color: var(--muted); }
+.candidate-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+@media (max-width: 930px) {
+    .candidate-workspace { grid-template-columns: 1fr; }
+    .candidate-list { max-height: 360px; }
+}
+@media (max-width: 650px) {
+    .candidate-meta { grid-template-columns: 1fr; }
+    .candidate-detail, .candidate-inbox { padding: 14px; }
+}

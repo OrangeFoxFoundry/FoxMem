@@ -110,6 +110,12 @@ public sealed class EngramApiFactory : WebApplicationFactory<Program>
     public sealed class StubLlmProvider : ILlmProvider
     {
         public int ChatCalls { get; private set; }
+        public static string StreamResponse =>
+            "data: {\"choices\":[{\"delta\":{\"content\":\"" +
+            new string('x', 18000) + "\"}}]}\n\n" +
+            "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n" +
+            "data: [DONE]\n\n";
+
 
         public Task<HttpResponseMessage> GetModelsAsync(
             CancellationToken cancellationToken = default)
@@ -135,6 +141,11 @@ public sealed class EngramApiFactory : WebApplicationFactory<Program>
             cancellationToken.ThrowIfCancellationRequested();
 
             ChatCalls++;
+            if (request["stream"]?.GetValue<bool>() == true)
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(StreamResponse, Encoding.UTF8, "text/event-stream")
+                });
 
             return Respond("""
                 {

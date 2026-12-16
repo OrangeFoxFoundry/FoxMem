@@ -99,6 +99,7 @@ app.MapGet("/health", () => Results.Ok(new
 
 app.MapMemoryEndpoints();
 app.MapGatewayEndpoints();
+app.MapChatSessionEndpoints();
 app.MapMemoryExtractionEndpoints();
 app.MapMemoryCandidateEndpoints();
 

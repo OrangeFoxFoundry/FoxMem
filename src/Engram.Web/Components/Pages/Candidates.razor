@@ -1,0 +1,263 @@
+@page "/candidates"
+@namespace Engram.Web.Components.Pages
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject CandidateReviewViewModel ViewModel
+
+<PageTitle>Memory candidates — FoxMem</PageTitle>
+
+<div class="page-heading">
+    <div>
+        <h1>Memory candidates</h1>
+        <p class="muted">Review learned information before it becomes a permanent memory.</p>
+    </div>
+    <button type="button" class="engram-button" disabled="@ViewModel.IsBusy" @onclick="ViewModel.RefreshAsync">
+        @(ViewModel.IsBusy ? "Working..." : "Refresh")
+    </button>
+</div>
+
+@if (ViewModel.Error is { } error)
+{
+    <div class="candidate-alert candidate-error" role="alert">@error</div>
+}
+@if (ViewModel.Notice is { } notice)
+{
+    <div class="candidate-alert candidate-success" role="status">
+        <span>@notice</span>
+        <a href="/memories">View memories</a>
+    </div>
+}
+
+<div class="candidate-workspace">
+    <section class="candidate-inbox engram-panel" aria-label="Candidate list">
+        <div class="candidate-filter-tabs" role="group" aria-label="Candidate status">
+            @foreach (var filter in Filters)
+            {
+                <button type="button" class="candidate-filter @(filter == ViewModel.StatusFilter ? "selected" : "")"
+                        aria-pressed="@(filter == ViewModel.StatusFilter ? "true" : "false")"
+                        disabled="@ViewModel.IsBusy" @onclick="() => ViewModel.SetFilterAsync(filter)">
+                    @StatusLabel(filter)
+                </button>
+            }
+        </div>
+        <label class="memory-field">
+            <span>Search loaded candidates</span>
+            <input type="search" placeholder="Content, subject, evidence or tag" @bind="ViewModel.Search" @bind:event="oninput" />
+        </label>
+        <div class="candidate-count">@ViewModel.VisibleCandidates.Count() shown · @ViewModel.Candidates.Length loaded</div>
+        @if (ViewModel.IsBusy && ViewModel.Candidates.Length == 0)
+        {
+            <div class="empty-state" role="status">Loading candidates...</div>
+        }
+        else if (!ViewModel.VisibleCandidates.Any())
+        {
+            <div class="empty-state">
+                <strong>@(ViewModel.Candidates.Length == 0 ? "No candidates in this view." : "No matching candidates.")</strong>
+                @if (ViewModel.StatusFilter == "pending")
+                {
+                    <p>Newly learned information appears here when it is ready for review.</p>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="candidate-list">
+                @foreach (var candidate in ViewModel.VisibleCandidates)
+                {
+                    <button type="button" @key="candidate.Id"
+                            class="candidate-card @(candidate.Id == ViewModel.SelectedId ? "selected" : "")"
+                            aria-pressed="@(candidate.Id == ViewModel.SelectedId ? "true" : "false")"
+                            disabled="@ViewModel.IsBusy" @onclick="() => ViewModel.SelectAsync(candidate.Id)">
+                        <div class="candidate-card-top">
+                            <span class="memory-subject">@candidate.Subject</span>
+                            <span class="candidate-status @StatusClass(candidate.Status)">@StatusLabel(candidate.Status)</span>
+                        </div>
+                        <div class="candidate-card-content">@candidate.Content</div>
+                        <div class="candidate-list-date">@FormatDate(candidate.CreatedAt)</div>
+                    </button>
+                }
+            </div>
+        }
+        <p class="section-footnote">Shows the latest 100 candidates for the selected status.</p>
+    </section>
+
+    <section class="candidate-detail engram-panel" aria-label="Candidate details">
+        @if (ViewModel.Selected is not { } selected)
+        {
+            <div class="empty-state candidate-detail-empty">
+                <div class="empty-icon">◇</div>
+                <strong>Select a candidate</strong>
+                <p>Inspect the extracted memory, its evidence, and any existing comparisons before reviewing it.</p>
+            </div>
+        }
+        else
+        {
+            <div class="candidate-detail-heading">
+                <div>
+                    <div class="memory-subject">@selected.Subject</div>
+                    <h2>Proposed memory</h2>
+                </div>
+                <span class="candidate-status @StatusClass(selected.Status)">@StatusLabel(selected.Status)</span>
+            </div>
+            <div class="candidate-quote">@selected.Content</div>
+
+            <h3>Original evidence</h3>
+            <blockquote class="candidate-evidence">@selected.Evidence</blockquote>
+
+            <dl class="memory-detail-grid candidate-meta">
+                <div><dt>Type</dt><dd>@StatusLabel(selected.Type)</dd></div>
+                <div><dt>Importance</dt><dd>@selected.Importance.ToString("P0")</dd></div>
+                <div><dt>Created</dt><dd>@FormatDate(selected.CreatedAt)</dd></div>
+                @if (selected.ReviewedAt is { } reviewed)
+                {
+                    <div><dt>Reviewed</dt><dd>@FormatDate(reviewed)</dd></div>
+                }
+            </dl>
+            @if (selected.Tags is { Length: > 0 })
+            {
+                <div class="memory-tags">
+                    @foreach (var tag in selected.Tags)
+                    {
+                        <span class="engram-tag">@tag</span>
+                    }
+                </div>
+            }
+
+            <div class="candidate-resolution">
+                <div class="candidate-detail-heading">
+                    <div>
+                        <h3>Compare with existing memories</h3>
+                        <p class="muted">An optional AI-assisted check. It never modifies memories.</p>
+                    </div>
+                    @if (selected.Status == "pending")
+                    {
+                        <button type="button" class="engram-button" disabled="@ViewModel.IsBusy" @onclick="ViewModel.ResolveAsync">
+                            @(ViewModel.IsResolving ? "Checking..." : ViewModel.Resolution is null ? "Check existing memories" : "Run check again")
+                        </button>
+                    }
+                </div>
+                @if (ViewModel.ResolutionError is { } resolutionError)
+                {
+                    <div class="candidate-alert candidate-error" role="alert">@resolutionError</div>
+                }
+                @if (ViewModel.Resolution is { } report)
+                {
+                    <div class="candidate-report">
+                        <div class="candidate-report-header">
+                            <span class="candidate-status @RecommendationClass(report.Recommendation)">
+                                @RecommendationLabel(report.Recommendation)
+                            </span>
+                            <span class="candidate-list-date">@report.Compared compared · @FormatDate(report.GeneratedAt)</span>
+                        </div>
+                        @if (report.ComparisonLimitReached)
+                        {
+                            <p class="candidate-warning">Comparison limit reached. Other relevant memories may exist.</p>
+                        }
+                        @if (report.Recommendation is "review_duplicate" or "review_conflict" or "review_uncertain")
+                        {
+                            <p class="candidate-warning">Review the existing memories carefully. This report is advisory, may be stale, and does not authorise replacement.</p>
+                        }
+                        @if (report.Comparisons is { Length: > 0 })
+                        {
+                            <div class="candidate-comparisons">
+                                @foreach (var comparison in report.Comparisons)
+                                {
+                                    <div class="candidate-comparison">
+                                        <div class="candidate-card-top">
+                                            <span class="memory-subject">@(comparison.Subject ?? "Existing memory")</span>
+                                            <span class="candidate-status @RelationshipClass(comparison.Relationship)">@StatusLabel(comparison.Relationship)</span>
+                                        </div>
+                                        <p>@(comparison.Content ?? "Memory no longer available, or content was not returned.")</p>
+                                    </div>
+                                }
+                            </div>
+                            <p class="section-footnote">Stored reports show the current text of compared memories, not a historical snapshot.</p>
+                        }
+                        else
+                        {
+                            <p class="muted">No existing memories were compared.</p>
+                        }
+                    </div>
+                }
+                else if (ViewModel.ResolutionError is null)
+                {
+                    <p class="muted candidate-no-report">No saved comparison report.</p>
+                }
+            </div>
+
+            @if (selected.Status == "pending")
+            {
+                <div class="candidate-review-actions">
+                    @if (ViewModel.ConfirmApproval is bool approve)
+                    {
+                        <div class="candidate-confirm">
+                            <strong>@(approve ? "Save this as a permanent memory?" : "Reject this proposed memory?")</strong>
+                            <p>@(approve ? "This will make the memory available for future retrieval. Existing memories will not be overwritten." : "This candidate will remain in review history, but will not become a memory.")</p>
+                            <div class="candidate-buttons">
+                                <button type="button" class="@(approve ? "candidate-primary" : "candidate-reject")"
+                                        disabled="@ViewModel.IsBusy" @onclick="ViewModel.ConfirmReviewAsync">
+                                    @(approve ? "Confirm approval" : "Confirm rejection")
+                                </button>
+                                <button type="button" class="engram-button" disabled="@ViewModel.IsBusy" @onclick="ViewModel.CancelReview">Cancel</button>
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <button type="button" class="candidate-reject" disabled="@ViewModel.IsBusy" @onclick="() => ViewModel.BeginReview(false)">Reject</button>
+                        <button type="button" class="candidate-primary" disabled="@ViewModel.IsBusy" @onclick="() => ViewModel.BeginReview(true)">Approve memory</button>
+                    }
+                </div>
+            }
+            else if (selected.Status == "approved")
+            {
+                <div class="candidate-review-actions">
+                    <span class="muted">This candidate was approved.</span>
+                    <a class="engram-button" href="/memories">View memories</a>
+                </div>
+            }
+        }
+    </section>
+</div>
+
+@code {
+    private static readonly string[] Filters = ["pending", "approved", "rejected", "all"];
+    protected override Task OnInitializedAsync() => ViewModel.RefreshAsync();
+
+    private static string FormatDate(DateTimeOffset value) => value.ToLocalTime().ToString("dd MMM yyyy, HH:mm");
+
+    private static string StatusLabel(string value) =>
+        string.IsNullOrWhiteSpace(value) ? "Unknown" : char.ToUpperInvariant(value[0]) + value[1..];
+
+    private static string StatusClass(string status) => status switch
+    {
+        "pending" => "candidate-status-warning",
+        "approved" => "candidate-status-good",
+        "rejected" => "candidate-status-bad",
+        _ => ""
+    };
+
+    private static string RecommendationLabel(string recommendation) => recommendation switch
+    {
+        "review_new" => "Potentially new",
+        "review_duplicate" => "Possible duplicate",
+        "review_additional" => "Additional information",
+        "review_conflict" => "Possible conflict",
+        "review_uncertain" => "Uncertain",
+        _ => "Unknown recommendation"
+    };
+
+    private static string RecommendationClass(string recommendation) => recommendation switch
+    {
+        "review_new" or "review_additional" => "candidate-status-good",
+        "review_conflict" => "candidate-status-bad",
+        _ => "candidate-status-warning"
+    };
+
+    private static string RelationshipClass(string relationship) => relationship switch
+    {
+        "conflict" => "candidate-status-bad",
+        "duplicate" or "uncertain" => "candidate-status-warning",
+        "additional" => "candidate-status-good",
+        _ => ""
+    };
+}

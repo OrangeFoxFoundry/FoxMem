@@ -28,6 +28,9 @@ public static class EngramServiceCollectionExtensions
         services.AddSingleton(
             new SqliteMemoryStore(connectionString));
 
+        services.AddSingleton<IChatSessionStore>(
+            _ => new SqliteChatSessionStore(connectionString));
+
         services.AddSingleton<IMemoryStore>(
             provider => provider
                 .GetRequiredService<SqliteMemoryStore>());

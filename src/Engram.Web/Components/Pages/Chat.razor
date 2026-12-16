@@ -1,0 +1,313 @@
+@page "/chat"
+@namespace Engram.Web.Components.Pages
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject ChatViewModel ViewModel
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<PageTitle>Chat — FoxMem</PageTitle>
+
+<div class="chat-workspace">
+    <aside class="chat-history" aria-label="Conversation history">
+        <div class="chat-history-top">
+            <h2>Conversations</h2>
+            <button type="button" class="chat-primary" disabled="@ViewModel.IsBusy" @onclick="NewChat">+ New chat</button>
+            <input class="chat-input" type="search" placeholder="Search by title" aria-label="Search conversations"
+                   @bind="ViewModel.Search" @bind:event="oninput" />
+        </div>
+        <div class="chat-history-list">
+            @if (!ViewModel.VisibleSessions.Any())
+            {
+                <p class="muted chat-small">@(ViewModel.Sessions.Length == 0 ? "No saved conversations yet." : "No matching conversations.")</p>
+            }
+            @foreach (var session in ViewModel.VisibleSessions)
+            {
+                <button type="button" @key="session.Id"
+                        class="chat-session @(session.Id == ViewModel.ActiveSession?.Id ? "chat-session-active" : "")"
+                        aria-current="@(session.Id == ViewModel.ActiveSession?.Id ? "true" : null)"
+                        title="@session.Title" disabled="@ViewModel.IsBusy" @onclick="() => OpenAsync(session.Id)">
+                    <span class="chat-session-title">@session.Title</span>
+                    <span class="chat-small">@DisplayDate(session.UpdatedAt)</span>
+                </button>
+            }
+        </div>
+        <button type="button" class="engram-button" disabled="@ViewModel.IsBusy" @onclick="RefreshAsync">Refresh sessions &amp; models</button>
+    </aside>
+
+    <section class="chat-main" aria-label="Chat">
+        <header class="chat-header">
+            <div class="chat-heading">
+                <h1>@(ViewModel.ActiveSession?.Title ?? "New chat")</h1>
+                @if (ViewModel.ActiveSession is { } active)
+                {
+                    <span class="chat-model-label" title="@active.Model">@active.Model</span>
+                }
+                else
+                {
+                    <label class="chat-model-label">
+                        <span>Model</span>
+                        <select class="chat-input" aria-label="Chat model" @bind="ViewModel.SelectedModel" disabled="@ViewModel.IsBusy">
+                            @if (ViewModel.Models.Length == 0)
+                            {
+                                <option value="">No models available</option>
+                            }
+                            @foreach (var model in ViewModel.Models)
+                            {
+                                <option value="@model">@model</option>
+                            }
+                        </select>
+                    </label>
+                }
+            </div>
+            @if (ViewModel.ActiveSession is not null)
+            {
+                <div class="chat-actions">
+                    <button class="engram-button" type="button" disabled="@ViewModel.IsBusy" @onclick="BeginRename">Rename</button>
+                    <button class="engram-button chat-danger" type="button" disabled="@ViewModel.IsBusy" @onclick="BeginDelete">Delete</button>
+                </div>
+            }
+        </header>
+
+        @if (_rename)
+        {
+            <div class="chat-inline-form">
+                <input class="chat-input" aria-label="New conversation title" maxlength="160" @bind="_title" @bind:event="oninput" />
+                <button type="button" class="chat-primary" disabled="@(ViewModel.IsBusy || string.IsNullOrWhiteSpace(_title))" @onclick="RenameAsync">Save</button>
+                <button type="button" class="engram-button" @onclick="CancelActions">Cancel</button>
+            </div>
+        }
+        @if (_delete)
+        {
+            <div class="chat-notice" role="alert">
+                <p>Delete this conversation and all its messages? Previously approved memories are not deleted.</p>
+                <div class="chat-actions">
+                    <button type="button" class="engram-button chat-danger" disabled="@ViewModel.IsBusy" @onclick="DeleteAsync">Delete permanently</button>
+                    <button type="button" class="engram-button" @onclick="CancelActions">Cancel</button>
+                </div>
+            </div>
+        }
+        @if (ViewModel.ProviderError is { } providerError)
+        {
+            <div class="chat-notice" role="status">@providerError</div>
+        }
+        @if (ViewModel.Error is { } error)
+        {
+            <div class="chat-notice chat-error" role="alert">@error</div>
+        }
+        @if (ViewModel.Status is { } status)
+        {
+            <div class="chat-notice" role="status">@status</div>
+        }
+
+        <div class="chat-transcript" @ref="_transcript">
+            @if (ViewModel.IsBusy && ViewModel.ActiveSession is null && !ViewModel.IsGenerating)
+            {
+                <div class="chat-empty muted" role="status">Loading...</div>
+            }
+            else if (ViewModel.Messages.Count == 0 && !ViewModel.IsGenerating)
+            {
+                <div class="chat-empty">
+                    <h2>What would you like to talk about?</h2>
+                    <p>Your conversations are saved locally. FoxMem can use your approved memories for relevant replies.</p>
+                    <div class="chat-starters">
+                        <button type="button" class="engram-button" disabled="@ViewModel.IsBusy" @onclick='() => SetDraft("What do you remember about my development preferences?")'>Recall my preferences</button>
+                        <button type="button" class="engram-button" disabled="@ViewModel.IsBusy" @onclick='() => SetDraft("Help me plan my next programming project.")'>Plan a project</button>
+                    </div>
+                </div>
+            }
+            @foreach (var message in ViewModel.Messages)
+            {
+                <article @key="message.Sequence" class="chat-message @(message.Role == "user" ? "chat-user" : "chat-assistant")">
+                    <div class="chat-message-meta">
+                        <strong>@(message.Role == "user" ? "You" : "Assistant")</strong>
+                        @if (message.IsPartial)
+                        {
+                            <span class="chat-small">Partial response</span>
+                        }
+                    </div>
+                    <div class="chat-message-body"><ChatMessageContent Content="@message.Content" /></div>
+                    <button class="chat-copy" type="button" @onclick="() => CopyAsync(message.Content)">Copy</button>
+                </article>
+            }
+            @if (ViewModel.IsGenerating || !string.IsNullOrEmpty(ViewModel.CurrentResponse))
+            {
+                <article class="chat-message chat-assistant">
+                    <div class="chat-message-meta">
+                        <strong>Assistant</strong>
+                        <span class="chat-small" role="status">@(ViewModel.IsGenerating ? "Generating..." : "Not yet saved")</span>
+                    </div>
+                    @if (ViewModel.CurrentResponse.Length == 0)
+                    {
+                        <p class="muted">Waiting for model...</p>
+                    }
+                    else
+                    {
+                        <div class="chat-message-body"><ChatMessageContent Content="@ViewModel.CurrentResponse" /></div>
+                        <button class="chat-copy" type="button" @onclick="() => CopyAsync(ViewModel.CurrentResponse)">Copy</button>
+                    }
+                </article>
+            }
+        </div>
+
+        <div class="chat-composer">
+            @if (ViewModel.HasUnansweredPrompt && !ViewModel.IsBusy)
+            {
+                <div class="chat-notice">
+                    The last message has no saved reply.
+                    <button type="button" class="engram-button" @onclick="RetryAsync">Retry response</button>
+                </div>
+            }
+            <textarea class="chat-draft" rows="3" maxlength="16000" aria-label="Message"
+                      placeholder="Message FoxMem..." @bind="ViewModel.Draft" @bind:event="oninput"
+                      disabled="@(ViewModel.IsBusy || ViewModel.HasUnansweredPrompt)"></textarea>
+            <div class="chat-composer-actions">
+                <div class="chat-memory-options">
+                    <label title="Retrieve approved memories for this reply">
+                        <input type="checkbox" @bind="ViewModel.RetrieveMemory" disabled="@ViewModel.IsBusy" />
+                        Retrieve memories
+                    </label>
+                    <label title="Allow extraction if automatic learning is enabled on the server">
+                        <input type="checkbox" @bind="ViewModel.LearnMemory" disabled="@ViewModel.IsBusy" />
+                        Learn memories
+                    </label>
+                </div>
+                @if (ViewModel.IsGenerating)
+                {
+                    <button type="button" class="engram-button" @onclick="ViewModel.Stop">Stop</button>
+                }
+                else
+                {
+                    <button type="button" class="chat-primary" disabled="@(!ViewModel.CanSend)" @onclick="SendAsync">Send</button>
+                }
+            </div>
+            <p class="chat-small">Chat history is separate from long-term memory. Learning also requires server-side enablement.</p>
+            @if (_copyStatus is not null)
+            {
+                <p class="chat-small" role="status">@_copyStatus</p>
+            }
+        </div>
+    </section>
+</div>
+
+@code {
+    private bool _rename;
+    private bool _delete;
+    private bool _disposed;
+    private string _title = "";
+    private string? _copyStatus;
+    private ElementReference _transcript;
+    private IJSObjectReference? _module;
+    private bool _scrollRequested;
+    private bool _forceScroll;
+
+    protected override Task OnInitializedAsync() => ViewModel.InitializeAsync();
+
+    private void NewChat()
+    {
+        CancelActions();
+        ViewModel.NewChat();
+    }
+
+    private async Task OpenAsync(Guid id)
+    {
+        CancelActions();
+        await ViewModel.OpenAsync(id);
+        RequestScroll(force: true);
+    }
+
+    private async Task RefreshAsync()
+    {
+        CancelActions();
+        await ViewModel.RefreshAsync();
+    }
+
+    private void SetDraft(string text) => ViewModel.Draft = text;
+    private void BeginRename() { _delete = false; _rename = true; _title = ViewModel.ActiveSession?.Title ?? ""; }
+    private void BeginDelete() { _rename = false; _delete = true; }
+    private void CancelActions() { _rename = false; _delete = false; _copyStatus = null; }
+
+    private async Task RenameAsync()
+    {
+        await ViewModel.RenameAsync(_title);
+        if (ViewModel.Error is null) _rename = false;
+    }
+
+    private async Task DeleteAsync()
+    {
+        await ViewModel.DeleteAsync();
+        if (ViewModel.Error is null) _delete = false;
+    }
+
+    private Task SendAsync()
+    {
+        CancelActions();
+        RequestScroll(force: true);
+        return ViewModel.SendAsync(RenderStreamAsync);
+    }
+
+    private Task RetryAsync()
+    {
+        RequestScroll(force: true);
+        return ViewModel.RetryAsync(RenderStreamAsync);
+    }
+
+    private Task RenderStreamAsync()
+    {
+        if (_disposed) return Task.CompletedTask;
+        RequestScroll();
+        return InvokeAsync(StateHasChanged);
+    }
+
+    private void RequestScroll(bool force = false)
+    {
+        _scrollRequested = true;
+        _forceScroll |= force;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            if (firstRender)
+                _module = await JS.InvokeAsync<IJSObjectReference>("import", "./chat.js");
+            if (_scrollRequested && _module is not null)
+            {
+                var force = _forceScroll;
+                _scrollRequested = false;
+                _forceScroll = false;
+                await _module.InvokeVoidAsync("scrollChat", _transcript, force);
+            }
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { /* Chat remains usable without auto-scroll. */ }
+    }
+
+    private async Task CopyAsync(string text)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", text);
+            _copyStatus = "Copied.";
+        }
+        catch (JSException)
+        {
+            _copyStatus = "Clipboard unavailable. Select and copy the text manually.";
+        }
+    }
+
+    private static string DisplayDate(DateTimeOffset value) =>
+        value.ToLocalTime().Date == DateTime.Today
+            ? value.ToLocalTime().ToString("HH:mm")
+            : value.ToLocalTime().ToString("dd MMM yyyy");
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        ViewModel.Stop();
+        if (_module is not null)
+        {
+            try { await _module.DisposeAsync(); }
+            catch (JSDisconnectedException) { }
+        }
+    }
+}

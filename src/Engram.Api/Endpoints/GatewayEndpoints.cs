@@ -64,10 +64,16 @@ private static async Task ChatAsync(
         var query = ExtractText(
             latestUserMessage?["content"]);
 
-        var memoryContext = await memoryBuilder.BuildAsync(
-            UserId,
-            query,
-            cancellationToken);
+        var retrieveMemory = !string.Equals(
+            context.Request.Headers["X-Engram-Retrieve"].ToString(), "false",
+            StringComparison.OrdinalIgnoreCase);
+        var learnMemory = !string.Equals(
+            context.Request.Headers["X-Engram-Learn"].ToString(), "false",
+            StringComparison.OrdinalIgnoreCase);
+
+        var memoryContext = retrieveMemory
+            ? await memoryBuilder.BuildAsync(UserId, query, cancellationToken)
+            : string.Empty;
 
         if (!string.IsNullOrWhiteSpace(memoryContext))
         {
@@ -108,6 +114,7 @@ private static async Task ChatAsync(
         var forwarded = await ForwardAsync(context, ct => provider.ChatAsync(request, ct));
 
         if (forwarded &&
+            learnMemory &&
             learningQueue.Enabled &&
             !string.IsNullOrWhiteSpace(model) &&
             !string.IsNullOrWhiteSpace(learningText) &&
@@ -204,8 +211,9 @@ private static async Task ChatAsync(
 
                 await context.Response.Body.FlushAsync(ct);
 
-                return response.IsSuccessStatusCode;
             }
+
+            return response.IsSuccessStatusCode;
         }
         catch (OperationCanceledException)
             when (context.RequestAborted.IsCancellationRequested)

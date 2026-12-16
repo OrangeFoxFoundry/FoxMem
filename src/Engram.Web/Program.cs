@@ -39,8 +39,40 @@ builder.Services
             UseCookies = false
         });
 
+// Dedicated chat client: model generation can exceed the dashboard timeout.
+builder.Services
+    .AddHttpClient<IChatApiClient, ChatApiClient>(client =>
+    {
+        client.BaseAddress = new Uri("http://127.0.0.1:5000/");
+        client.DefaultRequestHeaders.Add("X-Api-Key", apiKey);
+        client.Timeout = TimeSpan.FromMinutes(10);
+    })
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+    {
+        AllowAutoRedirect = false,
+        UseProxy = false,
+        UseCookies = false
+    });
+
+// Candidate comparison has a 30-second API deadline; allow enough time for it.
+builder.Services
+    .AddHttpClient<ICandidateReviewApiClient, CandidateReviewApiClient>(client =>
+    {
+        client.BaseAddress = new Uri("http://127.0.0.1:5000/");
+        client.DefaultRequestHeaders.Add("X-Api-Key", apiKey);
+        client.Timeout = TimeSpan.FromSeconds(45);
+    })
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+    {
+        AllowAutoRedirect = false,
+        UseProxy = false,
+        UseCookies = false
+    });
+
 // ViewModels
 builder.Services.AddTransient<DashboardViewModel>();
+builder.Services.AddTransient<ChatViewModel>();
+builder.Services.AddTransient<CandidateReviewViewModel>();
 
 var app = builder.Build();
 
