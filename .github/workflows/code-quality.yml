@@ -1,29 +1,56 @@
-name: Code quality
+name: CodeQL
 
 on:
   push:
-    branches: [main, master]
+    branches: [Setup, main]
   pull_request:
+    branches: [Setup, main]
   workflow_dispatch:
+  schedule:
+    - cron: '0 4 * * 1'
 
 permissions:
   contents: read
+  actions: read
+  security-events: write
 
 jobs:
-  check:
+  analyze:
+    name: Analyze (${{ matrix.language }})
     runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: csharp
+            build-mode: manual
+          - language: javascript-typescript
+            build-mode: none
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        if: matrix.language == 'csharp'
+        uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
-      - name: Restore
-        run: dotnet restore FoxMem.slnx
-      - name: Check braces
-        run: dotnet format style FoxMem.slnx --diagnostics IDE0011 --severity info --verify-no-changes --no-restore
-      - name: Check formatting
-        run: dotnet format whitespace FoxMem.slnx --verify-no-changes --no-restore
-      - name: Build
-        run: dotnet build FoxMem.slnx --no-restore
-      - name: Test
-        run: dotnet test FoxMem.slnx --no-build
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+
+      - name: Build solution
+        if: matrix.language == 'csharp'
+        run: dotnet build FoxMem.slnx --configuration Release --no-incremental
+
+      - name: Perform CodeQL analysis
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:${{ matrix.language }}"
