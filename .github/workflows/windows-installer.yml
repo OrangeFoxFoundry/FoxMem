@@ -1,0 +1,97 @@
+name: Windows installer
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'packaging/windows/**'
+      - 'tests/FoxMem.Tests/Desktop/**'
+      - '.github/workflows/windows-installer.yml'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Stable version without a leading v
+        type: string
+        required: true
+        default: '0.0.1'
+      draft:
+        description: Create a draft GitHub Release from main
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    env:
+      VERSION: ${{ inputs.version || '0.0.1' }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        id: dotnet
+        with:
+          dotnet-version: '10.0.x'
+      - name: Select the installed SDK
+        if: hashFiles('global.json') == ''
+        run: dotnet new globaljson --sdk-version "${{ steps.dotnet.outputs.dotnet-version }}"
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Test FoxMem
+        run: >-
+          dotnet test FoxMem.slnx -c Release -p:EnableSourceLink=false
+          -- RunConfiguration.TreatNoTestsAsError=true
+      - name: Publish, smoke test and package Windows x64
+        run: python packaging/windows/build.py "$env:VERSION"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: foxmem-win-x64
+          path: artifacts/windows/${{ env.VERSION }}/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  draft:
+    needs: build
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.draft &&
+      github.ref == 'refs/heads/main' && github.repository == 'OrangeFoxFoundry/FoxMem'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: foxmem-win-x64
+          path: release
+      - name: Verify and upload draft assets
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          sha256sum --check SHA256SUMS.txt
+          tag="v$VERSION"
+          existing=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" --jq '.[].ref')
+          if grep -Fxq "refs/tags/$tag" <<< "$existing"; then
+            echo "This tag already exists. Choose a new version."
+            exit 1
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "There is already a release for $tag."
+            exit 1
+          fi
+          gh release create "$tag" --draft --target "$GITHUB_SHA" \
+            --title "FoxMem $VERSION" \
+            --notes "Windows x64. Download the Setup.exe asset. This test build is unsigned. Model files are separate." \
+            OrangeFoxFoundry.FoxMem-win-Setup.exe \
+            "OrangeFoxFoundry.FoxMem-$VERSION-full.nupkg" releases.win.json SHA256SUMS.txt
