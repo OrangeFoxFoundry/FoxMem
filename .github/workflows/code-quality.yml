@@ -48,9 +48,9 @@ jobs:
           dotnet restore FoxMem.slnx
           -p:NuGetAudit=true -p:NuGetAuditMode=all
           -warnaserror:NU1903,NU1904
-
+          
       - name: Build solution
-        run: dotnet build FoxMem.slnx --configuration Release --no-restore
+        run: dotnet build FoxMem.slnx --configuration Release --no-restore -p:EnableSourceLink=false
 
       - name: Run tests
         id: tests
