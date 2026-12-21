@@ -1,4 +1,4 @@
-name: CodeQL
+name: FoxMem CI
 
 on:
   push:
@@ -6,27 +6,23 @@ on:
   pull_request:
     branches: [Setup, main]
   workflow_dispatch:
-  schedule:
-    - cron: '0 4 * * 1'
 
 permissions:
   contents: read
-  actions: read
-  security-events: write
+
+concurrency:
+  group: foxmem-ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  analyze:
-    name: Analyze (${{ matrix.language }})
-    runs-on: ubuntu-latest
-
+  build:
+    name: Build and test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - language: csharp
-            build-mode: manual
-          - language: javascript-typescript
-            build-mode: none
+        os: [ubuntu-latest, windows-latest, macos-latest]
 
     steps:
       - name: Checkout repository
@@ -34,23 +30,40 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup .NET
-        if: matrix.language == 'csharp'
+      - name: Install .NET 10
+        id: dotnet
         uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
 
-      - name: Initialize CodeQL
-        uses: github/codeql-action/init@v4
-        with:
-          languages: ${{ matrix.language }}
-          build-mode: ${{ matrix.build-mode }}
+      - name: Select the installed SDK on runners with multiple SDKs
+        if: hashFiles('global.json') == ''
+        run: dotnet new globaljson --sdk-version "${{ steps.dotnet.outputs.dotnet-version }}"
+
+      - name: Show SDK and runtime versions
+        run: dotnet --info
+
+      - name: Restore and audit dependencies
+        run: >-
+          dotnet restore FoxMem.slnx
+          -p:NuGetAudit=true -p:NuGetAuditMode=all
+          -warnaserror:NU1903,NU1904
 
       - name: Build solution
-        if: matrix.language == 'csharp'
-        run: dotnet build FoxMem.slnx --configuration Release --no-incremental
+        run: dotnet build FoxMem.slnx --configuration Release --no-restore
 
-      - name: Perform CodeQL analysis
-        uses: github/codeql-action/analyze@v4
+      - name: Run tests
+        id: tests
+        run: >-
+          dotnet test FoxMem.slnx --configuration Release --no-build
+          --logger trx --results-directory TestResults
+          -- RunConfiguration.TreatNoTestsAsError=true
+
+      - name: Save test results
+        if: always() && steps.tests.outcome != 'skipped' && !cancelled()
+        uses: actions/upload-artifact@v7
         with:
-          category: "/language:${{ matrix.language }}"
+          name: test-results-${{ matrix.os }}
+          path: TestResults/**/*.trx
+          if-no-files-found: error
+          retention-days: 7
