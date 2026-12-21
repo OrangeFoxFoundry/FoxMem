@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FoxMem.Api/FoxMem.Api.csproj" />
+    <Project Path="src/FoxMem.Application/FoxMem.Application.csproj" />
+    <Project Path="src/FoxMem.Core/FoxMem.Core.csproj" />
+    <Project Path="src/FoxMem.Providers/FoxMem.Providers.csproj" />
+    <Project Path="src/FoxMem.Storage.Sqlite/FoxMem.Storage.Sqlite.csproj" />
+    <Project Path="src/FoxMem.Web/FoxMem.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FoxMem.Tests/FoxMem.Tests.csproj" />
+  </Folder>
+</Solution>

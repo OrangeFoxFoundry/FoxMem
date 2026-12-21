@@ -1,0 +1,45 @@
+﻿@inherits LayoutComponentBase
+@using Microsoft.AspNetCore.Components.Routing
+
+<div class="foxmem-shell">
+    <aside class="foxmem-sidebar">
+        <a class="foxmem-brand" href="/">
+            <img class="brand-mark" src="branding/foxmem-logo.png" width="44" height="44" alt="" />
+            <div>
+                <div class="brand-name">Fox<span>Mem</span></div>
+                <div class="brand-tagline">One memory. Any model.</div>
+            </div>
+        </a>
+        <div class="nav-heading">WORKSPACE</div>
+        <nav class="foxmem-navigation" aria-label="Workspace navigation">
+            <NavLink href="/" Match="NavLinkMatch.All" ActiveClass="nav-active">
+                <span class="nav-symbol">▦</span> Overview
+            </NavLink>
+            <NavLink href="/chat" ActiveClass="nav-active">
+                <span class="nav-symbol">✦</span> Chat
+            </NavLink>
+            <NavLink href="/memories" ActiveClass="nav-active">
+                <span class="nav-symbol">▤</span> Memories
+            </NavLink>
+            <NavLink href="/candidates" ActiveClass="nav-active">
+                <span class="nav-symbol">◇</span> Candidates
+            </NavLink>
+        </nav>
+        <div class="sidebar-footer">
+            <div class="local-indicator"><span class="status-dot"></span> Local workspace</div>
+            <div class="brand-publisher">Orange Fox Foundry</div>
+            <div class="version-label">FoxMem · Development</div>
+        </div>
+    </aside>
+    <main class="foxmem-main">
+        <header class="foxmem-topbar">
+            <span>Workspace</span>
+            <span class="topbar-label">LOCAL-FIRST MEMORY</span>
+        </header>
+        <div class="foxmem-content">@Body</div>
+    </main>
+</div>
+<div id="blazor-error-ui">
+    The application connection was interrupted.
+    <a href="" class="reload">Reload</a>
+</div>
