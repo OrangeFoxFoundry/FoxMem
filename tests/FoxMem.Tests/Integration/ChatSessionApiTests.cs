@@ -1,0 +1,75 @@
+using System.Net;
+using System.Net.Http.Json;
+using FoxMem.Core.Models;
+
+namespace FoxMem.Tests.Integration;
+
+public sealed class ChatSessionApiTests
+{
+    [Fact]
+    public async Task SessionsRequireKeyAndSupportLifecycle()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var factory = new FoxMemApiFactory();
+        using var unauthenticated = factory.CreateClient();
+        using var denied = await unauthenticated.GetAsync("/api/chat-sessions", ct);
+        Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
+        using var client = factory.CreateAuthenticatedClient();
+        using var created = await client.PostAsJsonAsync("/api/chat-sessions", new { model = "test-model" }, ct);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var session = await created.Content.ReadFromJsonAsync<ChatSession>(cancellationToken: ct);
+        Assert.NotNull(session);
+        var path = $"/api/chat-sessions/{session.Id}";
+
+        using var user = await client.PostAsJsonAsync(path + "/messages",
+            new { expectedCount = 0, role = "user", content = "Hello" }, ct);
+        Assert.Equal(HttpStatusCode.OK, user.StatusCode);
+        using var stale = await client.PostAsJsonAsync(path + "/messages",
+            new { expectedCount = 0, role = "user", content = "Stale" }, ct);
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        using var invalid = await client.PostAsJsonAsync(path + "/messages",
+            new { expectedCount = 1, role = "system", content = "Invalid" }, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        using var assistant = await client.PostAsJsonAsync(path + "/messages",
+            new { expectedCount = 1, role = "assistant", content = "Hi" }, ct);
+        Assert.Equal(HttpStatusCode.OK, assistant.StatusCode);
+
+        var detail = await client.GetFromJsonAsync<ChatSessionDetail>(path, ct);
+        Assert.NotNull(detail);
+        Assert.Equal(2, detail.Messages.Count);
+        using var renamed = await client.PutAsJsonAsync(path, new { title = "My chat" }, ct);
+        Assert.Equal(HttpStatusCode.NoContent, renamed.StatusCode);
+        var sessions = await client.GetFromJsonAsync<ChatSession[]>("/api/chat-sessions", ct);
+        Assert.NotNull(sessions);
+        Assert.Single(sessions);
+        Assert.Equal("My chat", sessions[0].Title);
+        using var deleted = await client.DeleteAsync(path, ct);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        using var missing = await client.GetAsync(path, ct);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+    }
+
+    [Fact]
+    public async Task GatewayForwardsEntireStreamBeyondFirstBuffer()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var factory = new FoxMemApiFactory();
+        using var client = factory.CreateAuthenticatedClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/chat/completions")
+        {
+            Content = JsonContent.Create(new
+            {
+                model = "test-model",
+                stream = true,
+                messages = new[] { new { role = "user", content = "Hello" } }
+            })
+        };
+        request.Headers.Add("X-FoxMem-Retrieve", "false");
+        request.Headers.Add("X-FoxMem-Learn", "false");
+        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var sse = await response.Content.ReadAsStringAsync(ct);
+        Assert.Equal(FoxMemApiFactory.StubLlmProvider.StreamResponse, sse);
+        Assert.EndsWith("data: [DONE]\n\n", sse);
+    }
+}
