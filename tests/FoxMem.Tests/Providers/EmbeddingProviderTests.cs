@@ -24,30 +24,20 @@ public sealed class EmbeddingProviderTests
     [InlineData(
         EmbeddingPurpose.Query,
         "search_query: Neovim")]
-    public async Task EmbedAsync_AppliesCorrectPrefix(
-        EmbeddingPurpose purpose,
-        string expectedInput)
+    public async Task EmbedAsync_AppliesCorrectPrefix(EmbeddingPurpose purpose, string expectedInput)
     {
-        var handler = new StubHandler(
-            """{"data":[{"embedding":[0.1,0.2,0.3]}]}""");
+        var handler = new StubHandler("""{"data":[{"embedding":[0.1,0.2,0.3]}]}""");
 
         using var client = new HttpClient(handler)
         {
-            BaseAddress = new Uri(
-                "http://127.0.0.1:8081/v1/")
+            BaseAddress = new Uri("http://127.0.0.1:8081/v1/")
         };
 
-        var provider = new OpenAiEmbeddingProvider(
-            client,
-            Options);
+        var provider = new OpenAiEmbeddingProvider(client, Options);
 
-        var result = await provider.EmbedAsync(
-            "Neovim",
-            purpose,
-            TestContext.Current.CancellationToken);
+        var result = await provider.EmbedAsync("Neovim", purpose, TestContext.Current.CancellationToken);
 
-        using var request = JsonDocument.Parse(
-            handler.RequestBody!);
+        using var request = JsonDocument.Parse(handler.RequestBody!);
 
         Assert.Equal(
             expectedInput,
@@ -74,26 +64,19 @@ public sealed class EmbeddingProviderTests
         """{"data":[{"embedding":[0.1,0.2]}]}""")]
     [InlineData(
         """{"data":[{"embedding":[0,0,0]}]}""")]
-    public async Task EmbedAsync_RejectsInvalidVector(
-        string response)
+    public async Task EmbedAsync_RejectsInvalidVector(string response)
     {
         var handler = new StubHandler(response);
 
         using var client = new HttpClient(handler)
         {
-            BaseAddress = new Uri(
-                "http://127.0.0.1:8081/v1/")
+            BaseAddress = new Uri("http://127.0.0.1:8081/v1/")
         };
 
-        var provider = new OpenAiEmbeddingProvider(
-            client,
-            Options);
+        var provider = new OpenAiEmbeddingProvider(client, Options);
 
         await Assert.ThrowsAsync<InvalidDataException>(
-            () => provider.EmbedAsync(
-                "Neovim",
-                EmbeddingPurpose.Document,
-                TestContext.Current.CancellationToken));
+            () => provider.EmbedAsync("Neovim", EmbeddingPurpose.Document, TestContext.Current.CancellationToken));
     }
 
     private sealed class StubHandler(string response)
@@ -102,19 +85,14 @@ public sealed class EmbeddingProviderTests
         public string? RequestBody { get; private set; }
 
         protected override async Task<HttpResponseMessage>
-            SendAsync(
-                HttpRequestMessage request,
-                CancellationToken cancellationToken)
+            SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             RequestBody = await request.Content!
                 .ReadAsStringAsync(cancellationToken);
 
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent(
-                    response,
-                    Encoding.UTF8,
-                    "application/json")
+                Content = new StringContent(response, Encoding.UTF8, "application/json")
             };
         }
     }
