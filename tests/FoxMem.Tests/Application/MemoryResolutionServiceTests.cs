@@ -7,9 +7,7 @@ namespace FoxMem.Tests.Application;
 
 public sealed class MemoryResolutionServiceTests
 {
-    private static Memory CreateMemory(
-        string subject = "computer.gpu",
-        string userId = "local")
+    private static Memory CreateMemory(string subject = "computer.gpu", string userId = "local")
     {
         return new Memory
         {
@@ -43,27 +41,21 @@ public sealed class MemoryResolutionServiceTests
         var matching = CreateMemory();
         var related = CreateMemory("equipment.graphics_card");
 
-        var resolver = new StubResolver(
-            _ => MemoryRelationship.Duplicate);
+        var resolver = new StubResolver(_ => MemoryRelationship.Duplicate);
 
         var service = new MemoryResolutionService(
             new StubMemoryStore([matching, related]),
             new StubRetriever([related, matching]),
             resolver);
 
-        var report = await service.ResolveAsync(
-            CreateCandidate(), ct);
+        var report = await service.ResolveAsync(CreateCandidate(), ct);
 
         Assert.Equal(ReviewRecommendation.Duplicate, report.Recommendation);
         Assert.Equal(2, report.Comparisons.Count);
 
-        Assert.Equal(
-            matching.Id,
-            report.Comparisons[0].MemoryId);
+        Assert.Equal(matching.Id, report.Comparisons[0].MemoryId);
 
-        Assert.Equal(
-            related.Id,
-            report.Comparisons[1].MemoryId);
+        Assert.Equal(related.Id, report.Comparisons[1].MemoryId);
 
         Assert.Equal(2, resolver.Calls);
     }
@@ -73,17 +65,14 @@ public sealed class MemoryResolutionServiceTests
     {
         var ct = TestContext.Current.CancellationToken;
 
-        var existing = CreateMemory(
-            "possessions.graphics_card");
+        var existing = CreateMemory("possessions.graphics_card");
 
         var service = new MemoryResolutionService(
             new StubMemoryStore([existing]),
             new StubRetriever([existing]),
-            new StubResolver(
-                _ => MemoryRelationship.Duplicate));
+            new StubResolver(_ => MemoryRelationship.Duplicate));
 
-        var report = await service.ResolveAsync(
-            CreateCandidate(), ct);
+        var report = await service.ResolveAsync(CreateCandidate(), ct);
 
         Assert.Equal(ReviewRecommendation.Duplicate, report.Recommendation);
         Assert.Single(report.Comparisons);
@@ -107,8 +96,7 @@ public sealed class MemoryResolutionServiceTests
             new StubRetriever([]),
             resolver);
 
-        var report = await service.ResolveAsync(
-            CreateCandidate(), ct);
+        var report = await service.ResolveAsync(CreateCandidate(), ct);
 
         Assert.Equal(ReviewRecommendation.Conflict, report.Recommendation);
         Assert.Equal(2, report.Comparisons.Count);
@@ -126,19 +114,16 @@ public sealed class MemoryResolutionServiceTests
             ExpiresAt = DateTimeOffset.UtcNow.AddDays(-1)
         };
 
-        var foreign = CreateMemory(
-            userId: "another-user");
+        var foreign = CreateMemory(userId: "another-user");
 
-        var resolver = new StubResolver(
-            _ => MemoryRelationship.Additional);
+        var resolver = new StubResolver(_ => MemoryRelationship.Additional);
 
         var service = new MemoryResolutionService(
             new StubMemoryStore([valid, expired, foreign]),
             new StubRetriever([valid, expired, foreign]),
             resolver);
 
-        var report = await service.ResolveAsync(
-            CreateCandidate(), ct);
+        var report = await service.ResolveAsync(CreateCandidate(), ct);
 
         Assert.Equal(ReviewRecommendation.Additional, report.Recommendation);
 
