@@ -41,8 +41,7 @@ public sealed class MemoryContextBuilder
                 subject = result.Memory.Subject
             });
 
-            if (usedCharacters + entry.Length + 1 >
-                MaxContextCharacters)
+            if (usedCharacters + entry.Length + 1 > MaxContextCharacters)
             {
                 continue;
             }

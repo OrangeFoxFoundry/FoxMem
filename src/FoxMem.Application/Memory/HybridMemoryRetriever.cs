@@ -37,23 +37,13 @@ public sealed class HybridMemoryRetriever : IMemoryRetriever
 
         var candidateLimit = Math.Min(100, Math.Max(20, limit * 3));
 
-        var keywordResults =
-            await _keywordRetriever.SearchAsync(
-                userId,
-                query,
-                candidateLimit,
-                cancellationToken);
+        var keywordResults = await _keywordRetriever.SearchAsync(userId, query, candidateLimit, cancellationToken);
 
         IReadOnlyList<MemorySearchResult> semanticResults;
 
         try
         {
-            semanticResults =
-                await _semanticRetriever.SearchAsync(
-                    userId,
-                    query,
-                    candidateLimit,
-                    cancellationToken);
+            semanticResults = await _semanticRetriever.SearchAsync(userId, query, candidateLimit, cancellationToken);
         }
         catch (EmbeddingUnavailableException exception)
         {
@@ -71,8 +61,7 @@ public sealed class HybridMemoryRetriever : IMemoryRetriever
         int limit,
         params IReadOnlyList<MemorySearchResult>[] rankings)
     {
-        var combined =
-            new Dictionary<Guid, MemorySearchResult>();
+        var combined = new Dictionary<Guid, MemorySearchResult>();
 
         foreach (var ranking in rankings)
         {
@@ -89,8 +78,7 @@ public sealed class HybridMemoryRetriever : IMemoryRetriever
                     continue;
                 }
 
-                var contribution =
-                    1.0 / (RankConstant + i + 1);
+                var contribution = 1.0 / (RankConstant + i + 1);
 
                 if (combined.TryGetValue(id, out var existing))
                 {

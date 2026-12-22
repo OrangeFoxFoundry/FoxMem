@@ -37,10 +37,7 @@ public sealed class SemanticMemoryRetriever : IMemoryRetriever
             return [];
         }
 
-        var embeddings = await _vectorStore.GetAllAsync(
-            userId,
-            _provider.SpaceId,
-            cancellationToken);
+        var embeddings = await _vectorStore.GetAllAsync(userId, _provider.SpaceId, cancellationToken);
 
         if (embeddings.Count == 0)
         {
@@ -51,15 +48,11 @@ public sealed class SemanticMemoryRetriever : IMemoryRetriever
 
         try
         {
-            queryVector = await _provider.EmbedAsync(
-                query,
-                EmbeddingPurpose.Query,
-                cancellationToken);
+            queryVector = await _provider.EmbedAsync(query, EmbeddingPurpose.Query, cancellationToken);
 
             if (queryVector.Length != _provider.Dimensions)
             {
-                throw new InvalidDataException(
-                    "Unexpected query dimensions.");
+                throw new InvalidDataException("Unexpected query dimensions.");
             }
         }
         catch (Exception exception)
@@ -77,12 +70,9 @@ public sealed class SemanticMemoryRetriever : IMemoryRetriever
             throw new EmbeddingUnavailableException(exception);
         }
 
-        var memories = await _memoryStore.GetAllAsync(
-            userId,
-            cancellationToken);
+        var memories = await _memoryStore.GetAllAsync(userId, cancellationToken);
 
-        var memoryLookup = memories.ToDictionary(
-            memory => memory.Id);
+        var memoryLookup = memories.ToDictionary(memory => memory.Id);
 
         var results = new List<MemorySearchResult>();
 
@@ -97,8 +87,7 @@ public sealed class SemanticMemoryRetriever : IMemoryRetriever
                 continue;
             }
 
-            if (!memoryLookup.TryGetValue(
-                    embedding.MemoryId, out var memory))
+            if (!memoryLookup.TryGetValue(embedding.MemoryId, out var memory))
             {
                 continue;
             }
@@ -108,26 +97,21 @@ public sealed class SemanticMemoryRetriever : IMemoryRetriever
                 continue;
             }
 
-            var currentHash =
-                MemoryEmbeddingTextBuilder.ComputeHash(memory);
+            var currentHash = MemoryEmbeddingTextBuilder.ComputeHash(memory);
 
             if (embedding.ContentHash != currentHash)
             {
                 continue;
             }
 
-            var similarity = VectorSimilarity.Cosine(
-                queryVector,
-                embedding.Vector);
+            var similarity = VectorSimilarity.Cosine(queryVector, embedding.Vector);
 
             if (similarity < _minimumSimilarity)
             {
                 continue;
             }
 
-            results.Add(new MemorySearchResult(
-                memory,
-                similarity));
+            results.Add(new MemorySearchResult(memory, similarity));
         }
 
         return results

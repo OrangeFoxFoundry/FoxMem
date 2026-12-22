@@ -23,36 +23,26 @@ public sealed class RerankingMemoryRetriever : IMemoryRetriever
         _candidateLimit = candidateLimit;
     }
 
-    public async Task<IReadOnlyList<MemorySearchResult>>
-        SearchAsync(
-            string userId,
-            string query,
-            int limit = 10,
-            CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<MemorySearchResult>> SearchAsync(
+        string userId,
+        string query,
+        int limit = 10,
+        CancellationToken cancellationToken = default)
     {
-        var candidates = await _inner.SearchAsync(
-            userId,
-            query,
-            _candidateLimit,
-            cancellationToken);
+        var candidates = await _inner.SearchAsync(userId, query, _candidateLimit, cancellationToken);
 
         if (candidates.Count == 0)
         {
             return [];
         }
 
-        using var timeout =
-            CancellationTokenSource.CreateLinkedTokenSource(
-                cancellationToken);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
         timeout.CancelAfter(TimeSpan.FromSeconds(15));
 
         try
         {
-            var selected = await _reranker.RerankAsync(
-                query,
-                candidates,
-                timeout.Token);
+            var selected = await _reranker.RerankAsync(query, candidates, timeout.Token);
 
             var selectedIds = selected
                 .Select(result => result.Memory.Id)
@@ -61,9 +51,7 @@ public sealed class RerankingMemoryRetriever : IMemoryRetriever
             var now = DateTimeOffset.UtcNow;
 
             return candidates
-                .Where(result =>
-                    selectedIds.Contains(result.Memory.Id) &&
-                    !result.Memory.IsExpired(now))
+                .Where(result => selectedIds.Contains(result.Memory.Id) && !result.Memory.IsExpired(now))
                 .Take(limit)
                 .ToArray();
         }
