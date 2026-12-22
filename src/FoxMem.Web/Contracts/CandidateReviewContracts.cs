@@ -26,7 +26,7 @@ public sealed record CandidateComparison(
 
 public sealed record CandidateResolutionReport(
     Guid CandidateId,
-    string Recommendation,
+    ReviewRecommendation Recommendation,
     bool ComparisonLimitReached,
     DateTimeOffset GeneratedAt,
     int Compared,

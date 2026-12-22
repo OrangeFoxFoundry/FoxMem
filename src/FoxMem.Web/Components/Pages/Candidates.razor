@@ -153,7 +153,7 @@
                         {
                             <p class="candidate-warning">Comparison limit reached. Other relevant memories may exist.</p>
                         }
-                        @if (report.Recommendation is "review_duplicate" or "review_conflict" or "review_uncertain")
+                        @if (NeedsReview(report.Recommendation))
                         {
                             <p class="candidate-warning">Review the existing memories carefully. This report is advisory, may be stale, and does not authorise replacement.</p>
                         }
@@ -239,20 +239,23 @@
         _ => ""
     };
 
-    private static string RecommendationLabel(string recommendation) => recommendation switch
+    private static bool NeedsReview(ReviewRecommendation recommendation) =>
+        recommendation is ReviewRecommendation.Duplicate or ReviewRecommendation.Conflict or ReviewRecommendation.Uncertain;
+
+    private static string RecommendationLabel(ReviewRecommendation recommendation) => recommendation switch
     {
-        "review_new" => "Potentially new",
-        "review_duplicate" => "Possible duplicate",
-        "review_additional" => "Additional information",
-        "review_conflict" => "Possible conflict",
-        "review_uncertain" => "Uncertain",
+        ReviewRecommendation.New => "Potentially new",
+        ReviewRecommendation.Duplicate => "Possible duplicate",
+        ReviewRecommendation.Additional => "Additional information",
+        ReviewRecommendation.Conflict => "Possible conflict",
+        ReviewRecommendation.Uncertain => "Uncertain",
         _ => "Unknown recommendation"
     };
 
-    private static string RecommendationClass(string recommendation) => recommendation switch
+    private static string RecommendationClass(ReviewRecommendation recommendation) => recommendation switch
     {
-        "review_new" or "review_additional" => "candidate-status-good",
-        "review_conflict" => "candidate-status-bad",
+        ReviewRecommendation.New or ReviewRecommendation.Additional => "candidate-status-good",
+        ReviewRecommendation.Conflict => "candidate-status-bad",
         _ => "candidate-status-warning"
     };
 
