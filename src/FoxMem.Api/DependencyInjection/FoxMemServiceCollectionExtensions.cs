@@ -77,13 +77,11 @@ public static class FoxMemServiceCollectionExtensions
         return services;
     }
 
-    public static IServiceCollection AddFoxMemRetrieval(this IServiceCollection services,
-    IConfiguration configuration)
+    public static IServiceCollection AddFoxMemRetrieval(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddScoped<MemoryContextBuilder>();
 
-        var section = configuration
-            .GetSection("FoxMem:Embeddings");
+        var section = configuration.GetSection("FoxMem:Embeddings");
 
         if (!section.GetValue<bool>("Enabled"))
         {
@@ -96,20 +94,15 @@ public static class FoxMemServiceCollectionExtensions
             return services;
         }
 
-        var minimumSimilarity = section.GetValue<double>(
-            "MinimumSimilarity", 0.60);
+        var minimumSimilarity = section.GetValue<double>("MinimumSimilarity", 0.60);
 
-        if (!double.IsFinite(minimumSimilarity) ||
-            minimumSimilarity is < 0 or > 1)
+        if (!double.IsFinite(minimumSimilarity) || minimumSimilarity is < 0 or > 1)
         {
-            throw new InvalidOperationException(
-                "Minimum similarity must be between 0 and 1.");
+            throw new InvalidOperationException("Minimum similarity must be between 0 and 1.");
         }
 
         services.AddScoped<MemoryEmbeddingIndexer>();
-
         services.AddHostedService<MemoryEmbeddingWorker>();
-
         services.AddScoped<SemanticMemoryRetriever>(
             provider => new SemanticMemoryRetriever(
                 provider.GetRequiredService<IMemoryStore>(),
@@ -127,8 +120,7 @@ public static class FoxMemServiceCollectionExtensions
                 provider.GetRequiredService<SqliteMemoryStore>(),
                 provider.GetRequiredService<SemanticMemoryRetriever>(),
                 exception => logger.LogWarning(
-                    "Semantic search unavailable ({ExceptionType}). " +
-                    "Using keyword search.",
+                    "Semantic search unavailable ({ExceptionType}). " + "Using keyword search.",
                     exception.InnerException?.GetType().Name));
         });
 
@@ -143,9 +135,7 @@ public static class FoxMemServiceCollectionExtensions
 
     private static void RegisterChatProvider(IServiceCollection services, IConfiguration configuration)
     {
-        var baseUrl =
-            configuration["FoxMem:Provider:BaseUrl"]
-            ?? "http://127.0.0.1:8080/v1/";
+        var baseUrl = configuration["FoxMem:Provider:BaseUrl"] ?? "http://127.0.0.1:8080/v1/";
 
         var baseUri = GetLocalProviderUri(baseUrl);
 
@@ -157,35 +147,26 @@ public static class FoxMemServiceCollectionExtensions
                 client.BaseAddress = baseUri;
                 client.Timeout = Timeout.InfiniteTimeSpan;
 
-                var apiKey =
-                    configuration["FoxMem:Provider:ApiKey"];
+                var apiKey = configuration["FoxMem:Provider:ApiKey"];
 
                 if (!string.IsNullOrWhiteSpace(apiKey))
                 {
-                    client.DefaultRequestHeaders.Authorization =
-                        new AuthenticationHeaderValue(
-                            "Bearer", apiKey);
+                    client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
                 }
             })
-            .ConfigurePrimaryHttpMessageHandler(
-                CreateLocalHttpHandler);
+            .ConfigurePrimaryHttpMessageHandler(CreateLocalHttpHandler);
     }
 
     private static void RegisterEmbeddingProvider(IServiceCollection services, IConfigurationSection section)
     {
-        var baseUrl = section["BaseUrl"]
-            ?? "http://127.0.0.1:8081/v1/";
+        var baseUrl = section["BaseUrl"] ?? "http://127.0.0.1:8081/v1/";
 
         var baseUri = GetLocalProviderUri(baseUrl);
 
         var options = new EmbeddingProviderOptions(
-            Model: section["Model"]
-                ?? throw new InvalidOperationException(
-                    "Embedding model is required."),
+            Model: section["Model"] ?? throw new InvalidOperationException("Embedding model is required."),
 
-            SpaceId: section["SpaceId"]
-                ?? throw new InvalidOperationException(
-                    "Embedding space ID is required."),
+            SpaceId: section["SpaceId"] ?? throw new InvalidOperationException("Embedding space ID is required."),
 
             Dimensions: section.GetValue<int>("Dimensions"),
 
@@ -197,8 +178,7 @@ public static class FoxMemServiceCollectionExtensions
 
         if (options.Dimensions <= 0)
         {
-            throw new InvalidOperationException(
-                "Embedding dimensions must be positive.");
+            throw new InvalidOperationException("Embedding dimensions must be positive.");
         }
 
         services.AddSingleton(options);
@@ -211,24 +191,18 @@ public static class FoxMemServiceCollectionExtensions
                 client.BaseAddress = baseUri;
                 client.Timeout = TimeSpan.FromSeconds(30);
             })
-            .ConfigurePrimaryHttpMessageHandler(
-                CreateLocalHttpHandler);
+            .ConfigurePrimaryHttpMessageHandler(CreateLocalHttpHandler);
     }
 
     private static Uri GetLocalProviderUri(string baseUrl)
     {
-        var uri = new Uri(
-            baseUrl.TrimEnd('/') + "/",
-            UriKind.Absolute);
+        var uri = new Uri(baseUrl.TrimEnd('/') + "/", UriKind.Absolute);
 
-        if (!uri.IsLoopback ||
-            uri.Scheme is not ("http" or "https") ||
-            !string.IsNullOrEmpty(uri.UserInfo) ||
+        if (!uri.IsLoopback || uri.Scheme is not ("http" or "https") || !string.IsNullOrEmpty(uri.UserInfo) ||
             !string.IsNullOrEmpty(uri.Query) ||
             !string.IsNullOrEmpty(uri.Fragment))
         {
-            throw new InvalidOperationException(
-                "FoxMem requires a local provider.");
+            throw new InvalidOperationException("FoxMem requires a local provider.");
         }
 
         return uri;
