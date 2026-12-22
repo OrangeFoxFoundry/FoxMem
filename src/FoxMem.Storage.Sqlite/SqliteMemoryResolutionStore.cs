@@ -19,8 +19,7 @@ public sealed class SqliteMemoryResolutionStore : IMemoryResolutionStore
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        using var connection =
-            new SqliteConnection(_connectionString);
+        using var connection = new SqliteConnection(_connectionString);
 
         connection.Open();
 
@@ -60,21 +59,13 @@ public sealed class SqliteMemoryResolutionStore : IMemoryResolutionStore
                 memory_candidate_resolutions.generated_at;
             """;
 
-        command.Parameters.AddWithValue(
-            "$userId", resolution.UserId);
-
-        command.Parameters.AddWithValue(
-            "$candidateId",
-            resolution.CandidateId.ToString());
-
+        command.Parameters.AddWithValue("$userId", resolution.UserId);
+        command.Parameters.AddWithValue("$candidateId", resolution.CandidateId.ToString());
         command.Parameters.AddWithValue(
             "$recommendation",
             $"review_{resolution.Recommendation.ToString().ToLowerInvariant()}");
 
-        command.Parameters.AddWithValue(
-            "$limitReached",
-            resolution.ComparisonLimitReached ? 1 : 0);
-
+        command.Parameters.AddWithValue("$limitReached", resolution.ComparisonLimitReached ? 1 : 0);
         command.Parameters.AddWithValue(
             "$generatedAt",
             resolution.GeneratedAt
@@ -83,12 +74,9 @@ public sealed class SqliteMemoryResolutionStore : IMemoryResolutionStore
 
         command.Parameters.AddWithValue(
             "$comparisons",
-            JsonSerializer.Serialize(
-                resolution.Comparisons,
-                JsonSerializerOptions.Web));
+            JsonSerializer.Serialize(resolution.Comparisons, JsonSerializerOptions.Web));
 
-        return Task.FromResult(
-            command.ExecuteNonQuery() == 1);
+        return Task.FromResult(command.ExecuteNonQuery() == 1);
     }
 
     public Task<StoredMemoryResolution?> GetAsync(
@@ -98,8 +86,7 @@ public sealed class SqliteMemoryResolutionStore : IMemoryResolutionStore
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        using var connection =
-            new SqliteConnection(_connectionString);
+        using var connection = new SqliteConnection(_connectionString);
 
         connection.Open();
 
@@ -116,27 +103,20 @@ public sealed class SqliteMemoryResolutionStore : IMemoryResolutionStore
               AND candidate_id = $candidateId;
             """;
 
-        command.Parameters.AddWithValue(
-            "$userId", userId);
-
-        command.Parameters.AddWithValue(
-            "$candidateId", candidateId.ToString());
+        command.Parameters.AddWithValue("$userId", userId);
+        command.Parameters.AddWithValue("$candidateId", candidateId.ToString());
 
         using var reader = command.ExecuteReader();
 
         if (!reader.Read())
         {
-            return Task.FromResult<StoredMemoryResolution?>(
-                null);
+            return Task.FromResult<StoredMemoryResolution?>(null);
         }
 
         var comparisons =
             JsonSerializer.Deserialize<
-                StoredMemoryResolutionComparison[]>(
-                    reader.GetString(3),
-                    JsonSerializerOptions.Web)
-            ?? throw new InvalidDataException(
-                "Invalid stored resolution comparisons.");
+                StoredMemoryResolutionComparison[]>(reader.GetString(3), JsonSerializerOptions.Web)
+            ?? throw new InvalidDataException("Invalid stored resolution comparisons.");
 
         var resolution = new StoredMemoryResolution(
             CandidateId: candidateId,
@@ -144,13 +124,10 @@ public sealed class SqliteMemoryResolutionStore : IMemoryResolutionStore
             Recommendation: Enum.Parse<ReviewRecommendation>(reader.GetString(0)["review_".Length..], true),
             ComparisonLimitReached: reader.GetInt32(1) == 1,
 
-            GeneratedAt: DateTimeOffset.Parse(
-                reader.GetString(2),
-                CultureInfo.InvariantCulture),
+            GeneratedAt: DateTimeOffset.Parse(reader.GetString(2), CultureInfo.InvariantCulture),
 
             Comparisons: comparisons);
 
-        return Task.FromResult<StoredMemoryResolution?>(
-            resolution);
+        return Task.FromResult<StoredMemoryResolution?>(resolution);
     }
 }
