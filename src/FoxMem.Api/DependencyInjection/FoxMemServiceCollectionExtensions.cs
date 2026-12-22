@@ -13,8 +13,7 @@ public static class FoxMemServiceCollectionExtensions
 {
     public static IServiceCollection AddFoxMemStorage(this IServiceCollection services, string databasePath)
     {
-        Directory.CreateDirectory(
-            Path.GetDirectoryName(databasePath)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(databasePath)!);
 
         var connectionString =
             new SqliteConnectionStringBuilder
@@ -23,26 +22,20 @@ public static class FoxMemServiceCollectionExtensions
                 ForeignKeys = true
             }.ToString();
 
-        services.AddSingleton(
-            new SqliteMemoryStore(connectionString));
+        services.AddSingleton(new SqliteMemoryStore(connectionString));
 
-        services.AddSingleton<IChatSessionStore>(
-            _ => new SqliteChatSessionStore(connectionString));
-
+        services.AddSingleton<IChatSessionStore>(_ => new SqliteChatSessionStore(connectionString));
         services.AddSingleton<IMemoryStore>(
             provider => provider
                 .GetRequiredService<SqliteMemoryStore>());
 
-        services.AddSingleton<IVectorStore>(
-            _ => new SqliteVectorStore(connectionString));
-
+        services.AddSingleton<IVectorStore>(_ => new SqliteVectorStore(connectionString));
         services.AddSingleton<IMemoryCandidateStore>(
             provider =>
             {
                 _ = provider.GetRequiredService<SqliteMemoryStore>();
 
-                return new SqliteMemoryCandidateStore(
-                    connectionString);
+                return new SqliteMemoryCandidateStore(connectionString);
             });
 
         services.AddSingleton<IMemoryResolutionStore>(
@@ -50,8 +43,7 @@ public static class FoxMemServiceCollectionExtensions
             {
                 _ = provider.GetRequiredService<SqliteMemoryStore>();
 
-                return new SqliteMemoryResolutionStore(
-                    connectionString);
+                return new SqliteMemoryResolutionStore(connectionString);
             });
 
         return services;
@@ -61,14 +53,11 @@ public static class FoxMemServiceCollectionExtensions
     {
         RegisterChatProvider(services, configuration);
 
-        var embeddingSection = configuration
-            .GetSection("FoxMem:Embeddings");
+        var embeddingSection = configuration.GetSection("FoxMem:Embeddings");
 
         if (embeddingSection.GetValue<bool>("Enabled"))
         {
-            RegisterEmbeddingProvider(
-                services,
-                embeddingSection);
+            RegisterEmbeddingProvider(services, embeddingSection);
         }
 
         return services;
@@ -77,23 +66,12 @@ public static class FoxMemServiceCollectionExtensions
     public static IServiceCollection AddFoxMemLearning(this IServiceCollection services)
     {
         services.AddSingleton<MemoryExtractionPolicy>();
-
-        services.AddScoped<
-            IMemoryExtractor,
-            OpenAiMemoryExtractor>();
-
+        services.AddScoped<IMemoryExtractor, OpenAiMemoryExtractor>();
         services.AddScoped<MemoryLearningService>();
-
         services.AddSingleton<MemoryLearningQueue>();
-
         services.AddHostedService<MemoryLearningWorker>();
-
         services.AddSingleton<GeneralMemoryExtractionPolicy>();
-
-        services.AddScoped<
-            IGeneralMemoryExtractor,
-            OpenAiGeneralMemoryExtractor>();
-
+        services.AddScoped<IGeneralMemoryExtractor, OpenAiGeneralMemoryExtractor>();
         services.AddScoped<MemoryCandidateLearningService>();
 
         return services;
