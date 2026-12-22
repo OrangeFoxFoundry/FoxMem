@@ -37,32 +37,24 @@ public sealed class OpenAiMemoryRerankerTests
 
         var provider = new StubProvider(content);
 
-        var reranker = new OpenAiMemoryReranker(
-            provider,
-            new MemoryRerankerOptions("test-model", false));
+        var reranker = new OpenAiMemoryReranker(provider, new MemoryRerankerOptions("test-model", false));
 
-        var results = await reranker.RerankAsync(
-            "What IDE do I prefer?", [candidate], ct);
+        var results = await reranker.RerankAsync("What IDE do I prefer?", [candidate], ct);
 
         Assert.Single(results);
 
-        Assert.Equal(
-            candidate.Memory.Id,
-            results[0].Memory.Id);
+        Assert.Equal(candidate.Memory.Id, results[0].Memory.Id);
 
         Assert.NotNull(provider.Request);
 
-        Assert.False(
-            provider.Request["chat_template_kwargs"]!
-                ["enable_thinking"]!.GetValue<bool>());
+        Assert.False(provider.Request["chat_template_kwargs"]!["enable_thinking"]!.GetValue<bool>());
     }
 
     [Theory]
     [InlineData("unknown")]
     [InlineData("invalid")]
     [InlineData("truncated")]
-    public async Task RerankAsync_RejectsInvalidResponse(
-        string scenario)
+    public async Task RerankAsync_RejectsInvalidResponse(string scenario)
     {
         var ct = TestContext.Current.CancellationToken;
         var candidate = CreateCandidate();
@@ -79,34 +71,23 @@ public sealed class OpenAiMemoryRerankerTests
             _ => """{"relevantIds":[]}"""
         };
 
-        var provider = new StubProvider(
-            content,
-            scenario == "truncated" ? "length" : "stop");
+        var provider = new StubProvider(content, scenario == "truncated" ? "length" : "stop");
 
-        var reranker = new OpenAiMemoryReranker(
-            provider,
-            new MemoryRerankerOptions("test-model", false));
+        var reranker = new OpenAiMemoryReranker(provider, new MemoryRerankerOptions("test-model", false));
 
-        await Assert.ThrowsAsync<InvalidDataException>(
-            () => reranker.RerankAsync(
-                "Test query", [candidate], ct));
+        await Assert.ThrowsAsync<InvalidDataException>(() => reranker.RerankAsync("Test query", [candidate], ct));
     }
 
-    private sealed class StubProvider(
-        string content,
-        string finishReason = "stop") : ILlmProvider
+    private sealed class StubProvider(string content, string finishReason = "stop") : ILlmProvider
     {
         public JsonObject? Request { get; private set; }
 
-        public Task<HttpResponseMessage> GetModelsAsync(
-            CancellationToken cancellationToken = default)
+        public Task<HttpResponseMessage> GetModelsAsync(CancellationToken cancellationToken = default)
         {
             throw new NotSupportedException();
         }
 
-        public Task<HttpResponseMessage> ChatAsync(
-            JsonObject request,
-            CancellationToken cancellationToken = default)
+        public Task<HttpResponseMessage> ChatAsync(JsonObject request, CancellationToken cancellationToken = default)
         {
             Request = request;
 
@@ -125,10 +106,7 @@ public sealed class OpenAiMemoryRerankerTests
             return Task.FromResult(
                 new HttpResponseMessage(HttpStatusCode.OK)
                 {
-                    Content = new StringContent(
-                        json,
-                        Encoding.UTF8,
-                        "application/json")
+                    Content = new StringContent(json, Encoding.UTF8, "application/json")
                 });
         }
     }

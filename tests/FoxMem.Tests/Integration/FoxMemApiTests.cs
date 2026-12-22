@@ -13,50 +13,38 @@ public sealed class FoxMemApiTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task Health_ReturnsOk(
-        bool resolutionEnabled)
+    public async Task Health_ReturnsOk(bool resolutionEnabled)
     {
         var ct = TestContext.Current.CancellationToken;
 
-        using var factory =
-            new FoxMemApiFactory(resolutionEnabled);
+        using var factory = new FoxMemApiFactory(resolutionEnabled);
 
         using var client = factory.CreateClient();
 
         var configuration = factory.Services
             .GetRequiredService<IConfiguration>();
 
-        Assert.Equal(
-            factory.DatabasePath,
-            configuration["FoxMem:DatabasePath"]);
+        Assert.Equal(factory.DatabasePath, configuration["FoxMem:DatabasePath"]);
 
-        using var response = await client.GetAsync(
-            "/health", ct);
+        using var response = await client.GetAsync("/health", ct);
 
-        Assert.Equal(
-            HttpStatusCode.OK,
-            response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Theory]
     [InlineData("/api/memories")]
     [InlineData("/api/memory-candidates?status=all")]
-    public async Task ProtectedEndpoints_ReturnOk(
-        string endpoint)
+    public async Task ProtectedEndpoints_ReturnOk(string endpoint)
     {
         var ct = TestContext.Current.CancellationToken;
 
         using var factory = new FoxMemApiFactory();
 
-        using var client =
-            factory.CreateAuthenticatedClient();
+        using var client = factory.CreateAuthenticatedClient();
 
-        using var response = await client.GetAsync(
-            endpoint, ct);
+        using var response = await client.GetAsync(endpoint, ct);
 
-        Assert.Equal(
-            HttpStatusCode.OK,
-            response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
@@ -68,12 +56,9 @@ public sealed class FoxMemApiTests
 
         using var client = factory.CreateClient();
 
-        using var response = await client.GetAsync(
-            "/api/memories", ct);
+        using var response = await client.GetAsync("/api/memories", ct);
 
-        Assert.Equal(
-            HttpStatusCode.Unauthorized,
-            response.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     [Fact]
@@ -83,8 +68,7 @@ public sealed class FoxMemApiTests
 
         using var factory = new FoxMemApiFactory();
 
-        using var client =
-            factory.CreateAuthenticatedClient();
+        using var client = factory.CreateAuthenticatedClient();
 
         var memory = new Memory
         {
@@ -116,8 +100,7 @@ public sealed class FoxMemApiTests
 
             await memoryStore.UpsertAsync(memory, ct);
 
-            Assert.True(
-                await candidateStore.AddAsync(candidate, ct));
+            Assert.True(await candidateStore.AddAsync(candidate, ct));
         }
 
         var route =
@@ -126,38 +109,26 @@ public sealed class FoxMemApiTests
         using var missing = await client.GetAsync(
             $"{route}/resolution", ct);
 
-        Assert.Equal(
-            HttpStatusCode.NotFound,
-            missing.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
 
         using var resolveResponse = await client.PostAsync(
             $"{route}/resolve",
             content: null,
             cancellationToken: ct);
 
-        Assert.Equal(
-            HttpStatusCode.OK,
-            resolveResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, resolveResponse.StatusCode);
 
-        using var resolved = JsonDocument.Parse(
-            await resolveResponse.Content.ReadAsStringAsync(ct));
+        using var resolved = JsonDocument.Parse(await resolveResponse.Content.ReadAsStringAsync(ct));
 
         var report = resolved.RootElement;
 
-        Assert.Equal(
-            "review_duplicate",
-            report.GetProperty("recommendation").GetString());
+        Assert.Equal("review_duplicate", report.GetProperty("recommendation").GetString());
 
-        Assert.True(
-            report.GetProperty("persisted").GetBoolean());
+        Assert.True(report.GetProperty("persisted").GetBoolean());
 
-        Assert.Equal(
-            candidate.Id,
-            report.GetProperty("candidateId").GetGuid());
+        Assert.Equal(candidate.Id, report.GetProperty("candidateId").GetGuid());
 
-        Assert.Equal(
-            1,
-            report.GetProperty("compared").GetInt32());
+        Assert.Equal(1, report.GetProperty("compared").GetInt32());
 
         var generatedAt = report
             .GetProperty("generatedAt")
@@ -168,12 +139,9 @@ public sealed class FoxMemApiTests
         using var getResponse = await client.GetAsync(
             $"{route}/resolution", ct);
 
-        Assert.Equal(
-            HttpStatusCode.OK,
-            getResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
 
-        using var stored = JsonDocument.Parse(
-            await getResponse.Content.ReadAsStringAsync(ct));
+        using var stored = JsonDocument.Parse(await getResponse.Content.ReadAsStringAsync(ct));
 
         var storedReport = stored.RootElement;
 
@@ -187,15 +155,12 @@ public sealed class FoxMemApiTests
             storedReport.GetProperty("recommendation")
                 .GetString());
 
-        Assert.True(
-            storedReport.GetProperty("persisted").GetBoolean());
+        Assert.True(storedReport.GetProperty("persisted").GetBoolean());
 
         var comparison = storedReport
             .GetProperty("comparisons")[0];
 
-        Assert.Equal(
-            memory.Id,
-            comparison.GetProperty("memoryId").GetGuid());
+        Assert.Equal(memory.Id, comparison.GetProperty("memoryId").GetGuid());
 
         Assert.Equal(
             "duplicate",
@@ -206,16 +171,12 @@ public sealed class FoxMemApiTests
         Assert.Equal(1, factory.Provider.ChatCalls);
 
         // Resolution must leave the candidate pending.
-        using var scopeAfter =
-            factory.Services.CreateScope();
+        using var scopeAfter = factory.Services.CreateScope();
 
         var candidateStoreAfter = scopeAfter.ServiceProvider
             .GetRequiredService<IMemoryCandidateStore>();
 
-        var pending = await candidateStoreAfter.GetAsync(
-            "local",
-            candidate.Id,
-            ct);
+        var pending = await candidateStoreAfter.GetAsync("local", candidate.Id, ct);
 
         Assert.NotNull(pending);
         Assert.Equal(CandidateStatus.Pending, pending.Status);
@@ -226,25 +187,20 @@ public sealed class FoxMemApiTests
     {
         var ct = TestContext.Current.CancellationToken;
 
-        using var factory =
-            new FoxMemApiFactory(resolutionEnabled: false);
+        using var factory = new FoxMemApiFactory(resolutionEnabled: false);
 
-        using var client =
-            factory.CreateAuthenticatedClient();
+        using var client = factory.CreateAuthenticatedClient();
 
         using var scope = factory.Services.CreateScope();
 
-        Assert.Null(
-            scope.ServiceProvider.GetService<IMemoryResolver>());
+        Assert.Null(scope.ServiceProvider.GetService<IMemoryResolver>());
 
         using var response = await client.PostAsync(
             $"/api/memory-candidates/{Guid.NewGuid()}/resolve",
             content: null,
             cancellationToken: ct);
 
-        Assert.Equal(
-            HttpStatusCode.NotFound,
-            response.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
 
         Assert.Equal(0, factory.Provider.ChatCalls);
     }

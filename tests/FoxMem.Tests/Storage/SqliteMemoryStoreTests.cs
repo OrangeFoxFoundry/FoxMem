@@ -22,8 +22,7 @@ public sealed class SqliteMemoryStoreTests : IDisposable
         _store = new SqliteMemoryStore(_connectionString);
     }
 
-    private static Memory CreateMemory(
-        string userId = "user-1")
+    private static Memory CreateMemory(string userId = "user-1")
     {
         return new Memory
         {
@@ -60,8 +59,7 @@ public sealed class SqliteMemoryStoreTests : IDisposable
 
         await _store.UpsertAsync(memory, TestContext.Current.CancellationToken);
 
-        var reopenedStore =
-            new SqliteMemoryStore(_connectionString);
+        var reopenedStore = new SqliteMemoryStore(_connectionString);
 
         var result = await reopenedStore.GetAsync(memory.UserId, memory.Id, TestContext.Current.CancellationToken);
 
@@ -134,8 +132,7 @@ public sealed class SqliteMemoryStoreTests : IDisposable
 
         Assert.Equal(2, results.Count);
 
-        Assert.All(results, memory =>
-            Assert.Equal("user-1", memory.UserId));
+        Assert.All(results, memory => Assert.Equal("user-1", memory.UserId));
     }
 
     [Fact]

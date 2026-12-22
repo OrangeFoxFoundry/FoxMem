@@ -26,8 +26,7 @@ public sealed class FoxMemApiFactory : WebApplicationFactory<Program>
 
     public StubLlmProvider Provider { get; } = new();
 
-    public string DatabasePath =>
-        Path.Combine(_directory, "foxmem.db");
+    public string DatabasePath => Path.Combine(_directory, "foxmem.db");
 
     public FoxMemApiFactory(bool resolutionEnabled = true)
     {
@@ -46,15 +45,13 @@ public sealed class FoxMemApiFactory : WebApplicationFactory<Program>
                     ["FoxMem:ApiKey"] = ApiKey,
                     ["FoxMem:DatabasePath"] = DatabasePath,
 
-                    ["FoxMem:Provider:BaseUrl"] =
-                        "http://127.0.0.1:8080/v1/",
+                    ["FoxMem:Provider:BaseUrl"] = "http://127.0.0.1:8080/v1/",
 
                     ["FoxMem:Learning:Enabled"] = "false",
                     ["FoxMem:Embeddings:Enabled"] = "false",
                     ["FoxMem:Reranking:Enabled"] = "false",
 
-                    ["FoxMem:Resolution:Enabled"] =
-                        _resolutionEnabled ? "true" : "false",
+                    ["FoxMem:Resolution:Enabled"] = _resolutionEnabled ? "true" : "false",
 
                     ["FoxMem:Resolution:Model"] = "test-model",
                     ["FoxMem:Resolution:EnableThinking"] = "false",
@@ -65,8 +62,7 @@ public sealed class FoxMemApiFactory : WebApplicationFactory<Program>
         return base.CreateHost(builder);
     }
 
-    protected override void ConfigureWebHost(
-        IWebHostBuilder builder)
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
 
@@ -82,9 +78,7 @@ public sealed class FoxMemApiFactory : WebApplicationFactory<Program>
     {
         var client = CreateClient();
 
-        client.DefaultRequestHeaders.Add(
-            "X-Api-Key",
-            ApiKey);
+        client.DefaultRequestHeaders.Add("X-Api-Key", ApiKey);
 
         return client;
     }
@@ -111,14 +105,12 @@ public sealed class FoxMemApiFactory : WebApplicationFactory<Program>
     {
         public int ChatCalls { get; private set; }
         public static string StreamResponse =>
-            "data: {\"choices\":[{\"delta\":{\"content\":\"" +
-            new string('x', 18000) + "\"}}]}\n\n" +
+            "data: {\"choices\":[{\"delta\":{\"content\":\"" + new string('x', 18000) + "\"}}]}\n\n" +
             "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n" +
             "data: [DONE]\n\n";
 
 
-        public Task<HttpResponseMessage> GetModelsAsync(
-            CancellationToken cancellationToken = default)
+        public Task<HttpResponseMessage> GetModelsAsync(CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -134,9 +126,7 @@ public sealed class FoxMemApiFactory : WebApplicationFactory<Program>
                 """);
         }
 
-        public Task<HttpResponseMessage> ChatAsync(
-            JsonObject request,
-            CancellationToken cancellationToken = default)
+        public Task<HttpResponseMessage> ChatAsync(JsonObject request, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -163,16 +153,12 @@ public sealed class FoxMemApiFactory : WebApplicationFactory<Program>
                 """);
         }
 
-        private static Task<HttpResponseMessage> Respond(
-            string json)
+        private static Task<HttpResponseMessage> Respond(string json)
         {
             return Task.FromResult(
                 new HttpResponseMessage(HttpStatusCode.OK)
                 {
-                    Content = new StringContent(
-                        json,
-                        Encoding.UTF8,
-                        "application/json")
+                    Content = new StringContent(json, Encoding.UTF8, "application/json")
                 });
         }
     }

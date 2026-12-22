@@ -11,22 +11,15 @@ public sealed class MemoryLearningTests
     [Fact]
     public void Validate_AcceptsSupportedMemory()
     {
-        const string message =
-            "I upgraded my RAM to 64 GB";
+        const string message = "I upgraded my RAM to 64 GB";
 
-        var candidate = new MemoryCandidate(
-            "computer.ram",
-            "64 GB",
-            message);
+        var candidate = new MemoryCandidate("computer.ram", "64 GB", message);
 
-        var memory = _policy.Validate(
-            "local", message, candidate);
+        var memory = _policy.Validate("local", message, candidate);
 
         Assert.NotNull(memory);
         Assert.Equal("computer.ram", memory.Subject);
-        Assert.Equal(
-            "User has 64 GB of RAM.",
-            memory.Content);
+        Assert.Equal("User has 64 GB of RAM.", memory.Content);
     }
 
     [Theory]
@@ -42,21 +35,13 @@ public sealed class MemoryLearningTests
         "computer.ram",
         "upgraded",
         "I upgraded my RAM to 64 GB")]
-    public void Validate_RejectsInvalidCandidates(
-        string subject,
-        string value,
-        string evidence)
+    public void Validate_RejectsInvalidCandidates(string subject, string value, string evidence)
     {
-        const string message =
-            "I upgraded my RAM to 64 GB";
+        const string message = "I upgraded my RAM to 64 GB";
 
-        var candidate = new MemoryCandidate(
-            subject,
-            value,
-            evidence);
+        var candidate = new MemoryCandidate(subject, value, evidence);
 
-        var memory = _policy.Validate(
-            "local", message, candidate);
+        var memory = _policy.Validate("local", message, candidate);
 
         Assert.Null(memory);
     }
@@ -75,18 +60,11 @@ public sealed class MemoryLearningTests
 
             var extractor = new StubExtractor();
 
-            var service = new MemoryLearningService(
-                extractor,
-                _policy,
-                store);
+            var service = new MemoryLearningService(extractor, _policy, store);
 
-            const string firstMessage =
-                "I upgraded my RAM to 64 GB";
+            const string firstMessage = "I upgraded my RAM to 64 GB";
 
-            extractor.Candidate = new MemoryCandidate(
-                "computer.ram",
-                "64 GB",
-                firstMessage);
+            extractor.Candidate = new MemoryCandidate("computer.ram", "64 GB", firstMessage);
 
             var first = await service.LearnAsync(
                 "local",
@@ -100,13 +78,9 @@ public sealed class MemoryLearningTests
                 firstMessage,
                 TestContext.Current.CancellationToken);
 
-            const string secondMessage =
-                "I upgraded my RAM to 128 GB";
+            const string secondMessage = "I upgraded my RAM to 128 GB";
 
-            extractor.Candidate = new MemoryCandidate(
-                "computer.ram",
-                "128 GB",
-                secondMessage);
+            extractor.Candidate = new MemoryCandidate("computer.ram", "128 GB", secondMessage);
 
             var conflict = await service.LearnAsync(
                 "local",
@@ -114,9 +88,7 @@ public sealed class MemoryLearningTests
                 secondMessage,
                 TestContext.Current.CancellationToken);
 
-            var memories = await store.GetAllAsync(
-                "local",
-                TestContext.Current.CancellationToken);
+            var memories = await store.GetAllAsync("local", TestContext.Current.CancellationToken);
 
             Assert.Equal(1, first);
             Assert.Equal(0, duplicate);
@@ -124,9 +96,7 @@ public sealed class MemoryLearningTests
 
             Assert.Single(memories);
 
-            Assert.Equal(
-                "User has 64 GB of RAM.",
-                memories[0].Content);
+            Assert.Equal("User has 64 GB of RAM.", memories[0].Content);
         }
         finally
         {
@@ -148,9 +118,7 @@ public sealed class MemoryLearningTests
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            return Task.FromResult<
-                IReadOnlyList<MemoryCandidate>>(
-                    [Candidate]);
+            return Task.FromResult<IReadOnlyList<MemoryCandidate>>([Candidate]);
         }
     }
 }

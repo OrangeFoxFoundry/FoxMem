@@ -16,29 +16,23 @@ public sealed class SqliteMemoryResolutionStoreTests
 
     public SqliteMemoryResolutionStoreTests()
     {
-        _directory = Path.Combine(
-            Path.GetTempPath(),
-            "FoxMem.Tests",
-            Guid.NewGuid().ToString());
+        _directory = Path.Combine(Path.GetTempPath(), "FoxMem.Tests", Guid.NewGuid().ToString());
 
         Directory.CreateDirectory(_directory);
 
         _connectionString =
             new SqliteConnectionStringBuilder
             {
-                DataSource = Path.Combine(
-                    _directory, "foxmem.db"),
+                DataSource = Path.Combine(_directory, "foxmem.db"),
                 ForeignKeys = true,
                 Pooling = false
             }.ToString();
 
         _ = new SqliteMemoryStore(_connectionString);
 
-        _candidates = new SqliteMemoryCandidateStore(
-            _connectionString);
+        _candidates = new SqliteMemoryCandidateStore(_connectionString);
 
-        _resolutions = new SqliteMemoryResolutionStore(
-            _connectionString);
+        _resolutions = new SqliteMemoryResolutionStore(_connectionString);
     }
 
     private static StoredMemoryCandidate CreateCandidate()
@@ -56,8 +50,7 @@ public sealed class SqliteMemoryResolutionStoreTests
             CreatedAt: DateTimeOffset.UtcNow);
     }
 
-    private static StoredMemoryResolution CreateResolution(
-        StoredMemoryCandidate candidate)
+    private static StoredMemoryResolution CreateResolution(StoredMemoryCandidate candidate)
     {
         return new StoredMemoryResolution(
             CandidateId: candidate.Id,
@@ -67,9 +60,7 @@ public sealed class SqliteMemoryResolutionStoreTests
             GeneratedAt: DateTimeOffset.UtcNow,
             Comparisons:
             [
-                new StoredMemoryResolutionComparison(
-                    Guid.NewGuid(),
-                    MemoryRelationship.Duplicate)
+                new StoredMemoryResolutionComparison(Guid.NewGuid(), MemoryRelationship.Duplicate)
             ]);
     }
 
@@ -80,36 +71,25 @@ public sealed class SqliteMemoryResolutionStoreTests
 
         var candidate = CreateCandidate();
 
-        Assert.True(
-            await _candidates.AddAsync(candidate, ct));
+        Assert.True(await _candidates.AddAsync(candidate, ct));
 
         var resolution = CreateResolution(candidate);
 
-        Assert.True(
-            await _resolutions.SaveAsync(resolution, ct));
+        Assert.True(await _resolutions.SaveAsync(resolution, ct));
 
-        var reopened = new SqliteMemoryResolutionStore(
-            _connectionString);
+        var reopened = new SqliteMemoryResolutionStore(_connectionString);
 
-        var loaded = await reopened.GetAsync(
-            "local", candidate.Id, ct);
+        var loaded = await reopened.GetAsync("local", candidate.Id, ct);
 
         Assert.NotNull(loaded);
 
-        Assert.Equal(
-            resolution.Recommendation,
-            loaded.Recommendation);
+        Assert.Equal(resolution.Recommendation, loaded.Recommendation);
 
-        Assert.Equal(
-            resolution.GeneratedAt,
-            loaded.GeneratedAt);
+        Assert.Equal(resolution.GeneratedAt, loaded.GeneratedAt);
 
-        Assert.Equal(
-            resolution.Comparisons.ToArray(),
-            loaded.Comparisons.ToArray());
+        Assert.Equal(resolution.Comparisons.ToArray(), loaded.Comparisons.ToArray());
 
-        var pending = await _candidates.GetAsync(
-            "local", candidate.Id, ct);
+        var pending = await _candidates.GetAsync("local", candidate.Id, ct);
 
         Assert.NotNull(pending);
         Assert.Equal(CandidateStatus.Pending, pending.Status);
@@ -130,35 +110,22 @@ public sealed class SqliteMemoryResolutionStoreTests
         {
             Recommendation = ReviewRecommendation.Conflict,
             GeneratedAt = original.GeneratedAt.AddSeconds(1),
-            Comparisons =
-            [
-                new StoredMemoryResolutionComparison(
-                    Guid.NewGuid(),
-                    MemoryRelationship.Conflict)
-            ]
+            Comparisons = [new StoredMemoryResolutionComparison(Guid.NewGuid(), MemoryRelationship.Conflict)]
         };
 
-        Assert.True(
-            await _resolutions.SaveAsync(original, ct));
+        Assert.True(await _resolutions.SaveAsync(original, ct));
 
-        Assert.True(
-            await _resolutions.SaveAsync(updated, ct));
+        Assert.True(await _resolutions.SaveAsync(updated, ct));
 
-        Assert.False(
-            await _resolutions.SaveAsync(original, ct));
+        Assert.False(await _resolutions.SaveAsync(original, ct));
 
-        var loaded = await _resolutions.GetAsync(
-            "local", candidate.Id, ct);
+        var loaded = await _resolutions.GetAsync("local", candidate.Id, ct);
 
         Assert.NotNull(loaded);
 
-        Assert.Equal(
-            ReviewRecommendation.Conflict,
-            loaded.Recommendation);
+        Assert.Equal(ReviewRecommendation.Conflict, loaded.Recommendation);
 
-        Assert.Equal(
-            MemoryRelationship.Conflict,
-            Assert.Single(loaded.Comparisons).Relationship);
+        Assert.Equal(MemoryRelationship.Conflict, Assert.Single(loaded.Comparisons).Relationship);
     }
 
     [Fact]
@@ -170,16 +137,11 @@ public sealed class SqliteMemoryResolutionStoreTests
 
         await _candidates.AddAsync(candidate, ct);
 
-        await _candidates.ReviewAsync(
-            "local", candidate.Id, false, ct);
+        await _candidates.ReviewAsync("local", candidate.Id, false, ct);
 
-        Assert.False(
-            await _resolutions.SaveAsync(
-                CreateResolution(candidate), ct));
+        Assert.False(await _resolutions.SaveAsync(CreateResolution(candidate), ct));
 
-        Assert.Null(
-            await _resolutions.GetAsync(
-                "local", candidate.Id, ct));
+        Assert.Null(await _resolutions.GetAsync("local", candidate.Id, ct));
     }
 
     [Fact]
@@ -189,9 +151,7 @@ public sealed class SqliteMemoryResolutionStoreTests
 
         var candidate = CreateCandidate();
 
-        Assert.False(
-            await _resolutions.SaveAsync(
-                CreateResolution(candidate), ct));
+        Assert.False(await _resolutions.SaveAsync(CreateResolution(candidate), ct));
     }
 
     [Fact]
@@ -205,12 +165,9 @@ public sealed class SqliteMemoryResolutionStoreTests
 
         var resolution = CreateResolution(candidate);
 
-        Assert.True(
-            await _resolutions.SaveAsync(resolution, ct));
+        Assert.True(await _resolutions.SaveAsync(resolution, ct));
 
-        Assert.Null(
-            await _resolutions.GetAsync(
-                "another-user", candidate.Id, ct));
+        Assert.Null(await _resolutions.GetAsync("another-user", candidate.Id, ct));
 
         Assert.False(
             await _resolutions.SaveAsync(
