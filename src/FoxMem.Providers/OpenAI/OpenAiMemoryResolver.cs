@@ -72,11 +72,6 @@ public sealed class OpenAiMemoryResolver : IMemoryResolver
         StoredMemoryCandidate proposed,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(existing);
-        ArgumentNullException.ThrowIfNull(proposed);
-
-        cancellationToken.ThrowIfCancellationRequested();
-
         if (!string.Equals(
                 existing.UserId,
                 proposed.UserId,
@@ -200,8 +195,6 @@ public sealed class OpenAiMemoryResolver : IMemoryResolver
             _ => throw new InvalidDataException(
                 "Memory resolver returned an unknown relationship.")
         };
-
-        cancellationToken.ThrowIfCancellationRequested();
 
         return new MemoryResolutionResult(
             ExistingMemoryId: existing.Id,

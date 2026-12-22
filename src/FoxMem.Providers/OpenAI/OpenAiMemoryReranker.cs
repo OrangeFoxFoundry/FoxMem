@@ -48,8 +48,6 @@ public sealed class OpenAiMemoryReranker : IMemoryReranker
             IReadOnlyList<MemorySearchResult> candidates,
             CancellationToken cancellationToken = default)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-
         if (candidates.Count == 0)
         {
             return [];
@@ -173,8 +171,6 @@ public sealed class OpenAiMemoryReranker : IMemoryReranker
 
             selectedIds.Add(id);
         }
-
-        cancellationToken.ThrowIfCancellationRequested();
 
         return candidates
             .Where(candidate =>
