@@ -21,16 +21,11 @@ public sealed class MemoryEmbeddingIndexer
         string userId,
         CancellationToken cancellationToken = default)
     {
-        var memories = await _memoryStore.GetAllAsync(
-            userId, cancellationToken);
+        var memories = await _memoryStore.GetAllAsync(userId, cancellationToken);
 
-        var embeddings = await _vectorStore.GetAllAsync(
-            userId,
-            _provider.SpaceId,
-            cancellationToken);
+        var embeddings = await _vectorStore.GetAllAsync(userId, _provider.SpaceId, cancellationToken);
 
-        var existing = embeddings.ToDictionary(
-            embedding => embedding.MemoryId);
+        var existing = embeddings.ToDictionary(embedding => embedding.MemoryId);
 
         var indexed = 0;
         var rejected = 0;
@@ -44,28 +39,21 @@ public sealed class MemoryEmbeddingIndexer
                 continue;
             }
 
-            var hash =
-                MemoryEmbeddingTextBuilder.ComputeHash(memory);
+            var hash = MemoryEmbeddingTextBuilder.ComputeHash(memory);
 
-            if (existing.TryGetValue(
-                    memory.Id, out var embedding) &&
-                embedding.ContentHash == hash &&
+            if (existing.TryGetValue(memory.Id, out var embedding) && embedding.ContentHash == hash &&
                 embedding.Dimensions == _provider.Dimensions)
             {
                 continue;
             }
 
-            var text =
-                MemoryEmbeddingTextBuilder.Build(memory);
+            var text = MemoryEmbeddingTextBuilder.Build(memory);
 
             float[] vector;
 
             try
             {
-                vector = await _provider.EmbedAsync(
-                    text,
-                    EmbeddingPurpose.Document,
-                    cancellationToken);
+                vector = await _provider.EmbedAsync(text, EmbeddingPurpose.Document, cancellationToken);
             }
             catch (HttpRequestException exception)
                 when (exception.StatusCode is
@@ -81,32 +69,20 @@ public sealed class MemoryEmbeddingIndexer
 
             if (vector.Length != _provider.Dimensions)
             {
-                throw new InvalidDataException(
-                    "Unexpected embedding dimensions.");
+                throw new InvalidDataException("Unexpected embedding dimensions.");
             }
 
-            var current = await _memoryStore.GetAsync(
-                userId,
-                memory.Id,
-                cancellationToken);
+            var current = await _memoryStore.GetAsync(userId, memory.Id, cancellationToken);
 
-            if (current is null ||
-                current.IsExpired(DateTimeOffset.UtcNow) ||
-                MemoryEmbeddingTextBuilder.ComputeHash(current)
-                    != hash)
+            if (current is null || current.IsExpired(DateTimeOffset.UtcNow) ||
+                MemoryEmbeddingTextBuilder.ComputeHash(current) != hash)
             {
                 continue;
             }
 
-            var newEmbedding = new MemoryEmbedding(
-                userId,
-                memory.Id,
-                _provider.SpaceId,
-                hash,
-                vector);
+            var newEmbedding = new MemoryEmbedding(userId, memory.Id, _provider.SpaceId, hash, vector);
 
-            if (await _vectorStore.UpsertAsync(
-                    newEmbedding, cancellationToken))
+            if (await _vectorStore.UpsertAsync(newEmbedding, cancellationToken))
             {
                 indexed++;
             }
