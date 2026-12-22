@@ -41,7 +41,7 @@ builder.Services
 
 // Dedicated chat client: model generation can exceed the dashboard timeout.
 builder.Services
-    .AddHttpClient<IChatApiClient, ChatApiClient>(client =>
+    .AddHttpClient<ChatApiClient>(client =>
     {
         client.BaseAddress = new Uri("http://127.0.0.1:5000/");
         client.DefaultRequestHeaders.Add("X-Api-Key", apiKey);

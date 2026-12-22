@@ -6,9 +6,9 @@ namespace FoxMem.Web.ViewModels;
 
 public sealed class ChatViewModel
 {
-    private readonly IChatApiClient _api;
+    private readonly ChatApiClient _api;
 
-    public ChatViewModel(IChatApiClient api)
+    public ChatViewModel(ChatApiClient api)
     {
         _api = api;
     }
