@@ -20,7 +20,7 @@ public sealed record CandidateReviewOutcome(CandidateStatus Status, Guid? Memory
 
 public sealed record CandidateComparison(
     Guid MemoryId,
-    string Relationship,
+    MemoryRelationship Relationship,
     string? Subject = null,
     string? Content = null);
 

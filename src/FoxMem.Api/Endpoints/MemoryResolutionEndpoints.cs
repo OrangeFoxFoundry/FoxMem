@@ -95,17 +95,7 @@ public static class MemoryResolutionEndpoints
                 generatedAt,
                 compared = report.Comparisons.Count,
 
-                comparisons = report.Comparisons.Select(
-                    comparison => new
-                    {
-                        memoryId = comparison.MemoryId,
-                        subject = comparison.Subject,
-                        content = comparison.Content,
-                        relationship = comparison.Relationship
-                            .ToString()
-                            .ToLowerInvariant()
-                    }),
-
+                comparisons = report.Comparisons,
                 persisted = true
             });
         }
@@ -185,15 +175,7 @@ public static class MemoryResolutionEndpoints
             generatedAt = resolution.GeneratedAt,
             compared = resolution.Comparisons.Count,
 
-            comparisons = resolution.Comparisons.Select(
-                comparison => new
-                {
-                    memoryId = comparison.MemoryId,
-                    relationship = comparison.Relationship
-                        .ToString()
-                        .ToLowerInvariant()
-                }),
-
+            comparisons = resolution.Comparisons,
             persisted = true
         });
     }

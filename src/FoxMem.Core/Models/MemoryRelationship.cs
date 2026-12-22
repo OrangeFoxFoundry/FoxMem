@@ -1,5 +1,8 @@
+using System.Text.Json.Serialization;
+
 namespace FoxMem.Core.Models;
 
+[JsonConverter(typeof(CamelCaseEnumConverter<MemoryRelationship>))]
 public enum MemoryRelationship
 {
     Uncertain = 0,
