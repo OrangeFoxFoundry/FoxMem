@@ -9,7 +9,7 @@ insert_final_newline = true
 trim_trailing_whitespace = true
 
 [*.cs]
-# Keep the normal C# block structure. File-scoped namespaces and records are fine.
+max_line_length = 120
 csharp_new_line_before_open_brace = all
 csharp_new_line_before_else = true
 csharp_new_line_before_catch = true

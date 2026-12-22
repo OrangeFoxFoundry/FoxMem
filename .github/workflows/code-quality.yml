@@ -60,6 +60,10 @@ jobs:
       - name: Build solution
         run: dotnet build FoxMem.slnx --configuration Release --no-restore -p:EnableSourceLink=false
 
+      - name: Check C# formatting
+        if: runner.os == 'Linux'
+        run: dotnet format whitespace --folder . --verify-no-changes
+
       - name: Run tests
         id: tests
         run: >-
