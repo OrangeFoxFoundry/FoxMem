@@ -145,16 +145,14 @@ public sealed class ChatApiClient
             {
                 throw new InvalidDataException("Invalid stream choice.");
             }
-            if (choice.TryGetProperty("delta", out var delta) &&
-                delta.ValueKind == JsonValueKind.Object &&
+            if (choice.TryGetProperty("delta", out var delta) && delta.ValueKind == JsonValueKind.Object &&
                 delta.TryGetProperty("content", out var content) &&
                 content.ValueKind == JsonValueKind.String)
             {
                 yield return content.GetString() ?? "";
             }
 
-            if (choice.TryGetProperty("finish_reason", out var reason) &&
-                reason.ValueKind == JsonValueKind.String)
+            if (choice.TryGetProperty("finish_reason", out var reason) && reason.ValueKind == JsonValueKind.String)
             {
                 finished = true;
             }

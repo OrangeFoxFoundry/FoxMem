@@ -23,6 +23,4 @@ public sealed record MemoryCandidateDto(
     CandidateStatus Status,
     DateTimeOffset CreatedAt);
 
-public sealed record CandidateListResponse(
-    MemoryCandidateDto[] Candidates,
-    int Count);
+public sealed record CandidateListResponse(MemoryCandidateDto[] Candidates, int Count);

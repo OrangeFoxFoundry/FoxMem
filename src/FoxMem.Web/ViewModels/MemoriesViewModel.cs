@@ -65,21 +65,18 @@ public sealed class MemoriesViewModel
 
             if (!string.IsNullOrEmpty(SubjectFilter))
             {
-                query = query.Where(m => string.Equals(m.Subject, SubjectFilter,
-                    StringComparison.OrdinalIgnoreCase));
+                query = query.Where(m => string.Equals(m.Subject, SubjectFilter, StringComparison.OrdinalIgnoreCase));
             }
 
             if (!string.IsNullOrEmpty(TypeFilter))
             {
-                query = query.Where(m => string.Equals(m.Type, TypeFilter,
-                    StringComparison.OrdinalIgnoreCase));
+                query = query.Where(m => string.Equals(m.Type, TypeFilter, StringComparison.OrdinalIgnoreCase));
             }
 
             var text = SearchText.Trim();
             if (text.Length > 0)
             {
-                query = query.Where(m => Contains(m.Content, text) ||
-                    Contains(m.Subject, text) ||
+                query = query.Where(m => Contains(m.Content, text) || Contains(m.Subject, text) ||
                     (m.Tags?.Any(tag => Contains(tag, text)) ?? false));
             }
 
@@ -142,8 +139,7 @@ public sealed class MemoriesViewModel
                 SubjectFilter = "";
             }
 
-            if (!string.IsNullOrEmpty(TypeFilter) &&
-                !Types.Contains(TypeFilter, StringComparer.OrdinalIgnoreCase))
+            if (!string.IsNullOrEmpty(TypeFilter) && !Types.Contains(TypeFilter, StringComparer.OrdinalIgnoreCase))
             {
                 TypeFilter = "";
             }

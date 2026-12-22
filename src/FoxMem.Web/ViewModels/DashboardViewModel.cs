@@ -29,8 +29,7 @@ public sealed class DashboardViewModel
     public int PendingCandidateCount => PendingCandidates.Count;
 
     public int SubjectCount => ActiveMemories
-        .Where(memory =>
-            !string.IsNullOrWhiteSpace(memory.Subject))
+        .Where(memory => !string.IsNullOrWhiteSpace(memory.Subject))
         .Select(memory => memory.Subject)
         .Distinct(StringComparer.OrdinalIgnoreCase)
         .Count();
@@ -62,18 +61,14 @@ public sealed class DashboardViewModel
 
         try
         {
-            var snapshot = await _api.GetDashboardAsync(
-                cancellationToken);
+            var snapshot = await _api.GetDashboardAsync(cancellationToken);
 
             ActiveMemories = snapshot.Memories
-                .Where(memory =>
-                    memory.ExpiresAt is null ||
-                    memory.ExpiresAt > snapshot.RetrievedAt)
+                .Where(memory => memory.ExpiresAt is null || memory.ExpiresAt > snapshot.RetrievedAt)
                 .ToArray();
 
             PendingCandidates = snapshot.PendingCandidates
-                .OrderByDescending(candidate =>
-                    candidate.CreatedAt)
+                .OrderByDescending(candidate => candidate.CreatedAt)
                 .ToArray();
 
             RetrievedAt = snapshot.RetrievedAt;
