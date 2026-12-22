@@ -26,10 +26,7 @@ public sealed class MemoryLearningService
             return 0;
         }
 
-        var candidates = await _extractor.ExtractAsync(
-            model,
-            userMessage,
-            cancellationToken);
+        var candidates = await _extractor.ExtractAsync(model, userMessage, cancellationToken);
 
         if (candidates.Count == 0)
         {
@@ -37,19 +34,14 @@ public sealed class MemoryLearningService
         }
 
         var existingMemories = (
-            await _store.GetAllAsync(
-                userId,
-                cancellationToken))
+            await _store.GetAllAsync(userId, cancellationToken))
             .ToList();
 
         var savedCount = 0;
 
         foreach (var candidate in candidates)
         {
-            var memory = _policy.Validate(
-                userId,
-                userMessage,
-                candidate);
+            var memory = _policy.Validate(userId, userMessage, candidate);
 
             if (memory is null)
             {
@@ -57,10 +49,7 @@ public sealed class MemoryLearningService
             }
 
             var duplicate = existingMemories.Any(existing =>
-                string.Equals(
-                    existing.Content,
-                    memory.Content,
-                    StringComparison.OrdinalIgnoreCase));
+                string.Equals(existing.Content, memory.Content, StringComparison.OrdinalIgnoreCase));
 
             if (duplicate)
             {
@@ -69,10 +58,7 @@ public sealed class MemoryLearningService
 
             var conflictingSubject =
                 existingMemories.Any(existing =>
-                    string.Equals(
-                        existing.Subject,
-                        memory.Subject,
-                        StringComparison.OrdinalIgnoreCase));
+                    string.Equals(existing.Subject, memory.Subject, StringComparison.OrdinalIgnoreCase));
 
             // Do not automatically overwrite existing facts.
             if (conflictingSubject)
@@ -80,9 +66,7 @@ public sealed class MemoryLearningService
                 continue;
             }
 
-            await _store.UpsertAsync(
-                memory,
-                cancellationToken);
+            await _store.UpsertAsync(memory, cancellationToken);
 
             existingMemories.Add(memory);
 
