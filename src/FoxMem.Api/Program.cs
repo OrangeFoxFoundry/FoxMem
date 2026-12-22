@@ -9,31 +9,25 @@ using FoxMem.Core.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var localAppData = Environment.GetFolderPath(
-    Environment.SpecialFolder.LocalApplicationData);
+var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 var legacyDatabasePath = Path.Combine(localAppData, "Engram", "engram.db");
 var defaultDatabasePath = File.Exists(legacyDatabasePath)
     ? legacyDatabasePath
     : Path.Combine(localAppData, "FoxMem", "foxmem.db");
 
 var databasePath =
-    builder.Configuration["FoxMem:DatabasePath"]
-    ?? builder.Configuration["Engram:DatabasePath"]
-    ?? defaultDatabasePath;
+    builder.Configuration["FoxMem:DatabasePath"] ?? builder.Configuration["Engram:DatabasePath"] ?? defaultDatabasePath;
 
 databasePath = Path.GetFullPath(databasePath);
 
 var apiKey = builder.Configuration["FoxMem:ApiKey"] ?? builder.Configuration["Engram:ApiKey"];
 
-if (string.IsNullOrWhiteSpace(apiKey) ||
-    apiKey.Length < 32)
+if (string.IsNullOrWhiteSpace(apiKey) || apiKey.Length < 32)
 {
-    throw new InvalidOperationException(
-        "FoxMem requires an API key of at least 32 characters.");
+    throw new InvalidOperationException("FoxMem requires an API key of at least 32 characters.");
 }
 
-var expectedKeyHash = SHA256.HashData(
-    Encoding.UTF8.GetBytes(apiKey));
+var expectedKeyHash = SHA256.HashData(Encoding.UTF8.GetBytes(apiKey));
 
 builder.Services
     .AddFoxMemStorage(databasePath)
@@ -45,17 +39,14 @@ builder.Services
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
     options.SerializerOptions.Converters.Add(
-        new JsonStringEnumConverter<MemoryType>(
-            JsonNamingPolicy.CamelCase,
-            allowIntegerValues: false));
+        new JsonStringEnumConverter<MemoryType>(JsonNamingPolicy.CamelCase, allowIntegerValues: false));
 });
 
 var app = builder.Build();
 
 app.Use(async (context, next) =>
 {
-    if (context.Request.Path.StartsWithSegments("/api") ||
-        context.Request.Path.StartsWithSegments("/v1"))
+    if (context.Request.Path.StartsWithSegments("/api") || context.Request.Path.StartsWithSegments("/v1"))
     {
         var suppliedKey = context.Request
             .Headers["X-Api-Key"].ToString();
@@ -64,23 +55,16 @@ app.Use(async (context, next) =>
             AuthenticationHeaderValue.TryParse(
                 context.Request.Headers.Authorization.ToString(),
                 out var authorization) &&
-            authorization.Scheme.Equals(
-                "Bearer",
-                StringComparison.OrdinalIgnoreCase))
+            authorization.Scheme.Equals("Bearer", StringComparison.OrdinalIgnoreCase))
         {
-            suppliedKey =
-                authorization.Parameter ?? string.Empty;
+            suppliedKey = authorization.Parameter ?? string.Empty;
         }
 
-        var suppliedKeyHash = SHA256.HashData(
-            Encoding.UTF8.GetBytes(suppliedKey));
+        var suppliedKeyHash = SHA256.HashData(Encoding.UTF8.GetBytes(suppliedKey));
 
-        if (!CryptographicOperations.FixedTimeEquals(
-                expectedKeyHash,
-                suppliedKeyHash))
+        if (!CryptographicOperations.FixedTimeEquals(expectedKeyHash, suppliedKeyHash))
         {
-            context.Response.StatusCode =
-                StatusCodes.Status401Unauthorized;
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
 
             return;
         }
@@ -101,15 +85,12 @@ app.MapChatSessionEndpoints();
 app.MapMemoryExtractionEndpoints();
 app.MapMemoryCandidateEndpoints();
 
-if (builder.Configuration.GetValue<bool>(
-        "FoxMem:Resolution:Enabled"))
+if (builder.Configuration.GetValue<bool>("FoxMem:Resolution:Enabled"))
 {
     app.MapMemoryResolutionEndpoints();
 }
 
-app.Logger.LogInformation(
-    "FoxMem database: {DatabasePath}",
-    databasePath);
+app.Logger.LogInformation("FoxMem database: {DatabasePath}", databasePath);
 
 // The desktop launcher owns the input pipe. It closes on exit, including a launcher crash.
 if (Environment.GetEnvironmentVariable("FOXMEM_DESKTOP_PIPE") == "1" && Console.IsInputRedirected)
