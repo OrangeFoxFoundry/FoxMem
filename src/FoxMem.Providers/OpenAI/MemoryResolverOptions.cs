@@ -1,5 +1,3 @@
 namespace FoxMem.Providers.OpenAI;
 
-public sealed record MemoryResolverOptions(
-    string Model,
-    bool? EnableThinking = null);
+public sealed record MemoryResolverOptions(string Model, bool? EnableThinking = null);
