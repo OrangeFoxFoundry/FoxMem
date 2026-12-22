@@ -19,9 +19,7 @@ public sealed class SqliteMemoryRetrieverTests : IDisposable
             $"Data Source={_databasePath};Pooling=False");
     }
 
-    private static Memory CreateMemory(
-        string content,
-        string userId = "user-1")
+    private static Memory CreateMemory(string content, string userId = "user-1")
     {
         return new Memory
         {
@@ -34,11 +32,9 @@ public sealed class SqliteMemoryRetrieverTests : IDisposable
     [Fact]
     public async Task SearchAsync_ReturnsRelevantMemories()
     {
-        var gpu = CreateMemory(
-            "User owns an AMD Radeon GPU.");
+        var gpu = CreateMemory("User owns an AMD Radeon GPU.");
 
-        var motorcycle = CreateMemory(
-            "User owns a Honda motorcycle.");
+        var motorcycle = CreateMemory("User owns a Honda motorcycle.");
 
         await _store.UpsertAsync(gpu, TestContext.Current.CancellationToken);
         await _store.UpsertAsync(motorcycle, TestContext.Current.CancellationToken);
@@ -129,8 +125,7 @@ public sealed class SqliteMemoryRetrieverTests : IDisposable
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("?!")]
-    public async Task SearchAsync_HandlesEmptyQueries(
-        string query)
+    public async Task SearchAsync_HandlesEmptyQueries(string query)
     {
         var results = await _store.SearchAsync("user-1", query, cancellationToken: TestContext.Current.CancellationToken);
 
@@ -140,8 +135,7 @@ public sealed class SqliteMemoryRetrieverTests : IDisposable
     [Fact]
     public async Task SearchAsync_MatchesTags()
     {
-        var memory = CreateMemory(
-            "User owns an RTX 4070.") with
+        var memory = CreateMemory("User owns an RTX 4070.") with
         {
             Tags = ["graphics", "hardware", "gpu"]
         };

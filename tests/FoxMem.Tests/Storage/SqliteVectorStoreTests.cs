@@ -23,11 +23,9 @@ public sealed class SqliteVectorStoreTests
                 $"Data Source={databasePath};" +
                 "Pooling=False;Foreign Keys=True";
 
-            var memoryStore =
-                new SqliteMemoryStore(connectionString);
+            var memoryStore = new SqliteMemoryStore(connectionString);
 
-            var vectorStore =
-                new SqliteVectorStore(connectionString);
+            var vectorStore = new SqliteVectorStore(connectionString);
 
             var memory = new StoredMemory
             {
@@ -47,14 +45,11 @@ public sealed class SqliteVectorStoreTests
                 MemoryEmbeddingTextBuilder.ComputeHash(memory),
                 [0.1f, 0.2f, 0.3f]);
 
-            Assert.True(
-                await vectorStore.UpsertAsync(embedding, ct));
+            Assert.True(await vectorStore.UpsertAsync(embedding, ct));
 
-            vectorStore =
-                new SqliteVectorStore(connectionString);
+            vectorStore = new SqliteVectorStore(connectionString);
 
-            var results = await vectorStore.GetAllAsync(
-                "local", "test-space-v1", ct);
+            var results = await vectorStore.GetAllAsync("local", "test-space-v1", ct);
 
             var stored = Assert.Single(results);
 
@@ -62,11 +57,9 @@ public sealed class SqliteVectorStoreTests
             Assert.Equal(embedding.ContentHash, stored.ContentHash);
             Assert.Equal(embedding.Vector, stored.Vector);
 
-            Assert.Empty(await vectorStore.GetAllAsync(
-                "another-user", "test-space-v1", ct));
+            Assert.Empty(await vectorStore.GetAllAsync("another-user", "test-space-v1", ct));
 
-            Assert.Empty(await vectorStore.GetAllAsync(
-                "local", "test-space-v2", ct));
+            Assert.Empty(await vectorStore.GetAllAsync("local", "test-space-v2", ct));
 
             // Metadata unrelated to embeddings must not
             // invalidate the vector.
@@ -77,8 +70,7 @@ public sealed class SqliteVectorStoreTests
 
             await memoryStore.UpsertAsync(memory, ct);
 
-            Assert.Single(await vectorStore.GetAllAsync(
-                "local", "test-space-v1", ct));
+            Assert.Single(await vectorStore.GetAllAsync("local", "test-space-v1", ct));
 
             // Changing memory content invalidates the vector.
             memory = memory with
@@ -88,30 +80,24 @@ public sealed class SqliteVectorStoreTests
 
             await memoryStore.UpsertAsync(memory, ct);
 
-            Assert.Empty(await vectorStore.GetAllAsync(
-                "local", "test-space-v1", ct));
+            Assert.Empty(await vectorStore.GetAllAsync("local", "test-space-v1", ct));
 
             embedding = embedding with
             {
-                ContentHash =
-                    MemoryEmbeddingTextBuilder.ComputeHash(memory),
+                ContentHash = MemoryEmbeddingTextBuilder.ComputeHash(memory),
 
                 Vector = [0.4f, 0.5f, 0.6f]
             };
 
-            Assert.True(
-                await vectorStore.UpsertAsync(embedding, ct));
+            Assert.True(await vectorStore.UpsertAsync(embedding, ct));
 
             // Deleting the memory also deletes the embedding.
-            Assert.True(await memoryStore.DeleteAsync(
-                memory.UserId, memory.Id, ct));
+            Assert.True(await memoryStore.DeleteAsync(memory.UserId, memory.Id, ct));
 
-            Assert.Empty(await vectorStore.GetAllAsync(
-                "local", "test-space-v1", ct));
+            Assert.Empty(await vectorStore.GetAllAsync("local", "test-space-v1", ct));
 
             // A deleted memory cannot receive an embedding.
-            Assert.False(
-                await vectorStore.UpsertAsync(embedding, ct));
+            Assert.False(await vectorStore.UpsertAsync(embedding, ct));
         }
         finally
         {
@@ -133,8 +119,7 @@ public sealed class SqliteVectorStoreTests
             Tags = ["editor", "programming"]
         };
 
-        var original =
-            MemoryEmbeddingTextBuilder.ComputeHash(memory);
+        var original = MemoryEmbeddingTextBuilder.ComputeHash(memory);
 
         var pinned =
             MemoryEmbeddingTextBuilder.ComputeHash(
