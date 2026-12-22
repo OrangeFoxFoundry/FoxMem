@@ -2,6 +2,7 @@ using System.Text.Json;
 using FoxMem.Application.Memory;
 using FoxMem.Core.Abstractions;
 using FoxMem.Core.Models;
+
 namespace FoxMem.Api.Endpoints;
 
 public static class MemoryResolutionEndpoints
@@ -17,12 +18,13 @@ public static class MemoryResolutionEndpoints
         return app;
     }
 
-    private static async Task<IResult> ResolveAsync(Guid id,
-    IMemoryCandidateStore candidateStore,
-    IMemoryResolutionStore resolutionStore,
-    MemoryResolutionService service,
-    ILogger<MemoryResolutionService> logger,
-    CancellationToken cancellationToken)
+    private static async Task<IResult> ResolveAsync(
+        Guid id,
+        IMemoryCandidateStore candidateStore,
+        IMemoryResolutionStore resolutionStore,
+        MemoryResolutionService service,
+        ILogger<MemoryResolutionService> logger,
+        CancellationToken cancellationToken)
     {
         var candidate = await candidateStore.GetAsync(UserId, id, cancellationToken);
 
@@ -55,7 +57,6 @@ public static class MemoryResolutionEndpoints
                 Recommendation: report.Recommendation,
                 ComparisonLimitReached: report.ComparisonLimitReached,
                 GeneratedAt: generatedAt,
-
                 Comparisons: report.Comparisons
                     .Select(comparison =>
                         new StoredMemoryResolutionComparison(comparison.MemoryId, comparison.Relationship))
@@ -78,7 +79,6 @@ public static class MemoryResolutionEndpoints
                 comparisonLimitReached = report.ComparisonLimitReached,
                 generatedAt,
                 compared = report.Comparisons.Count,
-
                 comparisons = report.Comparisons,
                 persisted = true
             });
@@ -89,8 +89,7 @@ public static class MemoryResolutionEndpoints
 
             return Results.Problem(
                 title: "Memory resolution timed out.",
-                statusCode:
-                    StatusCodes.Status504GatewayTimeout);
+                statusCode: StatusCodes.Status504GatewayTimeout);
         }
         catch (Exception exception) when (exception is
                 HttpRequestException or
@@ -111,15 +110,12 @@ public static class MemoryResolutionEndpoints
         }
     }
 
-
     private static async Task<IResult> GetResolutionAsync(
         Guid id,
         IMemoryResolutionStore resolutionStore,
         ILogger<MemoryResolutionService> logger,
         CancellationToken cancellationToken)
     {
-        logger.LogInformation("Retrieving resolution for user {UserId}, candidate {CandidateId}", UserId, id);
-
         var resolution = await resolutionStore.GetAsync(UserId, id, cancellationToken);
 
         if (resolution is null)
@@ -133,8 +129,6 @@ public static class MemoryResolutionEndpoints
             });
         }
 
-        logger.LogInformation("Successfully retrieved resolution for candidate {CandidateId}", id);
-
         return Results.Ok(new
         {
             candidateId = resolution.CandidateId,
@@ -142,7 +136,6 @@ public static class MemoryResolutionEndpoints
             comparisonLimitReached = resolution.ComparisonLimitReached,
             generatedAt = resolution.GeneratedAt,
             compared = resolution.Comparisons.Count,
-
             comparisons = resolution.Comparisons,
             persisted = true
         });
