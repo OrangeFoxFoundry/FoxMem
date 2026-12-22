@@ -51,7 +51,7 @@ public sealed class MemoryResolutionService
         {
             return new MemoryResolutionReport(
                 candidate.Id,
-                "review_new",
+                ReviewRecommendation.New,
                 [],
                 false);
         }
@@ -116,13 +116,13 @@ public sealed class MemoryResolutionService
             ComparisonLimitReached: limitReached);
     }
 
-    private static string Recommend(IReadOnlyList<MemoryResolutionComparison> comparisons, bool limitReached)
+    private static ReviewRecommendation Recommend(IReadOnlyList<MemoryResolutionComparison> comparisons, bool limitReached)
     {
         if (comparisons.Any(comparison =>
                 comparison.Relationship ==
                 MemoryRelationship.Conflict))
         {
-            return "review_conflict";
+            return ReviewRecommendation.Conflict;
         }
 
         if (limitReached ||
@@ -130,23 +130,23 @@ public sealed class MemoryResolutionService
                 comparison.Relationship ==
                 MemoryRelationship.Uncertain))
         {
-            return "review_uncertain";
+            return ReviewRecommendation.Uncertain;
         }
 
         if (comparisons.Any(comparison =>
                 comparison.Relationship ==
                 MemoryRelationship.Duplicate))
         {
-            return "review_duplicate";
+            return ReviewRecommendation.Duplicate;
         }
 
         if (comparisons.Any(comparison =>
                 comparison.Relationship ==
                 MemoryRelationship.Additional))
         {
-            return "review_additional";
+            return ReviewRecommendation.Additional;
         }
 
-        return "review_new";
+        return ReviewRecommendation.New;
     }
 }

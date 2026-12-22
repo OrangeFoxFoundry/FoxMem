@@ -54,7 +54,7 @@ public sealed class MemoryResolutionServiceTests
         var report = await service.ResolveAsync(
             CreateCandidate(), ct);
 
-        Assert.Equal("review_duplicate", report.Recommendation);
+        Assert.Equal(ReviewRecommendation.Duplicate, report.Recommendation);
         Assert.Equal(2, report.Comparisons.Count);
 
         Assert.Equal(
@@ -85,7 +85,7 @@ public sealed class MemoryResolutionServiceTests
         var report = await service.ResolveAsync(
             CreateCandidate(), ct);
 
-        Assert.Equal("review_duplicate", report.Recommendation);
+        Assert.Equal(ReviewRecommendation.Duplicate, report.Recommendation);
         Assert.Single(report.Comparisons);
     }
 
@@ -110,7 +110,7 @@ public sealed class MemoryResolutionServiceTests
         var report = await service.ResolveAsync(
             CreateCandidate(), ct);
 
-        Assert.Equal("review_conflict", report.Recommendation);
+        Assert.Equal(ReviewRecommendation.Conflict, report.Recommendation);
         Assert.Equal(2, report.Comparisons.Count);
     }
 
@@ -140,7 +140,7 @@ public sealed class MemoryResolutionServiceTests
         var report = await service.ResolveAsync(
             CreateCandidate(), ct);
 
-        Assert.Equal("review_additional", report.Recommendation);
+        Assert.Equal(ReviewRecommendation.Additional, report.Recommendation);
 
         var comparison = Assert.Single(report.Comparisons);
 
@@ -174,7 +174,7 @@ public sealed class MemoryResolutionServiceTests
         Assert.Equal(2, resolver.Calls);
 
         Assert.Equal(
-            "review_uncertain",
+            ReviewRecommendation.Uncertain,
             report.Recommendation);
     }
 
@@ -195,7 +195,7 @@ public sealed class MemoryResolutionServiceTests
         var report = await service.ResolveAsync(
             CreateCandidate(), ct);
 
-        Assert.Equal("review_new", report.Recommendation);
+        Assert.Equal(ReviewRecommendation.New, report.Recommendation);
         Assert.Empty(report.Comparisons);
         Assert.Equal(0, resolver.Calls);
     }

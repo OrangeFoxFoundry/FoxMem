@@ -69,7 +69,7 @@ public sealed class SqliteMemoryResolutionStore : IMemoryResolutionStore
 
         command.Parameters.AddWithValue(
             "$recommendation",
-            resolution.Recommendation);
+            $"review_{resolution.Recommendation.ToString().ToLowerInvariant()}");
 
         command.Parameters.AddWithValue(
             "$limitReached",
@@ -141,7 +141,7 @@ public sealed class SqliteMemoryResolutionStore : IMemoryResolutionStore
         var resolution = new StoredMemoryResolution(
             CandidateId: candidateId,
             UserId: userId,
-            Recommendation: reader.GetString(0),
+            Recommendation: Enum.Parse<ReviewRecommendation>(reader.GetString(0)["review_".Length..], true),
             ComparisonLimitReached: reader.GetInt32(1) == 1,
 
             GeneratedAt: DateTimeOffset.Parse(

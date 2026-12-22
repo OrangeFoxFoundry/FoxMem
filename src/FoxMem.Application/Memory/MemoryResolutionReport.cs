@@ -10,6 +10,6 @@ public sealed record MemoryResolutionComparison(
 
 public sealed record MemoryResolutionReport(
     Guid CandidateId,
-    string Recommendation,
+    ReviewRecommendation Recommendation,
     IReadOnlyList<MemoryResolutionComparison> Comparisons,
     bool ComparisonLimitReached);
