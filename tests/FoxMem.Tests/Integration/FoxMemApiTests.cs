@@ -13,50 +13,38 @@ public sealed class FoxMemApiTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task Health_ReturnsOk(
-        bool resolutionEnabled)
+    public async Task Health_ReturnsOk(bool resolutionEnabled)
     {
         var ct = TestContext.Current.CancellationToken;
 
-        using var factory =
-            new FoxMemApiFactory(resolutionEnabled);
+        using var factory = new FoxMemApiFactory(resolutionEnabled);
 
         using var client = factory.CreateClient();
 
         var configuration = factory.Services
             .GetRequiredService<IConfiguration>();
 
-        Assert.Equal(
-            factory.DatabasePath,
-            configuration["FoxMem:DatabasePath"]);
+        Assert.Equal(factory.DatabasePath, configuration["FoxMem:DatabasePath"]);
 
-        using var response = await client.GetAsync(
-            "/health", ct);
+        using var response = await client.GetAsync("/health", ct);
 
-        Assert.Equal(
-            HttpStatusCode.OK,
-            response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Theory]
     [InlineData("/api/memories")]
     [InlineData("/api/memory-candidates?status=all")]
-    public async Task ProtectedEndpoints_ReturnOk(
-        string endpoint)
+    public async Task ProtectedEndpoints_ReturnOk(string endpoint)
     {
         var ct = TestContext.Current.CancellationToken;
 
         using var factory = new FoxMemApiFactory();
 
-        using var client =
-            factory.CreateAuthenticatedClient();
+        using var client = factory.CreateAuthenticatedClient();
 
-        using var response = await client.GetAsync(
-            endpoint, ct);
+        using var response = await client.GetAsync(endpoint, ct);
 
-        Assert.Equal(
-            HttpStatusCode.OK,
-            response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
@@ -68,12 +56,9 @@ public sealed class FoxMemApiTests
 
         using var client = factory.CreateClient();
 
-        using var response = await client.GetAsync(
-            "/api/memories", ct);
+        using var response = await client.GetAsync("/api/memories", ct);
 
-        Assert.Equal(
-            HttpStatusCode.Unauthorized,
-            response.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     [Fact]
