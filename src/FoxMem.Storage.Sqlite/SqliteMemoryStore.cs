@@ -182,10 +182,10 @@ public sealed class SqliteMemoryStore : IMemoryStore, IMemoryRetriever
     }
 
     public Task<IReadOnlyList<MemorySearchResult>> SearchAsync(
-    string userId,
-    string query,
-    int limit = 10,
-    CancellationToken cancellationToken = default)
+        string userId,
+        string query,
+        int limit = 10,
+        CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
