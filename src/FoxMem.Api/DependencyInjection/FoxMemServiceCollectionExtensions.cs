@@ -11,6 +11,8 @@ namespace FoxMem.Api.DependencyInjection;
 
 public static class FoxMemServiceCollectionExtensions
 {
+    private const string ResolutionCandidates = "resolution-candidates";
+
     public static IServiceCollection AddFoxMemStorage(this IServiceCollection services, string databasePath)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(databasePath)!);
@@ -219,11 +221,11 @@ public static class FoxMemServiceCollectionExtensions
     }
 
     private static void RegisterMemoryRetriever(
-    IServiceCollection services,
-    IConfiguration configuration,
-    Func<IServiceProvider, IMemoryRetriever> createInner)
+        IServiceCollection services,
+        IConfiguration configuration,
+        Func<IServiceProvider, IMemoryRetriever> createInner)
     {
-        services.AddKeyedScoped<IMemoryRetriever>("resolution-candidates", (provider, _) => createInner(provider));
+        services.AddKeyedScoped<IMemoryRetriever>(ResolutionCandidates, (provider, _) => createInner(provider));
 
         var section = configuration.GetSection("FoxMem:Reranking");
 
@@ -295,7 +297,7 @@ public static class FoxMemServiceCollectionExtensions
         services.AddScoped<MemoryResolutionService>(provider =>
             new MemoryResolutionService(
                 provider.GetRequiredService<IMemoryStore>(),
-                provider.GetRequiredKeyedService<IMemoryRetriever>("resolution-candidates"),
+                provider.GetRequiredKeyedService<IMemoryRetriever>(ResolutionCandidates),
                 provider.GetRequiredService<IMemoryResolver>(),
                 comparisonLimit));
 
