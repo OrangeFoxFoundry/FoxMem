@@ -2,7 +2,6 @@ using FoxMem.Core.Models;
 
 namespace FoxMem.Web.Contracts;
 
-// Extended review contracts are separate from the lightweight dashboard summary.
 public sealed record CandidateReviewItem(
     Guid Id,
     string Subject,

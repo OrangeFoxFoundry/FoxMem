@@ -4,12 +4,10 @@ using FoxMem.Web.ViewModels;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Blazor services
 builder.Services
     .AddRazorComponents()
     .AddInteractiveServerComponents();
 
-// API configuration
 var apiKey = builder.Configuration["FoxMemWeb:ApiKey"] ?? builder.Configuration["EngramWeb:ApiKey"];
 
 if (string.IsNullOrWhiteSpace(apiKey) || apiKey.Length < 32)
@@ -18,7 +16,6 @@ if (string.IsNullOrWhiteSpace(apiKey) || apiKey.Length < 32)
         "Set FoxMemWeb__ApiKey to your existing FoxMem API key.");
 }
 
-// API client
 builder.Services
     .AddHttpClient<FoxMemApiClient>(client =>
     {
@@ -69,14 +66,12 @@ builder.Services
         UseCookies = false
     });
 
-// ViewModels
 builder.Services.AddTransient<DashboardViewModel>();
 builder.Services.AddTransient<ChatViewModel>();
 builder.Services.AddTransient<CandidateReviewViewModel>();
 
 var app = builder.Build();
 
-// Exception handling
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler(
@@ -84,7 +79,6 @@ if (!app.Environment.IsDevelopment())
         createScopeForErrors: true);
 }
 
-// Restrict access to the local management interface
 app.Use(async (context, next) =>
 {
     if (context.Request.Host.Host != "127.0.0.1")

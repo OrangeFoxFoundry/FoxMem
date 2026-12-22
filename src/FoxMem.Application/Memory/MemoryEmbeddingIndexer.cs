@@ -85,8 +85,6 @@ public sealed class MemoryEmbeddingIndexer
                     "Unexpected embedding dimensions.");
             }
 
-            // Check that the memory hasn't changed while
-            // the embedding provider was processing it.
             var current = await _memoryStore.GetAsync(
                 userId,
                 memory.Id,

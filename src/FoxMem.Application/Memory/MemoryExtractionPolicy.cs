@@ -36,7 +36,6 @@ public sealed class MemoryExtractionPolicy
             return null;
         }
 
-        // The extracted value must appear in that evidence.
         if (!evidence.Contains(
                 value,
                 StringComparison.OrdinalIgnoreCase))

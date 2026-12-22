@@ -183,7 +183,6 @@ public sealed class ChatViewModel
         try
         {
             await render();
-            // Keep the full saved transcript; send the full conversation in order.
             // No silent truncation: providers can return a context-limit error.
             await foreach (var chunk in _api.StreamAsync(session.Model, Messages.ToArray(),
                 RetrieveMemory, LearnMemory, cts.Token))

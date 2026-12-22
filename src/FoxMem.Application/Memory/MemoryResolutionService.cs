@@ -43,7 +43,6 @@ public sealed class MemoryResolutionService
             candidate.UserId,
             cancellationToken);
 
-        // Work from a snapshot of active, same-user memories.
         var activeMemories = memories
             .Where(memory =>
                 string.Equals(
@@ -62,7 +61,6 @@ public sealed class MemoryResolutionService
                 false);
         }
 
-        // Same-subject memories always receive priority.
         var subjectMatches = activeMemories.Values
             .Where(memory =>
                 string.Equals(
@@ -73,7 +71,6 @@ public sealed class MemoryResolutionService
             .ThenBy(memory => memory.Id)
             .Select(memory => memory.Id);
 
-        // Discover related memories under different subjects.
         var related = await _relatedMemoryRetriever.SearchAsync(
             candidate.UserId,
             candidate.Content,
@@ -102,7 +99,6 @@ public sealed class MemoryResolutionService
                 candidate,
                 cancellationToken);
 
-            // Validate the resolver contract.
             if (result.ExistingMemoryId != existing.Id ||
                 result.CandidateId != candidate.Id ||
                 !Enum.IsDefined(result.Relationship))

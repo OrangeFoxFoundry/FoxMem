@@ -44,7 +44,6 @@ public sealed class GeneralMemoryExtractionPolicy
         var evidence = candidate.Evidence;
         var tags = candidate.Tags;
 
-        // Validate subject.
         if (string.IsNullOrWhiteSpace(subject) ||
             subject.Length > 128 ||
             !SubjectPattern.IsMatch(subject))
@@ -52,7 +51,6 @@ public sealed class GeneralMemoryExtractionPolicy
             return null;
         }
 
-        // Validate content.
         if (string.IsNullOrWhiteSpace(content) ||
             content.Length > 1000 ||
             content.Any(char.IsControl))
@@ -60,14 +58,12 @@ public sealed class GeneralMemoryExtractionPolicy
             return null;
         }
 
-        // Validate memory type.
         if (type is not (
             "semantic" or "episodic" or "procedural"))
         {
             return null;
         }
 
-        // Validate supporting evidence.
         if (string.IsNullOrWhiteSpace(evidence) ||
             evidence.Length < 8 ||
             evidence.Length > 1000 ||
@@ -78,7 +74,6 @@ public sealed class GeneralMemoryExtractionPolicy
             return null;
         }
 
-        // Validate importance.
         if (candidate.Importance is not double importance ||
             !double.IsFinite(importance) ||
             importance is < 0 or > 1)
@@ -86,7 +81,6 @@ public sealed class GeneralMemoryExtractionPolicy
             return null;
         }
 
-        // Validate tags.
         if (tags is null ||
             tags.Length == 0 ||
             tags.Length > 12)
@@ -108,7 +102,6 @@ public sealed class GeneralMemoryExtractionPolicy
             .Distinct(StringComparer.Ordinal)
             .ToArray();
 
-        // Reject obvious credential-related candidates.
         if (SecretPattern.IsMatch(subject) ||
             SecretPattern.IsMatch(content) ||
             SecretPattern.IsMatch(evidence) ||
