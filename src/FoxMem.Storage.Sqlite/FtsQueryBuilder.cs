@@ -17,8 +17,6 @@ internal static partial class FtsQueryBuilder
 
     public static string Build(string query)
     {
-        ArgumentNullException.ThrowIfNull(query);
-
         var terms = TokenPattern()
             .Matches(query)
             .Select(match => match.Value)

@@ -49,35 +49,17 @@ public sealed class SqliteMemoryCandidateStore : IMemoryCandidateStore
             ON CONFLICT DO NOTHING;
             """;
 
-        command.Parameters.AddWithValue(
-            "$id", candidate.Id.ToString());
+        command.Parameters.AddWithValue("$id", candidate.Id.ToString());
+        command.Parameters.AddWithValue("$userId", candidate.UserId);
+        command.Parameters.AddWithValue("$subject", candidate.Subject);
+        command.Parameters.AddWithValue("$content", candidate.Content);
+        command.Parameters.AddWithValue("$type", candidate.Type);
+        command.Parameters.AddWithValue("$tags", JsonSerializer.Serialize(candidate.Tags));
+        command.Parameters.AddWithValue("$evidence", candidate.Evidence);
+        command.Parameters.AddWithValue("$importance", candidate.Importance);
+        command.Parameters.AddWithValue("$createdAt", FormatDate(candidate.CreatedAt));
 
-        command.Parameters.AddWithValue(
-            "$userId", candidate.UserId);
-
-        command.Parameters.AddWithValue(
-            "$subject", candidate.Subject);
-
-        command.Parameters.AddWithValue(
-            "$content", candidate.Content);
-
-        command.Parameters.AddWithValue(
-            "$type", candidate.Type);
-
-        command.Parameters.AddWithValue(
-            "$tags", JsonSerializer.Serialize(candidate.Tags));
-
-        command.Parameters.AddWithValue(
-            "$evidence", candidate.Evidence);
-
-        command.Parameters.AddWithValue(
-            "$importance", candidate.Importance);
-
-        command.Parameters.AddWithValue(
-            "$createdAt", FormatDate(candidate.CreatedAt));
-
-        return Task.FromResult(
-            command.ExecuteNonQuery() == 1);
+        return Task.FromResult(command.ExecuteNonQuery() == 1);
     }
 
     public Task<StoredMemoryCandidate?> GetAsync(string userId, Guid id, CancellationToken cancellationToken = default)
@@ -86,8 +68,7 @@ public sealed class SqliteMemoryCandidateStore : IMemoryCandidateStore
 
         using var connection = OpenConnection();
 
-        return Task.FromResult(
-            ReadCandidate(connection, null, userId, id));
+        return Task.FromResult(ReadCandidate(connection, null, userId, id));
     }
 
     public Task<IReadOnlyList<StoredMemoryCandidate>> ListAsync(
@@ -111,12 +92,8 @@ public sealed class SqliteMemoryCandidateStore : IMemoryCandidateStore
             """;
 
         command.Parameters.AddWithValue("$userId", userId);
-
-        command.Parameters.AddWithValue(
-            "$status", (object?)status?.ToString().ToLowerInvariant() ?? DBNull.Value);
-
-        command.Parameters.AddWithValue(
-            "$limit", Math.Clamp(limit, 1, 100));
+        command.Parameters.AddWithValue("$status", (object?)status?.ToString().ToLowerInvariant() ?? DBNull.Value);
+        command.Parameters.AddWithValue("$limit", Math.Clamp(limit, 1, 100));
 
         using var reader = command.ExecuteReader();
 
@@ -128,8 +105,7 @@ public sealed class SqliteMemoryCandidateStore : IMemoryCandidateStore
             results.Add(ReadRow(reader));
         }
 
-        return Task.FromResult<
-            IReadOnlyList<StoredMemoryCandidate>>(results);
+        return Task.FromResult<IReadOnlyList<StoredMemoryCandidate>>(results);
     }
 
     public Task<CandidateReviewResult> ReviewAsync(
@@ -142,45 +118,30 @@ public sealed class SqliteMemoryCandidateStore : IMemoryCandidateStore
 
         using var connection = OpenConnection();
 
-        using var transaction =
-            connection.BeginTransaction(deferred: false);
+        using var transaction = connection.BeginTransaction(deferred: false);
 
-        var candidate = ReadCandidate(
-            connection,
-            transaction,
-            userId,
-            id);
+        var candidate = ReadCandidate(connection, transaction, userId, id);
 
         if (candidate is null)
         {
-            return Task.FromResult(
-                CandidateReviewResult.NotFound);
+            return Task.FromResult(CandidateReviewResult.NotFound);
         }
 
         if (candidate.Status != CandidateStatus.Pending)
         {
-            return Task.FromResult(
-                CandidateReviewResult.AlreadyReviewed);
+            return Task.FromResult(CandidateReviewResult.AlreadyReviewed);
         }
 
         var now = DateTimeOffset.UtcNow;
 
         if (approve)
         {
-            if (HasConflict(
-                    connection,
-                    transaction,
-                    candidate))
+            if (HasConflict(connection, transaction, candidate))
             {
-                return Task.FromResult(
-                    CandidateReviewResult.Conflict);
+                return Task.FromResult(CandidateReviewResult.Conflict);
             }
 
-            InsertMemory(
-                connection,
-                transaction,
-                candidate,
-                now);
+            InsertMemory(connection, transaction, candidate, now);
         }
 
         UpdateStatus(
@@ -194,10 +155,7 @@ public sealed class SqliteMemoryCandidateStore : IMemoryCandidateStore
 
         transaction.Commit();
 
-        return Task.FromResult(
-            approve
-                ? CandidateReviewResult.Approved
-                : CandidateReviewResult.Rejected);
+        return Task.FromResult(approve ? CandidateReviewResult.Approved : CandidateReviewResult.Rejected);
     }
 
     private static bool HasConflict(
@@ -222,20 +180,12 @@ public sealed class SqliteMemoryCandidateStore : IMemoryCandidateStore
             );
             """;
 
-        command.Parameters.AddWithValue(
-            "$userId", candidate.UserId);
+        command.Parameters.AddWithValue("$userId", candidate.UserId);
+        command.Parameters.AddWithValue("$id", candidate.Id.ToString());
+        command.Parameters.AddWithValue("$subject", candidate.Subject);
+        command.Parameters.AddWithValue("$content", candidate.Content);
 
-        command.Parameters.AddWithValue(
-            "$id", candidate.Id.ToString());
-
-        command.Parameters.AddWithValue(
-            "$subject", candidate.Subject);
-
-        command.Parameters.AddWithValue(
-            "$content", candidate.Content);
-
-        return Convert.ToInt64(
-            command.ExecuteScalar()) != 0;
+        return Convert.ToInt64(command.ExecuteScalar()) != 0;
     }
 
     private static void InsertMemory(
@@ -250,8 +200,7 @@ public sealed class SqliteMemoryCandidateStore : IMemoryCandidateStore
             "episodic" => MemoryType.Episodic,
             "procedural" => MemoryType.Procedural,
 
-            _ => throw new InvalidDataException(
-                "Unsupported memory type.")
+            _ => throw new InvalidDataException("Unsupported memory type.")
         };
 
         using var command = connection.CreateCommand();
@@ -272,32 +221,15 @@ public sealed class SqliteMemoryCandidateStore : IMemoryCandidateStore
             );
             """;
 
-        command.Parameters.AddWithValue(
-            "$id", candidate.Id.ToString());
-
-        command.Parameters.AddWithValue(
-            "$userId", candidate.UserId);
-
-        command.Parameters.AddWithValue(
-            "$content", candidate.Content);
-
-        command.Parameters.AddWithValue(
-            "$type", (int)type);
-
-        command.Parameters.AddWithValue(
-            "$subject", candidate.Subject);
-
-        command.Parameters.AddWithValue(
-            "$tags", JsonSerializer.Serialize(candidate.Tags));
-
-        command.Parameters.AddWithValue(
-            "$importance", candidate.Importance);
-
-        command.Parameters.AddWithValue(
-            "$confidence", 0.9);
-
-        command.Parameters.AddWithValue(
-            "$now", FormatDate(now));
+        command.Parameters.AddWithValue("$id", candidate.Id.ToString());
+        command.Parameters.AddWithValue("$userId", candidate.UserId);
+        command.Parameters.AddWithValue("$content", candidate.Content);
+        command.Parameters.AddWithValue("$type", (int)type);
+        command.Parameters.AddWithValue("$subject", candidate.Subject);
+        command.Parameters.AddWithValue("$tags", JsonSerializer.Serialize(candidate.Tags));
+        command.Parameters.AddWithValue("$importance", candidate.Importance);
+        command.Parameters.AddWithValue("$confidence", 0.9);
+        command.Parameters.AddWithValue("$now", FormatDate(now));
 
         command.ExecuteNonQuery();
     }
@@ -322,22 +254,14 @@ public sealed class SqliteMemoryCandidateStore : IMemoryCandidateStore
               AND status = 'pending';
             """;
 
-        command.Parameters.AddWithValue(
-            "$status", status.ToString().ToLowerInvariant());
-
-        command.Parameters.AddWithValue(
-            "$reviewedAt", FormatDate(reviewedAt));
-
-        command.Parameters.AddWithValue(
-            "$userId", candidate.UserId);
-
-        command.Parameters.AddWithValue(
-            "$id", candidate.Id.ToString());
+        command.Parameters.AddWithValue("$status", status.ToString().ToLowerInvariant());
+        command.Parameters.AddWithValue("$reviewedAt", FormatDate(reviewedAt));
+        command.Parameters.AddWithValue("$userId", candidate.UserId);
+        command.Parameters.AddWithValue("$id", candidate.Id.ToString());
 
         if (command.ExecuteNonQuery() != 1)
         {
-            throw new InvalidOperationException(
-                "Candidate status could not be updated.");
+            throw new InvalidOperationException("Candidate status could not be updated.");
         }
     }
 
@@ -357,11 +281,8 @@ public sealed class SqliteMemoryCandidateStore : IMemoryCandidateStore
             WHERE user_id = $userId AND id = $id;
             """;
 
-        command.Parameters.AddWithValue(
-            "$userId", userId);
-
-        command.Parameters.AddWithValue(
-            "$id", id.ToString());
+        command.Parameters.AddWithValue("$userId", userId);
+        command.Parameters.AddWithValue("$id", id.ToString());
 
         using var reader = command.ExecuteReader();
 
@@ -377,28 +298,22 @@ public sealed class SqliteMemoryCandidateStore : IMemoryCandidateStore
             Content: reader.GetString(3),
             Type: reader.GetString(4),
 
-            Tags: JsonSerializer.Deserialize<string[]>(
-                reader.GetString(5)) ?? [],
+            Tags: JsonSerializer.Deserialize<string[]>(reader.GetString(5)) ?? [],
 
             Evidence: reader.GetString(6),
             Importance: reader.GetDouble(7),
             Status: Enum.Parse<CandidateStatus>(reader.GetString(8), ignoreCase: true),
 
-            CreatedAt: DateTimeOffset.Parse(
-                reader.GetString(9),
-                CultureInfo.InvariantCulture),
+            CreatedAt: DateTimeOffset.Parse(reader.GetString(9), CultureInfo.InvariantCulture),
 
             ReviewedAt: reader.IsDBNull(10)
                 ? null
-                : DateTimeOffset.Parse(
-                    reader.GetString(10),
-                    CultureInfo.InvariantCulture));
+                : DateTimeOffset.Parse(reader.GetString(10), CultureInfo.InvariantCulture));
     }
 
     private SqliteConnection OpenConnection()
     {
-        var connection =
-            new SqliteConnection(_connectionString);
+        var connection = new SqliteConnection(_connectionString);
 
         try
         {

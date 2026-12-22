@@ -85,43 +85,18 @@ public sealed class SqliteMemoryStore : IMemoryStore, IMemoryRetriever
                 expires_at = excluded.expires_at;
             """;
 
-        command.Parameters.AddWithValue(
-            "$id", memory.Id.ToString());
-
-        command.Parameters.AddWithValue(
-            "$userId", memory.UserId);
-
-        command.Parameters.AddWithValue(
-            "$content", memory.Content);
-
-        command.Parameters.AddWithValue(
-            "$type", (int)memory.Type);
-
-        command.Parameters.AddWithValue(
-            "$subject", (object?)memory.Subject ?? DBNull.Value);
-
-        command.Parameters.AddWithValue(
-            "$tags", JsonSerializer.Serialize(memory.Tags));
-
-        command.Parameters.AddWithValue(
-            "$importance", memory.Importance);
-
-        command.Parameters.AddWithValue(
-            "$confidence", memory.Confidence);
-
-        command.Parameters.AddWithValue(
-            "$isPinned", memory.IsPinned ? 1 : 0);
-
-        command.Parameters.AddWithValue(
-            "$sourceConversationId",
-            (object?)memory.SourceConversationId ?? DBNull.Value);
-
-        command.Parameters.AddWithValue(
-            "$createdAt", FormatDate(memory.CreatedAt));
-
-        command.Parameters.AddWithValue(
-            "$updatedAt", FormatDate(memory.UpdatedAt));
-
+        command.Parameters.AddWithValue("$id", memory.Id.ToString());
+        command.Parameters.AddWithValue("$userId", memory.UserId);
+        command.Parameters.AddWithValue("$content", memory.Content);
+        command.Parameters.AddWithValue("$type", (int)memory.Type);
+        command.Parameters.AddWithValue("$subject", (object?)memory.Subject ?? DBNull.Value);
+        command.Parameters.AddWithValue("$tags", JsonSerializer.Serialize(memory.Tags));
+        command.Parameters.AddWithValue("$importance", memory.Importance);
+        command.Parameters.AddWithValue("$confidence", memory.Confidence);
+        command.Parameters.AddWithValue("$isPinned", memory.IsPinned ? 1 : 0);
+        command.Parameters.AddWithValue("$sourceConversationId", (object?)memory.SourceConversationId ?? DBNull.Value);
+        command.Parameters.AddWithValue("$createdAt", FormatDate(memory.CreatedAt));
+        command.Parameters.AddWithValue("$updatedAt", FormatDate(memory.UpdatedAt));
         command.Parameters.AddWithValue(
             "$expiresAt",
             memory.ExpiresAt is { } expiry
@@ -152,9 +127,7 @@ public sealed class SqliteMemoryStore : IMemoryStore, IMemoryRetriever
 
         using var reader = command.ExecuteReader();
 
-        Memory? memory = reader.Read()
-            ? ReadMemory(reader)
-            : null;
+        Memory? memory = reader.Read() ? ReadMemory(reader) : null;
 
         return Task.FromResult(memory);
     }
@@ -205,15 +178,14 @@ public sealed class SqliteMemoryStore : IMemoryStore, IMemoryRetriever
         command.Parameters.AddWithValue("$userId", userId);
         command.Parameters.AddWithValue("$id", id.ToString());
 
-        return Task.FromResult(
-            command.ExecuteNonQuery() > 0);
+        return Task.FromResult(command.ExecuteNonQuery() > 0);
     }
 
     public Task<IReadOnlyList<MemorySearchResult>> SearchAsync(
-    string userId,
-    string query,
-    int limit = 10,
-    CancellationToken cancellationToken = default)
+        string userId,
+        string query,
+        int limit = 10,
+        CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -226,8 +198,7 @@ public sealed class SqliteMemoryStore : IMemoryStore, IMemoryRetriever
 
         if (string.IsNullOrWhiteSpace(ftsQuery))
         {
-            return Task.FromResult<IReadOnlyList<MemorySearchResult>>(
-                []);
+            return Task.FromResult<IReadOnlyList<MemorySearchResult>>([]);
         }
 
         using var connection = CreateConnection();
@@ -263,17 +234,10 @@ public sealed class SqliteMemoryStore : IMemoryStore, IMemoryRetriever
         LIMIT $limit;
         """;
 
-        command.Parameters.AddWithValue(
-            "$query", ftsQuery);
-
-        command.Parameters.AddWithValue(
-            "$userId", userId);
-
-        command.Parameters.AddWithValue(
-            "$now", FormatDate(DateTimeOffset.UtcNow));
-
-        command.Parameters.AddWithValue(
-            "$limit", limit);
+        command.Parameters.AddWithValue("$query", ftsQuery);
+        command.Parameters.AddWithValue("$userId", userId);
+        command.Parameters.AddWithValue("$now", FormatDate(DateTimeOffset.UtcNow));
+        command.Parameters.AddWithValue("$limit", limit);
 
         using var reader = command.ExecuteReader();
 
@@ -285,15 +249,12 @@ public sealed class SqliteMemoryStore : IMemoryStore, IMemoryRetriever
 
             var memory = ReadMemory(reader);
 
-            var score = reader.GetDouble(
-                reader.GetOrdinal("score"));
+            var score = reader.GetDouble(reader.GetOrdinal("score"));
 
-            results.Add(new MemorySearchResult(
-                memory, score));
+            results.Add(new MemorySearchResult(memory, score));
         }
 
-        return Task.FromResult<
-            IReadOnlyList<MemorySearchResult>>(results);
+        return Task.FromResult<IReadOnlyList<MemorySearchResult>>(results);
     }
 
     private static Memory ReadMemory(SqliteDataReader reader)
@@ -306,8 +267,7 @@ public sealed class SqliteMemoryStore : IMemoryStore, IMemoryRetriever
             Type = (MemoryType)reader.GetInt32(3),
             Subject = GetNullableString(reader, 4),
 
-            Tags = JsonSerializer.Deserialize<string[]>(
-                reader.GetString(5)) ?? [],
+            Tags = JsonSerializer.Deserialize<string[]>(reader.GetString(5)) ?? [],
 
             Importance = reader.GetDouble(6),
             Confidence = reader.GetDouble(7),
@@ -317,24 +277,18 @@ public sealed class SqliteMemoryStore : IMemoryStore, IMemoryRetriever
             CreatedAt = ParseDate(reader.GetString(10)),
             UpdatedAt = ParseDate(reader.GetString(11)),
 
-            ExpiresAt = reader.IsDBNull(12)
-                ? null
-                : ParseDate(reader.GetString(12))
+            ExpiresAt = reader.IsDBNull(12) ? null : ParseDate(reader.GetString(12))
         };
     }
 
     private static string? GetNullableString(SqliteDataReader reader, int ordinal)
     {
-        return reader.IsDBNull(ordinal)
-            ? null
-            : reader.GetString(ordinal);
+        return reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
     }
 
     private static string FormatDate(DateTimeOffset date)
-        => date.ToUniversalTime().ToString(
-            "O", CultureInfo.InvariantCulture);
+        => date.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
 
     private static DateTimeOffset ParseDate(string date)
-        => DateTimeOffset.Parse(
-            date, CultureInfo.InvariantCulture);
+        => DateTimeOffset.Parse(date, CultureInfo.InvariantCulture);
 }

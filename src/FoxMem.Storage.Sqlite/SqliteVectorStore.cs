@@ -23,11 +23,9 @@ public sealed class SqliteVectorStore : IVectorStore
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var bytes = VectorSerializer.Serialize(
-            embedding.Vector);
+        var bytes = VectorSerializer.Serialize(embedding.Vector);
 
-        using var connection =
-            new SqliteConnection(_connectionString);
+        using var connection = new SqliteConnection(_connectionString);
 
         connection.Open();
 
@@ -69,28 +67,17 @@ public sealed class SqliteVectorStore : IVectorStore
                 created_at = excluded.created_at;
             """;
 
-        command.Parameters.AddWithValue(
-            "$userId", embedding.UserId);
+        command.Parameters.AddWithValue("$userId", embedding.UserId);
+        command.Parameters.AddWithValue("$memoryId", embedding.MemoryId.ToString());
+        command.Parameters.AddWithValue("$spaceId", embedding.SpaceId);
+        command.Parameters.AddWithValue("$dimensions", embedding.Dimensions);
 
-        command.Parameters.AddWithValue(
-            "$memoryId", embedding.MemoryId.ToString());
+        command.Parameters.Add("$vector", SqliteType.Blob).Value = bytes;
 
-        command.Parameters.AddWithValue(
-            "$spaceId", embedding.SpaceId);
-
-        command.Parameters.AddWithValue(
-            "$dimensions", embedding.Dimensions);
-
-        command.Parameters.Add(
-            "$vector", SqliteType.Blob).Value = bytes;
-
-        command.Parameters.AddWithValue(
-            "$contentHash", embedding.ContentHash);
-
+        command.Parameters.AddWithValue("$contentHash", embedding.ContentHash);
         command.Parameters.AddWithValue(
             "$createdAt",
-            DateTimeOffset.UtcNow.ToString(
-                "O", CultureInfo.InvariantCulture));
+            DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
 
         var affectedRows = command.ExecuteNonQuery();
 
@@ -104,8 +91,7 @@ public sealed class SqliteVectorStore : IVectorStore
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        using var connection =
-            new SqliteConnection(_connectionString);
+        using var connection = new SqliteConnection(_connectionString);
 
         connection.Open();
 
@@ -122,11 +108,8 @@ public sealed class SqliteVectorStore : IVectorStore
               AND embedding_space_id = $spaceId;
             """;
 
-        command.Parameters.AddWithValue(
-            "$userId", userId);
-
-        command.Parameters.AddWithValue(
-            "$spaceId", spaceId);
+        command.Parameters.AddWithValue("$userId", userId);
+        command.Parameters.AddWithValue("$spaceId", spaceId);
 
         using var reader = command.ExecuteReader();
 
@@ -136,8 +119,7 @@ public sealed class SqliteVectorStore : IVectorStore
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var memoryId = Guid.Parse(
-                reader.GetString(0));
+            var memoryId = Guid.Parse(reader.GetString(0));
 
             var contentHash = reader.GetString(1);
 
@@ -145,18 +127,11 @@ public sealed class SqliteVectorStore : IVectorStore
 
             var bytes = reader.GetFieldValue<byte[]>(3);
 
-            var vector = VectorSerializer.Deserialize(
-                bytes, dimensions);
+            var vector = VectorSerializer.Deserialize(bytes, dimensions);
 
-            results.Add(new MemoryEmbedding(
-                userId,
-                memoryId,
-                spaceId,
-                contentHash,
-                vector));
+            results.Add(new MemoryEmbedding(userId, memoryId, spaceId, contentHash, vector));
         }
 
-        return Task.FromResult<
-            IReadOnlyList<MemoryEmbedding>>(results);
+        return Task.FromResult<IReadOnlyList<MemoryEmbedding>>(results);
     }
 }
