@@ -31,18 +31,14 @@ public sealed record MemoryRequest(
             errors["type"] = ["Invalid memory type."];
         }
 
-        if (!double.IsFinite(Importance) ||
-            Importance is < 0 or > 1)
+        if (!double.IsFinite(Importance) || Importance is < 0 or > 1)
         {
-            errors["importance"] =
-                ["Importance must be between 0 and 1."];
+            errors["importance"] = ["Importance must be between 0 and 1."];
         }
 
-        if (!double.IsFinite(Confidence) ||
-            Confidence is < 0 or > 1)
+        if (!double.IsFinite(Confidence) || Confidence is < 0 or > 1)
         {
-            errors["confidence"] =
-                ["Confidence must be between 0 and 1."];
+            errors["confidence"] = ["Confidence must be between 0 and 1."];
         }
 
         if (Subject?.Length > 256)
@@ -52,15 +48,11 @@ public sealed record MemoryRequest(
 
         if (SourceConversationId?.Length > 256)
         {
-            errors["sourceConversationId"] =
-                ["Source conversation ID is too long."];
+            errors["sourceConversationId"] = ["Source conversation ID is too long."];
         }
 
         if (Tags is not null &&
-            (Tags.Length > 32 ||
-             Tags.Any(tag =>
-                 string.IsNullOrWhiteSpace(tag) ||
-                 tag.Length > 100)))
+            (Tags.Length > 32 || Tags.Any(tag => string.IsNullOrWhiteSpace(tag) || tag.Length > 100)))
         {
             errors["tags"] = ["Invalid memory tags."];
         }
