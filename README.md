@@ -17,33 +17,16 @@
   <a href="LICENSE">MIT licence</a>
 </p>
 
-I wanted to start a new chat without having to introduce myself all over again. I also wanted to see what the model thought it knew about me, particularly when it got something wrong.
+This was just a fun little project I wanted to spin up in order to test the capabilities of AI, AI is heavily involved in this project and if that puts you off, I understand!
+
+I'm sure there are current solutions on the market, but I wanted local models to have persistant memory locally across different models.
 
 FoxMem sits between your chat and a local language model. It picks out things you might want to remember, asks you to review them and brings relevant details into future conversations.
 
-## What does that look like?
-
-| Where | What happens |
-| --- | --- |
-| **First chat** | I always run `dotnet test` before commiting my changes. |
-| **Candidates** | *Proposed memory* · The user runs `dotnet test` before committing code. |
-| **Your call** | You check the wording and select **Approve memory**. |
-| **New chat** | I'm about to commit. What do I normally run first? |
-| **Assistant** | You usually run `dotnet test`. |
-
-A **candidate** is a suggestion. You can see the excerpt behind it, check for duplicates or conflicting memories, and approve or reject it. Pending suggestions stay out of future memory searches.
-
-FoxMem stores chats and approved memories separately in SQLite. **Deleting a chat leaves its approved memories intact.** When you ask a question, FoxMem can include relevant memories in the prompt without retraining the model.
-
 ## How I used AI to build FoxMem
 
-I used **ChatGPT and Codex** throughout development. They helped me design FoxMem, write code and tests, debug failed builds and put the Windows installer together. AI helped write this README too.
+I used **Multiple Models** throughout development. They helped me design FoxMem, write code and tests, debug failed builds and put the Windows installer together.
 
-One of my favourite tests was a question about a motorbike. FoxMem found the right bike. It also found a graphics card.
-
-With AI's help, I tested 15 questions against a small set of memories. Raising the similarity threshold filtered out some unrelated results, but it also dropped useful ones. That's why FoxMem has an optional second pass called **reranking**, where the model checks which results actually help answer the question.
-
-I decide what to build, test it locally and choose what gets merged. GitHub Actions runs the automated checks on each pull request.
 
 ## Try it on Windows
 
