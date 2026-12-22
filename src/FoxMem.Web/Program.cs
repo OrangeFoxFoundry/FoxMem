@@ -20,7 +20,7 @@ if (string.IsNullOrWhiteSpace(apiKey) || apiKey.Length < 32)
 
 // API client
 builder.Services
-    .AddHttpClient<IFoxMemApiClient, FoxMemApiClient>(client =>
+    .AddHttpClient<FoxMemApiClient>(client =>
     {
         client.BaseAddress =
             new Uri("http://127.0.0.1:5000/");

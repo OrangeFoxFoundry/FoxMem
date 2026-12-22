@@ -4,7 +4,7 @@ using FoxMem.Web.Models;
 
 namespace FoxMem.Web.Services;
 
-public sealed class FoxMemApiClient : IFoxMemApiClient
+public sealed class FoxMemApiClient
 {
     private readonly HttpClient _httpClient;
 
