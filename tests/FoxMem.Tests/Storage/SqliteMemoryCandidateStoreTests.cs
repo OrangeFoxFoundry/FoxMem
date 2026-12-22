@@ -137,20 +137,13 @@ public sealed class SqliteMemoryCandidateStoreTests : IDisposable
 
         await _candidates.AddAsync(candidate, ct);
 
-        Assert.Equal(
-            CandidateReviewResult.Rejected,
-            await _candidates.ReviewAsync(
-                "local", candidate.Id, false, ct));
+        Assert.Equal(CandidateReviewResult.Rejected, await _candidates.ReviewAsync("local", candidate.Id, false, ct));
 
-        Assert.Empty(
-            await _memories.GetAllAsync("local", ct));
+        Assert.Empty(await _memories.GetAllAsync("local", ct));
 
-        Assert.Empty(
-            await _candidates.ListAsync(
-                "local", cancellationToken: ct));
+        Assert.Empty(await _candidates.ListAsync("local", cancellationToken: ct));
 
-        var rejected = await _candidates.ListAsync(
-            "local", CandidateStatus.Rejected, cancellationToken: ct);
+        var rejected = await _candidates.ListAsync("local", CandidateStatus.Rejected, cancellationToken: ct);
 
         Assert.Single(rejected);
         Assert.NotNull(rejected[0].ReviewedAt);
@@ -164,8 +157,7 @@ public sealed class SqliteMemoryCandidateStoreTests : IDisposable
 
         await _candidates.AddAsync(first, ct);
 
-        await _candidates.ReviewAsync(
-            "local", first.Id, true, ct);
+        await _candidates.ReviewAsync("local", first.Id, true, ct);
 
         var second = CreateCandidate() with
         {
@@ -173,21 +165,15 @@ public sealed class SqliteMemoryCandidateStoreTests : IDisposable
             Evidence = "I now own a Creality K1."
         };
 
-        Assert.True(
-            await _candidates.AddAsync(second, ct));
+        Assert.True(await _candidates.AddAsync(second, ct));
 
-        Assert.Equal(
-            CandidateReviewResult.Conflict,
-            await _candidates.ReviewAsync(
-                "local", second.Id, true, ct));
+        Assert.Equal(CandidateReviewResult.Conflict, await _candidates.ReviewAsync("local", second.Id, true, ct));
 
-        var memory = Assert.Single(
-            await _memories.GetAllAsync("local", ct));
+        var memory = Assert.Single(await _memories.GetAllAsync("local", ct));
 
         Assert.Equal(first.Content, memory.Content);
 
-        var pending = await _candidates.GetAsync(
-            "local", second.Id, ct);
+        var pending = await _candidates.GetAsync("local", second.Id, ct);
 
         Assert.NotNull(pending);
         Assert.Equal(CandidateStatus.Pending, pending.Status);
@@ -201,18 +187,11 @@ public sealed class SqliteMemoryCandidateStoreTests : IDisposable
 
         await _candidates.AddAsync(candidate, ct);
 
-        Assert.Null(
-            await _candidates.GetAsync(
-                "bob", candidate.Id, ct));
+        Assert.Null(await _candidates.GetAsync("bob", candidate.Id, ct));
 
-        Assert.Empty(
-            await _candidates.ListAsync(
-                "bob", cancellationToken: ct));
+        Assert.Empty(await _candidates.ListAsync("bob", cancellationToken: ct));
 
-        Assert.Equal(
-            CandidateReviewResult.NotFound,
-            await _candidates.ReviewAsync(
-                "bob", candidate.Id, true, ct));
+        Assert.Equal(CandidateReviewResult.NotFound, await _candidates.ReviewAsync("bob", candidate.Id, true, ct));
     }
 
     [Fact]
@@ -241,15 +220,11 @@ public sealed class SqliteMemoryCandidateStoreTests : IDisposable
             command.ExecuteNonQuery();
         }
 
-        await Assert.ThrowsAsync<SqliteException>(
-            () => _candidates.ReviewAsync(
-                "local", candidate.Id, true, ct));
+        await Assert.ThrowsAsync<SqliteException>(() => _candidates.ReviewAsync("local", candidate.Id, true, ct));
 
-        Assert.Empty(
-            await _memories.GetAllAsync("local", ct));
+        Assert.Empty(await _memories.GetAllAsync("local", ct));
 
-        var stored = await _candidates.GetAsync(
-            "local", candidate.Id, ct);
+        var stored = await _candidates.GetAsync("local", candidate.Id, ct);
 
         Assert.NotNull(stored);
         Assert.Equal(CandidateStatus.Pending, stored.Status);
