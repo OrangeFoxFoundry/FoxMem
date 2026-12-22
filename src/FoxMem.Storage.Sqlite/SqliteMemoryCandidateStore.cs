@@ -118,45 +118,30 @@ public sealed class SqliteMemoryCandidateStore : IMemoryCandidateStore
 
         using var connection = OpenConnection();
 
-        using var transaction =
-            connection.BeginTransaction(deferred: false);
+        using var transaction = connection.BeginTransaction(deferred: false);
 
-        var candidate = ReadCandidate(
-            connection,
-            transaction,
-            userId,
-            id);
+        var candidate = ReadCandidate(connection, transaction, userId, id);
 
         if (candidate is null)
         {
-            return Task.FromResult(
-                CandidateReviewResult.NotFound);
+            return Task.FromResult(CandidateReviewResult.NotFound);
         }
 
         if (candidate.Status != CandidateStatus.Pending)
         {
-            return Task.FromResult(
-                CandidateReviewResult.AlreadyReviewed);
+            return Task.FromResult(CandidateReviewResult.AlreadyReviewed);
         }
 
         var now = DateTimeOffset.UtcNow;
 
         if (approve)
         {
-            if (HasConflict(
-                    connection,
-                    transaction,
-                    candidate))
+            if (HasConflict(connection, transaction, candidate))
             {
-                return Task.FromResult(
-                    CandidateReviewResult.Conflict);
+                return Task.FromResult(CandidateReviewResult.Conflict);
             }
 
-            InsertMemory(
-                connection,
-                transaction,
-                candidate,
-                now);
+            InsertMemory(connection, transaction, candidate, now);
         }
 
         UpdateStatus(
@@ -170,10 +155,7 @@ public sealed class SqliteMemoryCandidateStore : IMemoryCandidateStore
 
         transaction.Commit();
 
-        return Task.FromResult(
-            approve
-                ? CandidateReviewResult.Approved
-                : CandidateReviewResult.Rejected);
+        return Task.FromResult(approve ? CandidateReviewResult.Approved : CandidateReviewResult.Rejected);
     }
 
     private static bool HasConflict(
@@ -198,20 +180,12 @@ public sealed class SqliteMemoryCandidateStore : IMemoryCandidateStore
             );
             """;
 
-        command.Parameters.AddWithValue(
-            "$userId", candidate.UserId);
+        command.Parameters.AddWithValue("$userId", candidate.UserId);
+        command.Parameters.AddWithValue("$id", candidate.Id.ToString());
+        command.Parameters.AddWithValue("$subject", candidate.Subject);
+        command.Parameters.AddWithValue("$content", candidate.Content);
 
-        command.Parameters.AddWithValue(
-            "$id", candidate.Id.ToString());
-
-        command.Parameters.AddWithValue(
-            "$subject", candidate.Subject);
-
-        command.Parameters.AddWithValue(
-            "$content", candidate.Content);
-
-        return Convert.ToInt64(
-            command.ExecuteScalar()) != 0;
+        return Convert.ToInt64(command.ExecuteScalar()) != 0;
     }
 
     private static void InsertMemory(
