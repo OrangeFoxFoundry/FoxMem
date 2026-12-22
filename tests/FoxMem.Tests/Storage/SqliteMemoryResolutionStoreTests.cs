@@ -32,7 +32,6 @@ public sealed class SqliteMemoryResolutionStoreTests
                 Pooling = false
             }.ToString();
 
-        // Initialise all database migrations.
         _ = new SqliteMemoryStore(_connectionString);
 
         _candidates = new SqliteMemoryCandidateStore(
@@ -89,7 +88,6 @@ public sealed class SqliteMemoryResolutionStoreTests
         Assert.True(
             await _resolutions.SaveAsync(resolution, ct));
 
-        // Construct a new store to verify persistence.
         var reopened = new SqliteMemoryResolutionStore(
             _connectionString);
 
