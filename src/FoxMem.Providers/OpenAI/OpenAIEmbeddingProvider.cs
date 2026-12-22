@@ -34,8 +34,7 @@ public sealed class OpenAiEmbeddingProvider : IEmbeddingProvider
             EmbeddingPurpose.Query =>
                 _options.QueryPrefix,
 
-            _ => throw new ArgumentOutOfRangeException(
-                nameof(purpose))
+            _ => throw new ArgumentOutOfRangeException(nameof(purpose))
         };
 
         var request = new
@@ -45,27 +44,19 @@ public sealed class OpenAiEmbeddingProvider : IEmbeddingProvider
             encoding_format = "float"
         };
 
-        using var response = await _httpClient.PostAsJsonAsync(
-            "embeddings",
-            request,
-            cancellationToken);
+        using var response = await _httpClient.PostAsJsonAsync("embeddings", request, cancellationToken);
 
         response.EnsureSuccessStatusCode();
 
-        await using var stream =
-            await response.Content.ReadAsStreamAsync(
-                cancellationToken);
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
 
-        using var document = await JsonDocument.ParseAsync(
-            stream,
-            cancellationToken: cancellationToken);
+        using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
 
         var data = document.RootElement.GetProperty("data");
 
         if (data.GetArrayLength() != 1)
         {
-            throw new InvalidDataException(
-                "Expected exactly one embedding.");
+            throw new InvalidDataException("Expected exactly one embedding.");
         }
 
         var embedding = data[0].GetProperty("embedding");
@@ -88,8 +79,7 @@ public sealed class OpenAiEmbeddingProvider : IEmbeddingProvider
 
             if (!float.IsFinite(value))
             {
-                throw new InvalidDataException(
-                    "Embedding contains invalid values.");
+                throw new InvalidDataException("Embedding contains invalid values.");
             }
 
             vector[index++] = value;
@@ -98,8 +88,7 @@ public sealed class OpenAiEmbeddingProvider : IEmbeddingProvider
 
         if (squaredNorm <= 0)
         {
-            throw new InvalidDataException(
-                "Embedding has zero magnitude.");
+            throw new InvalidDataException("Embedding has zero magnitude.");
         }
 
         return vector;

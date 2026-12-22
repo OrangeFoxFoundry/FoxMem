@@ -19,30 +19,24 @@ public sealed class MemoryCandidateLearningService
         _candidateStore = candidateStore;
     }
 
-    public async Task<IReadOnlyList<StoredMemoryCandidate>>
-        ProposeAsync(
-            string userId,
-            string model,
-            string userMessage,
-            CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<StoredMemoryCandidate>> ProposeAsync(
+        string userId,
+        string model,
+        string userMessage,
+        CancellationToken cancellationToken = default)
     {
         if (!_policy.CanProcess(userMessage))
         {
             return [];
         }
 
-        var extracted = await _extractor.ExtractAsync(
-            model,
-            userMessage,
-            cancellationToken);
+        var extracted = await _extractor.ExtractAsync(model, userMessage, cancellationToken);
 
         var saved = new List<StoredMemoryCandidate>();
 
         foreach (var candidate in extracted.Take(5))
         {
-            var validated = _policy.Validate(
-                userMessage,
-                candidate);
+            var validated = _policy.Validate(userMessage, candidate);
 
             if (validated is null)
             {
@@ -61,9 +55,7 @@ public sealed class MemoryCandidateLearningService
                 Status: CandidateStatus.Pending,
                 CreatedAt: DateTimeOffset.UtcNow);
 
-            var added = await _candidateStore.AddAsync(
-                stored,
-                cancellationToken);
+            var added = await _candidateStore.AddAsync(stored, cancellationToken);
 
             if (added)
             {
@@ -80,11 +72,7 @@ public sealed class MemoryCandidateLearningService
         string userMessage,
         CancellationToken cancellationToken = default)
     {
-        var saved = await ProposeAsync(
-            userId,
-            model,
-            userMessage,
-            cancellationToken);
+        var saved = await ProposeAsync(userId, model, userMessage, cancellationToken);
 
         return saved.Count;
     }

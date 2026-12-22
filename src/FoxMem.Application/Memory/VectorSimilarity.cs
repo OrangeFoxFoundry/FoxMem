@@ -8,8 +8,7 @@ public static class VectorSimilarity
     {
         if (a.Length != b.Length || a.IsEmpty)
         {
-            throw new ArgumentException(
-                "Vectors must have matching non-zero dimensions.");
+            throw new ArgumentException("Vectors must have matching non-zero dimensions.");
         }
 
         double dot = 0;
@@ -23,11 +22,9 @@ public static class VectorSimilarity
         {
             for (; i <= a.Length - width; i += width)
             {
-                var va = new Vector<float>(
-                    a.Slice(i, width));
+                var va = new Vector<float>(a.Slice(i, width));
 
-                var vb = new Vector<float>(
-                    b.Slice(i, width));
+                var vb = new Vector<float>(b.Slice(i, width));
 
                 dot += Vector.Dot(va, vb);
                 normA += Vector.Dot(va, va);
@@ -47,11 +44,8 @@ public static class VectorSimilarity
             return 0;
         }
 
-        var similarity =
-            dot / (Math.Sqrt(normA) * Math.Sqrt(normB));
+        var similarity = dot / (Math.Sqrt(normA) * Math.Sqrt(normB));
 
-        return double.IsFinite(similarity)
-            ? Math.Clamp(similarity, -1.0, 1.0)
-            : 0;
+        return double.IsFinite(similarity) ? Math.Clamp(similarity, -1.0, 1.0) : 0;
     }
 }

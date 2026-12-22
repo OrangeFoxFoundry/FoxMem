@@ -4,12 +4,9 @@ public sealed record ChatSession(
     Guid Id, string Title, string Model,
     DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
 
-public sealed record ChatMessage(
-    int Sequence, string Role, string Content,
-    DateTimeOffset CreatedAt, bool IsPartial);
+public sealed record ChatMessage(int Sequence, string Role, string Content, DateTimeOffset CreatedAt, bool IsPartial);
 
-public sealed record ChatSessionDetail(
-    ChatSession Session, IReadOnlyList<ChatMessage> Messages);
+public sealed record ChatSessionDetail(ChatSession Session, IReadOnlyList<ChatMessage> Messages);
 
 public enum ChatAppendStatus
 {

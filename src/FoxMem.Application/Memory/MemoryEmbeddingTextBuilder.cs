@@ -20,7 +20,6 @@ public static class MemoryEmbeddingTextBuilder
 
         var bytes = Encoding.UTF8.GetBytes(text);
 
-        return Convert.ToHexString(
-            SHA256.HashData(bytes));
+        return Convert.ToHexString(SHA256.HashData(bytes));
     }
 }

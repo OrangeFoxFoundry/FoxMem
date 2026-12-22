@@ -6,8 +6,5 @@ public interface IEmbeddingProvider
 
     int Dimensions { get; }
 
-    Task<float[]> EmbedAsync(
-        string text,
-        EmbeddingPurpose purpose,
-        CancellationToken cancellationToken = default);
+    Task<float[]> EmbedAsync(string text, EmbeddingPurpose purpose, CancellationToken cancellationToken = default);
 }

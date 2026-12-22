@@ -94,11 +94,10 @@ public sealed class OpenAiGeneralMemoryExtractor : IGeneralMemoryExtractor
         {"memories":[]}
         """;
 
-    public async Task<IReadOnlyList<GeneralMemoryCandidate>>
-        ExtractAsync(
-            string model,
-            string userMessage,
-            CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<GeneralMemoryCandidate>> ExtractAsync(
+        string model,
+        string userMessage,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
         ArgumentException.ThrowIfNullOrWhiteSpace(userMessage);
@@ -134,37 +133,27 @@ public sealed class OpenAiGeneralMemoryExtractor : IGeneralMemoryExtractor
             }
         };
 
-        using var response = await _provider.ChatAsync(
-            request,
-            cancellationToken);
+        using var response = await _provider.ChatAsync(request, cancellationToken);
 
         response.EnsureSuccessStatusCode();
 
-        await using var stream =
-            await response.Content.ReadAsStreamAsync(
-                cancellationToken);
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
 
-        using var document = await JsonDocument.ParseAsync(
-            stream,
-            cancellationToken: cancellationToken);
+        using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
 
         var choices = document.RootElement
             .GetProperty("choices");
 
         if (choices.GetArrayLength() == 0)
         {
-            throw new InvalidDataException(
-                "Extractor returned no choices.");
+            throw new InvalidDataException("Extractor returned no choices.");
         }
 
         var choice = choices[0];
 
-        if (choice.TryGetProperty(
-                "finish_reason", out var reason) &&
-            reason.GetString() == "length")
+        if (choice.TryGetProperty("finish_reason", out var reason) && reason.GetString() == "length")
         {
-            throw new InvalidDataException(
-                "Memory extraction response was truncated.");
+            throw new InvalidDataException("Memory extraction response was truncated.");
         }
 
         var content = choice
@@ -174,19 +163,14 @@ public sealed class OpenAiGeneralMemoryExtractor : IGeneralMemoryExtractor
 
         if (string.IsNullOrWhiteSpace(content))
         {
-            throw new InvalidDataException(
-                "Extractor returned empty content.");
+            throw new InvalidDataException("Extractor returned empty content.");
         }
 
-        var result =
-            JsonSerializer.Deserialize<ExtractionResult>(
-                content,
-                JsonOptions);
+        var result = JsonSerializer.Deserialize<ExtractionResult>(content, JsonOptions);
 
         if (result?.Memories is null)
         {
-            throw new InvalidDataException(
-                "Extractor returned an invalid result.");
+            throw new InvalidDataException("Extractor returned an invalid result.");
         }
 
         return result.Memories
@@ -195,6 +179,5 @@ public sealed class OpenAiGeneralMemoryExtractor : IGeneralMemoryExtractor
             .ToArray();
     }
 
-    private sealed record ExtractionResult(
-        GeneralMemoryCandidate?[]? Memories);
+    private sealed record ExtractionResult(GeneralMemoryCandidate?[]? Memories);
 }

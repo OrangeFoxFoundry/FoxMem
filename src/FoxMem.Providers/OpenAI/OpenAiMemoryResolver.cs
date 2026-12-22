@@ -72,13 +72,9 @@ public sealed class OpenAiMemoryResolver : IMemoryResolver
         StoredMemoryCandidate proposed,
         CancellationToken cancellationToken = default)
     {
-        if (!string.Equals(
-                existing.UserId,
-                proposed.UserId,
-                StringComparison.Ordinal))
+        if (!string.Equals(existing.UserId, proposed.UserId, StringComparison.Ordinal))
         {
-            throw new ArgumentException(
-                "Cannot compare memories belonging to different users.");
+            throw new ArgumentException("Cannot compare memories belonging to different users.");
         }
 
         var payload = JsonSerializer.Serialize(new
@@ -130,36 +126,26 @@ public sealed class OpenAiMemoryResolver : IMemoryResolver
             };
         }
 
-        using var response = await _provider.ChatAsync(
-            request,
-            cancellationToken);
+        using var response = await _provider.ChatAsync(request, cancellationToken);
 
         response.EnsureSuccessStatusCode();
 
-        await using var stream =
-            await response.Content.ReadAsStreamAsync(
-                cancellationToken);
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
 
-        using var document = await JsonDocument.ParseAsync(
-            stream,
-            cancellationToken: cancellationToken);
+        using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
 
         var choices = document.RootElement.GetProperty("choices");
 
         if (choices.GetArrayLength() == 0)
         {
-            throw new InvalidDataException(
-                "Memory resolver returned no choices.");
+            throw new InvalidDataException("Memory resolver returned no choices.");
         }
 
         var choice = choices[0];
 
-        if (!choice.TryGetProperty(
-                "finish_reason", out var finishReason) ||
-            finishReason.GetString() != "stop")
+        if (!choice.TryGetProperty("finish_reason", out var finishReason) || finishReason.GetString() != "stop")
         {
-            throw new InvalidDataException(
-                "Memory resolution did not complete.");
+            throw new InvalidDataException("Memory resolution did not complete.");
         }
 
         var content = choice
@@ -169,19 +155,16 @@ public sealed class OpenAiMemoryResolver : IMemoryResolver
 
         if (string.IsNullOrWhiteSpace(content))
         {
-            throw new InvalidDataException(
-                "Memory resolver returned empty content.");
+            throw new InvalidDataException("Memory resolver returned empty content.");
         }
 
         using var result = JsonDocument.Parse(content);
 
         if (result.RootElement.ValueKind != JsonValueKind.Object ||
-            !result.RootElement.TryGetProperty(
-                "relationship", out var value) ||
+            !result.RootElement.TryGetProperty("relationship", out var value) ||
             value.ValueKind != JsonValueKind.String)
         {
-            throw new InvalidDataException(
-                "Memory resolver returned an invalid relationship.");
+            throw new InvalidDataException("Memory resolver returned an invalid relationship.");
         }
 
         var relationship = value.GetString() switch
@@ -192,8 +175,7 @@ public sealed class OpenAiMemoryResolver : IMemoryResolver
             "unrelated" => MemoryRelationship.Unrelated,
             "uncertain" => MemoryRelationship.Uncertain,
 
-            _ => throw new InvalidDataException(
-                "Memory resolver returned an unknown relationship.")
+            _ => throw new InvalidDataException("Memory resolver returned an unknown relationship.")
         };
 
         return new MemoryResolutionResult(

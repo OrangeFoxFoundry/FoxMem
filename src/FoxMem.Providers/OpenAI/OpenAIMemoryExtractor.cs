@@ -111,26 +111,18 @@ public sealed class OpenAiMemoryExtractor : IMemoryExtractor
             }
         };
 
-        using var response = await _provider.ChatAsync(
-            request,
-            cancellationToken);
+        using var response = await _provider.ChatAsync(request, cancellationToken);
 
         response.EnsureSuccessStatusCode();
 
-        await using var stream =
-            await response.Content.ReadAsStreamAsync(
-                cancellationToken);
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
 
-        using var document = await JsonDocument.ParseAsync(
-            stream,
-            cancellationToken: cancellationToken);
+        using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
 
         var choice = document.RootElement
             .GetProperty("choices")[0];
 
-        if (choice.TryGetProperty(
-                "finish_reason", out var reason) &&
-            reason.GetString() == "length")
+        if (choice.TryGetProperty("finish_reason", out var reason) && reason.GetString() == "length")
         {
             return [];
         }
@@ -145,10 +137,7 @@ public sealed class OpenAiMemoryExtractor : IMemoryExtractor
             return [];
         }
 
-        var result =
-            JsonSerializer.Deserialize<ExtractionResult>(
-                content,
-                JsonOptions);
+        var result = JsonSerializer.Deserialize<ExtractionResult>(content, JsonOptions);
 
         return result?.Memories?
             .OfType<MemoryCandidate>()
@@ -156,6 +145,5 @@ public sealed class OpenAiMemoryExtractor : IMemoryExtractor
             .ToArray() ?? [];
     }
 
-    private sealed record ExtractionResult(
-        MemoryCandidate?[]? Memories);
+    private sealed record ExtractionResult(MemoryCandidate?[]? Memories);
 }

@@ -4,14 +4,9 @@ namespace FoxMem.Core.Abstractions;
 
 public interface IMemoryCandidateStore
 {
-    Task<bool> AddAsync(
-        StoredMemoryCandidate candidate,
-        CancellationToken cancellationToken = default);
+    Task<bool> AddAsync(StoredMemoryCandidate candidate, CancellationToken cancellationToken = default);
 
-    Task<StoredMemoryCandidate?> GetAsync(
-        string userId,
-        Guid id,
-        CancellationToken cancellationToken = default);
+    Task<StoredMemoryCandidate?> GetAsync(string userId, Guid id, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<StoredMemoryCandidate>> ListAsync(
         string userId,

@@ -15,30 +15,24 @@ public sealed class MemoryExtractionPolicy
 
         var evidence = candidate.Evidence;
 
-        if (string.IsNullOrWhiteSpace(subject) ||
-            string.IsNullOrWhiteSpace(value) ||
+        if (string.IsNullOrWhiteSpace(subject) || string.IsNullOrWhiteSpace(value) ||
             string.IsNullOrWhiteSpace(evidence))
         {
             return null;
         }
 
-        if (value.Length > 100 ||
-            evidence.Length > 1000)
+        if (value.Length > 100 || evidence.Length > 1000)
         {
             return null;
         }
 
         // Evidence must genuinely exist in the user message.
-        if (!originalMessage.Contains(
-                evidence,
-                StringComparison.Ordinal))
+        if (!originalMessage.Contains(evidence, StringComparison.Ordinal))
         {
             return null;
         }
 
-        if (!evidence.Contains(
-                value,
-                StringComparison.OrdinalIgnoreCase))
+        if (!evidence.Contains(value, StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
@@ -63,12 +57,9 @@ public sealed class MemoryExtractionPolicy
         var match = Regex.Match(
             value,
             @"^([1-9][0-9]{0,3})\s*GB$",
-            RegexOptions.IgnoreCase |
-            RegexOptions.CultureInvariant);
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-        if (!match.Success ||
-            !int.TryParse(match.Groups[1].Value, out var gb) ||
-            gb > 4096)
+        if (!match.Success || !int.TryParse(match.Groups[1].Value, out var gb) || gb > 4096)
         {
             return null;
         }
