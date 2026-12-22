@@ -14,7 +14,8 @@ internal sealed class LocalServices : IDisposable
         AllowAutoRedirect = false,
         UseProxy = false,
         UseCookies = false
-    }) { Timeout = TimeSpan.FromSeconds(5) };
+    })
+    { Timeout = TimeSpan.FromSeconds(5) };
 
     public bool HasExited => _processes.Any(process => process.HasExited);
 

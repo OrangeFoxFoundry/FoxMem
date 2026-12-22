@@ -7,8 +7,7 @@ internal static class UpdatePolicy
 
     public static bool Accept(string installed, string candidate, string? package, string? file, string? hash)
     {
-        return Version.TryParse(installed, out var current)
-            && Version.TryParse(candidate, out var next)
+        return Version.TryParse(installed, out var current) && Version.TryParse(candidate, out var next)
             && next > current
             && next.Build >= 0 && next.Revision == -1
             && next.ToString() == candidate
