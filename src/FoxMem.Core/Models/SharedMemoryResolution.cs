@@ -1,8 +1,6 @@
 namespace FoxMem.Core.Models;
 
-public sealed record StoredMemoryResolutionComparison(
-    Guid MemoryId,
-    MemoryRelationship Relationship);
+public sealed record StoredMemoryResolutionComparison(Guid MemoryId, MemoryRelationship Relationship);
 
 public sealed record StoredMemoryResolution(
     Guid CandidateId,

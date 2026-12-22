@@ -1,6 +1,3 @@
 namespace FoxMem.Core.Models;
 
-public sealed record MemoryResolutionResult(
-    Guid ExistingMemoryId,
-    Guid CandidateId,
-    MemoryRelationship Relationship);
+public sealed record MemoryResolutionResult(Guid ExistingMemoryId, Guid CandidateId, MemoryRelationship Relationship);
