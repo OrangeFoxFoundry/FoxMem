@@ -1,0 +1,115 @@
+name: Scan original FoxMem installer (PR 8)
+
+on:
+  push:
+    branches: [security/scan-pr8]
+
+permissions:
+  actions: read
+
+jobs:
+  inspect:
+    if: github.repository == 'OrangeFoxFoundry/FoxMem'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      # No checkout, build, installer execution, release or artifact upload.
+      - name: Fetch the original Actions archive and verify its SHA-256
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir scan
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --retry 2 --max-time 240 --max-filesize 329468968 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            https://api.github.com/repos/OrangeFoxFoundry/FoxMem/actions/artifacts/17469270736/zip \
+            -o scan/foxmem-win-x64.zip
+          echo '96e41543390afd7dd7e981c7dba6a3c4f83e94fce47f96d8a3ba63e1deb253ee  scan/foxmem-win-x64.zip' | sha256sum -c -
+          echo "Verified artifact 17469270736 from run 50871223374, commit f4d2bc519645." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install ClamAV and refresh its signatures
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clamav clamav-freshclam
+          sudo systemctl stop clamav-freshclam.service
+          sudo freshclam --stdout
+          clamscan --version | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify and unpack the release assets as data
+        shell: python
+        run: |
+          import hashlib
+          import json
+          import os
+          import shutil
+          import zipfile
+          from pathlib import Path
+
+          root = Path("scan")
+          setup = "OrangeFoxFoundry.FoxMem-win-Setup.exe"
+          package = "OrangeFoxFoundry.FoxMem-0.0.1-full.nupkg"
+          feed = "releases.win.json"
+          names = {setup, package, feed, "SHA256SUMS.txt"}
+          with zipfile.ZipFile(root / "foxmem-win-x64.zip") as archive:
+              files = [f for f in archive.infolist() if not f.is_dir()]
+              if len(files) != 4 or {f.filename for f in files} != names:
+                  raise ValueError("Unexpected release file list")
+              if sum(f.file_size for f in files) > 512 * 1024**2:
+                  raise ValueError("Unexpected release size")
+              for info in files:
+                  with archive.open(info) as src, (root / info.filename).open("xb") as dest:
+                      shutil.copyfileobj(src, dest)
+
+          checksums = (root / "SHA256SUMS.txt").read_text(encoding="ascii").splitlines()
+          hashes = {}
+          for name in (setup, package, feed):
+              with (root / name).open("rb") as stream:
+                  hashes[name] = hashlib.file_digest(stream, "sha256").hexdigest()
+              if f"{hashes[name]}  {name}" not in checksums:
+                  raise ValueError(f"Wrong checksum for {name}")
+          asset, = json.loads((root / feed).read_bytes())["Assets"]
+          if asset["FileName"] != package or asset["SHA256"].lower() != hashes[package]:
+              raise ValueError("Inconsistent update feed")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              print(f"\nSetup SHA-256: `{hashes[setup]}`", file=summary)
+
+          # Ignore archive paths and permissions. Only create ordinary files with generated names.
+          payload = root / "payload"
+          payload.mkdir()
+          with zipfile.ZipFile(root / package) as archive:
+              files = [f for f in archive.infolist() if not f.is_dir()]
+              if not 1 <= len(files) <= 5000 or sum(f.file_size for f in files) > 1024**3:
+                  raise ValueError("Unexpected payload size")
+              required = {"lib/app/FoxMem.exe", "lib/app/Api/FoxMem.Api.exe", "lib/app/Web/FoxMem.Web.exe"}
+              if not required.issubset({f.filename for f in files}):
+                  raise ValueError("Missing application binaries")
+              for index, info in enumerate(files):
+                  suffix = Path(info.filename).suffix.lower()
+                  if suffix not in {".exe", ".dll", ".js", ".json", ".html", ".css", ".xml"}:
+                      suffix = ".bin"
+                  path = payload / f"part-{index:04d}{suffix}"
+                  with archive.open(info) as src, path.open("xb") as dest:
+                      shutil.copyfileobj(src, dest)
+                  if suffix == ".exe":
+                      print(path.name, ascii(info.filename))
+          print(f"Extracted {len(files)} package entries for individual scanning.")
+
+      - name: Scan the ZIP, setup, update package and unpacked files
+        run: |
+          set -euo pipefail
+          set +e
+          clamscan --recursive --infected --fail-if-cvd-older-than=3 \
+            --max-filesize=512M --max-scansize=1900M --max-files=20000 \
+            --alert-exceeds-max=yes --max-scantime=0 scan > scan.log 2>&1
+          result=$?
+          set -e
+          cat scan.log
+          if [[ "$result" != 0 ]] || grep -Eiq 'warning:|error:|total errors: [1-9]|limits\.exceeded' scan.log; then
+            echo "Detection, scan limit or error. Keep the release on hold and check the log." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          grep -Eq '^Scanned files: [1-9][0-9]*$' scan.log
+          grep -Eq '^Infected files: 0$' scan.log
+          echo "ClamAV reported no detections. The Firefox warning still needs separate review." >> "$GITHUB_STEP_SUMMARY"
