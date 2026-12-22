@@ -223,12 +223,9 @@ public static class FoxMemServiceCollectionExtensions
     IConfiguration configuration,
     Func<IServiceProvider, IMemoryRetriever> createInner)
     {
-        services.AddKeyedScoped<IMemoryRetriever>(
-            "resolution-candidates",
-            (provider, _) => createInner(provider));
+        services.AddKeyedScoped<IMemoryRetriever>("resolution-candidates", (provider, _) => createInner(provider));
 
-        var section = configuration
-            .GetSection("FoxMem:Reranking");
+        var section = configuration.GetSection("FoxMem:Reranking");
 
         if (!section.GetValue<bool>("Enabled"))
         {
@@ -240,40 +237,29 @@ public static class FoxMemServiceCollectionExtensions
 
         if (string.IsNullOrWhiteSpace(model))
         {
-            throw new InvalidOperationException(
-                "Reranking model is required.");
+            throw new InvalidOperationException("Reranking model is required.");
         }
 
-        var candidateLimit = section.GetValue<int>(
-            "CandidateLimit", 10);
+        var candidateLimit = section.GetValue<int>("CandidateLimit", 10);
 
         if (candidateLimit is < 1 or > 20)
         {
-            throw new InvalidOperationException(
-                "Reranking candidate limit must be between 1 and 20.");
+            throw new InvalidOperationException("Reranking candidate limit must be between 1 and 20.");
         }
 
         services.AddSingleton(
-            new MemoryRerankerOptions(
-                Model: model,
-                EnableThinking: section.GetValue<bool?>(
-                    "EnableThinking")));
+            new MemoryRerankerOptions(Model: model, EnableThinking: section.GetValue<bool?>("EnableThinking")));
 
-        services.AddScoped<
-            IMemoryReranker,
-            OpenAiMemoryReranker>();
-
+        services.AddScoped<IMemoryReranker, OpenAiMemoryReranker>();
         services.AddScoped<IMemoryRetriever>(provider =>
         {
-            var logger = provider.GetRequiredService<
-                ILogger<RerankingMemoryRetriever>>();
+            var logger = provider.GetRequiredService<ILogger<RerankingMemoryRetriever>>();
 
             return new RerankingMemoryRetriever(
                 createInner(provider),
                 provider.GetRequiredService<IMemoryReranker>(),
                 exception => logger.LogWarning(
-                    "Memory reranking failed ({ExceptionType}). " +
-                    "Continuing without memory context.",
+                    "Memory reranking failed ({ExceptionType}). " + "Continuing without memory context.",
                     exception.GetType().Name),
                 candidateLimit);
         });
@@ -281,8 +267,7 @@ public static class FoxMemServiceCollectionExtensions
 
     public static IServiceCollection AddFoxMemResolution(this IServiceCollection services, IConfiguration configuration)
     {
-        var section = configuration
-            .GetSection("FoxMem:Resolution");
+        var section = configuration.GetSection("FoxMem:Resolution");
 
         if (!section.GetValue<bool>("Enabled"))
         {
@@ -293,34 +278,24 @@ public static class FoxMemServiceCollectionExtensions
 
         if (string.IsNullOrWhiteSpace(model))
         {
-            throw new InvalidOperationException(
-                "Memory resolution model is required.");
+            throw new InvalidOperationException("Memory resolution model is required.");
         }
 
-        var comparisonLimit = section.GetValue<int>(
-            "ComparisonLimit", 8);
+        var comparisonLimit = section.GetValue<int>("ComparisonLimit", 8);
 
         if (comparisonLimit is < 1 or > 20)
         {
-            throw new InvalidOperationException(
-                "Comparison limit must be between 1 and 20.");
+            throw new InvalidOperationException("Comparison limit must be between 1 and 20.");
         }
 
         services.AddSingleton(
-            new MemoryResolverOptions(
-                Model: model,
-                EnableThinking: section.GetValue<bool?>(
-                    "EnableThinking")));
+            new MemoryResolverOptions(Model: model, EnableThinking: section.GetValue<bool?>("EnableThinking")));
 
-        services.AddScoped<
-            IMemoryResolver,
-            OpenAiMemoryResolver>();
-
+        services.AddScoped<IMemoryResolver, OpenAiMemoryResolver>();
         services.AddScoped<MemoryResolutionService>(provider =>
             new MemoryResolutionService(
                 provider.GetRequiredService<IMemoryStore>(),
-                provider.GetRequiredKeyedService<IMemoryRetriever>(
-                    "resolution-candidates"),
+                provider.GetRequiredKeyedService<IMemoryRetriever>("resolution-candidates"),
                 provider.GetRequiredService<IMemoryResolver>(),
                 comparisonLimit));
 
