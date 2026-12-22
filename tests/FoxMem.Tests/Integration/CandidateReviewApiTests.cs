@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using FoxMem.Core.Abstractions;
 using FoxMem.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
@@ -27,15 +28,21 @@ public sealed class CandidateReviewApiTests
         Assert.True(await candidates.AddAsync(approved, ct));
         Assert.True(await candidates.AddAsync(rejected, ct));
 
-        Assert.Equal(2, (await ListAsync(client, "pending", ct)).Candidates.Length);
+        var pending = await client.GetFromJsonAsync<JsonElement>("/api/memory-candidates", ct);
+        Assert.Equal("pending", pending.GetProperty("candidates")[0].GetProperty("status").GetString());
+        Assert.Equal(2, (await ListAsync(client, "PeNdInG", ct)).Candidates.Length);
         Assert.Empty(await memoryStore.GetAllAsync("local", ct));
 
         using var approving = await client.PostAsync(
             $"/api/memory-candidates/{approved.Id}/approve", null, ct);
         Assert.Equal(HttpStatusCode.OK, approving.StatusCode);
+        var approval = await approving.Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.Equal("approved", approval.GetProperty("status").GetString());
         using var rejecting = await client.PostAsync(
             $"/api/memory-candidates/{rejected.Id}/reject", null, ct);
         Assert.Equal(HttpStatusCode.OK, rejecting.StatusCode);
+        var rejection = await rejecting.Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.Equal("rejected", rejection.GetProperty("status").GetString());
 
         Assert.Empty((await ListAsync(client, "pending", ct)).Candidates);
         Assert.Equal(approved.Id, Assert.Single((await ListAsync(client, "approved", ct)).Candidates).Id);
@@ -46,6 +53,20 @@ public sealed class CandidateReviewApiTests
         Assert.Equal(approved.Id, memory.Id);
         Assert.Equal(approved.Content, memory.Content);
         Assert.Null(await memoryStore.GetAsync("local", rejected.Id, ct));
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("pending,approved")]
+    [InlineData("unknown")]
+    public async Task StatusFilterRejectsInvalidNames(string status)
+    {
+        using var factory = new FoxMemApiFactory();
+        using var client = factory.CreateAuthenticatedClient();
+        var ct = TestContext.Current.CancellationToken;
+
+        using var response = await client.GetAsync($"/api/memory-candidates?status={status}", ct);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]

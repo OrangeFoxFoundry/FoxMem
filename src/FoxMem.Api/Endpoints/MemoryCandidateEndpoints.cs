@@ -91,28 +91,24 @@ public static class MemoryCandidateEndpoints
     private static async Task<IResult> ListAsync(
         IMemoryCandidateStore store,
         CancellationToken cancellationToken,
-        string? status = "pending",
+        string? status = nameof(CandidateStatus.Pending),
         int limit = 100)
     {
-        status = status?.Trim().ToLowerInvariant();
+        status = status?.Trim();
+        CandidateStatus? filter = null;
 
-        if (status is not (
-            "pending" or
-            "approved" or
-            "rejected" or
-            "all"))
+        if (!string.Equals(status, "all", StringComparison.OrdinalIgnoreCase))
         {
-            return Results.BadRequest(new
+            if (!Enum.TryParse<CandidateStatus>(status, true, out var parsed) ||
+                !string.Equals(Enum.GetName(parsed), status, StringComparison.OrdinalIgnoreCase))
             {
-                error = "Invalid candidate status."
-            });
+                return Results.BadRequest(new { error = "Invalid candidate status." });
+            }
+
+            filter = parsed;
         }
 
-        var candidates = await store.ListAsync(
-            UserId,
-            status == "all" ? null : status,
-            limit,
-            cancellationToken);
+        var candidates = await store.ListAsync(UserId, filter, limit, cancellationToken);
 
         return Results.Ok(new
         {

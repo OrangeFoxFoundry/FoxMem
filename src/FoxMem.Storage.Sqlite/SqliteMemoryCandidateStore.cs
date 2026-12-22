@@ -92,7 +92,7 @@ public sealed class SqliteMemoryCandidateStore : IMemoryCandidateStore
 
     public Task<IReadOnlyList<StoredMemoryCandidate>> ListAsync(
         string userId,
-        string? status = "pending",
+        CandidateStatus? status = CandidateStatus.Pending,
         int limit = 100,
         CancellationToken cancellationToken = default)
     {
@@ -113,7 +113,7 @@ public sealed class SqliteMemoryCandidateStore : IMemoryCandidateStore
         command.Parameters.AddWithValue("$userId", userId);
 
         command.Parameters.AddWithValue(
-            "$status", (object?)status ?? DBNull.Value);
+            "$status", (object?)status?.ToString().ToLowerInvariant() ?? DBNull.Value);
 
         command.Parameters.AddWithValue(
             "$limit", Math.Clamp(limit, 1, 100));

@@ -173,7 +173,7 @@ public sealed class SqliteMemoryCandidateStoreTests : IDisposable
                 "local", cancellationToken: ct));
 
         var rejected = await _candidates.ListAsync(
-            "local", "rejected", cancellationToken: ct);
+            "local", CandidateStatus.Rejected, cancellationToken: ct);
 
         Assert.Single(rejected);
         Assert.NotNull(rejected[0].ReviewedAt);
