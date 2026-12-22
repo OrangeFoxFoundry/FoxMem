@@ -6,22 +6,16 @@ public sealed class GeneralMemoryExtractionPolicy
 {
     private static readonly Regex SubjectPattern = new(
         @"^[a-z0-9_]+(?:\.[a-z0-9_]+)+$",
-        RegexOptions.CultureInvariant |
-        RegexOptions.NonBacktracking);
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
     private static readonly Regex SecretPattern = new(
-        @"\b(?:password|passphrase|api[\s_-]*key|" +
-        @"access[\s_-]*token|private[\s_-]*key|" +
+        @"\b(?:password|passphrase|api[\s_-]*key|" + @"access[\s_-]*token|private[\s_-]*key|" +
         @"recovery[\s_-]*phrase|seed[\s_-]*phrase)\b",
-        RegexOptions.IgnoreCase |
-        RegexOptions.CultureInvariant |
-        RegexOptions.NonBacktracking);
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
     public bool CanProcess(string? message)
     {
-        return !string.IsNullOrWhiteSpace(message) &&
-               message.Length <= 4000 &&
-               !SecretPattern.IsMatch(message);
+        return !string.IsNullOrWhiteSpace(message) && message.Length <= 4000 && !SecretPattern.IsMatch(message);
     }
 
     public GeneralMemoryCandidate? Validate(string originalMessage, GeneralMemoryCandidate candidate)
@@ -44,16 +38,12 @@ public sealed class GeneralMemoryExtractionPolicy
         var evidence = candidate.Evidence;
         var tags = candidate.Tags;
 
-        if (string.IsNullOrWhiteSpace(subject) ||
-            subject.Length > 128 ||
-            !SubjectPattern.IsMatch(subject))
+        if (string.IsNullOrWhiteSpace(subject) || subject.Length > 128 || !SubjectPattern.IsMatch(subject))
         {
             return null;
         }
 
-        if (string.IsNullOrWhiteSpace(content) ||
-            content.Length > 1000 ||
-            content.Any(char.IsControl))
+        if (string.IsNullOrWhiteSpace(content) || content.Length > 1000 || content.Any(char.IsControl))
         {
             return null;
         }
@@ -64,34 +54,23 @@ public sealed class GeneralMemoryExtractionPolicy
             return null;
         }
 
-        if (string.IsNullOrWhiteSpace(evidence) ||
-            evidence.Length < 8 ||
-            evidence.Length > 1000 ||
-            !originalMessage.Contains(
-                evidence,
-                StringComparison.Ordinal))
+        if (string.IsNullOrWhiteSpace(evidence) || evidence.Length < 8 || evidence.Length > 1000 ||
+            !originalMessage.Contains(evidence, StringComparison.Ordinal))
         {
             return null;
         }
 
-        if (candidate.Importance is not double importance ||
-            !double.IsFinite(importance) ||
-            importance is < 0 or > 1)
+        if (candidate.Importance is not double importance || !double.IsFinite(importance) || importance is < 0 or > 1)
         {
             return null;
         }
 
-        if (tags is null ||
-            tags.Length == 0 ||
-            tags.Length > 12)
+        if (tags is null || tags.Length == 0 || tags.Length > 12)
         {
             return null;
         }
 
-        if (tags.Any(tag =>
-                string.IsNullOrWhiteSpace(tag) ||
-                tag.Length > 64 ||
-                tag.Any(char.IsControl)))
+        if (tags.Any(tag => string.IsNullOrWhiteSpace(tag) || tag.Length > 64 || tag.Any(char.IsControl)))
         {
             return null;
         }
@@ -102,21 +81,12 @@ public sealed class GeneralMemoryExtractionPolicy
             .Distinct(StringComparer.Ordinal)
             .ToArray();
 
-        if (SecretPattern.IsMatch(subject) ||
-            SecretPattern.IsMatch(content) ||
-            SecretPattern.IsMatch(evidence) ||
-            normalisedTags.Any(tag =>
-                SecretPattern.IsMatch(tag)))
+        if (SecretPattern.IsMatch(subject) || SecretPattern.IsMatch(content) || SecretPattern.IsMatch(evidence) ||
+            normalisedTags.Any(tag => SecretPattern.IsMatch(tag)))
         {
             return null;
         }
 
-        return new GeneralMemoryCandidate(
-            subject,
-            content,
-            type,
-            normalisedTags,
-            evidence,
-            importance);
+        return new GeneralMemoryCandidate(subject, content, type, normalisedTags, evidence, importance);
     }
 }
