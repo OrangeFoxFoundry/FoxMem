@@ -30,6 +30,5 @@ internal static partial class FtsQueryBuilder
         return string.Join(" OR ", terms);
     }
 
-    [GeneratedRegex(@"[\p{L}\p{N}][\p{L}\p{N}\p{M}]*")]
-    private static partial Regex TokenPattern();
+    [GeneratedRegex(@"[\p{L}\p{N}][\p{L}\p{N}\p{M}]*")] private static partial Regex TokenPattern();
 }

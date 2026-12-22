@@ -163,8 +163,7 @@ public sealed class SqliteChatSessionStore : IChatSessionStore
             """;
         var count = Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
         // Require a user turn before an assistant response. Reject stale UI writes.
-        if (count != expectedCount || (role == "user" && count % 2 != 0) ||
-            (role == "assistant" && count % 2 != 1))
+        if (count != expectedCount || (role == "user" && count % 2 != 0) || (role == "assistant" && count % 2 != 1))
         {
             return Task.FromResult(new ChatAppendResult(ChatAppendStatus.Conflict));
         }
