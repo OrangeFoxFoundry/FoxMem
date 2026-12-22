@@ -1,3 +1,5 @@
+using FoxMem.Core.Models;
+
 namespace FoxMem.Web.Contracts;
 
 public sealed record MemoryDto(
@@ -18,7 +20,7 @@ public sealed record MemoryCandidateDto(
     Guid Id,
     string Subject,
     string Content,
-    string Status,
+    CandidateStatus Status,
     DateTimeOffset CreatedAt);
 
 public sealed record CandidateListResponse(

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using FoxMem.Core.Models;
 using FoxMem.Web.Contracts;
 using FoxMem.Web.Services;
 
@@ -15,7 +16,7 @@ public sealed class CandidateReviewViewModel
     }
 
     public CandidateReviewItem[] Candidates { get; private set; } = [];
-    public string StatusFilter { get; private set; } = "pending";
+    public CandidateStatus? StatusFilter { get; private set; } = CandidateStatus.Pending;
     public string Search { get; set; } = "";
     public Guid? SelectedId { get; private set; }
     public CandidateReviewItem? Selected => Candidates.FirstOrDefault(c => c.Id == SelectedId);
@@ -40,7 +41,7 @@ public sealed class CandidateReviewViewModel
 
     public Task RefreshAsync() => RunAsync(() => RefreshCoreAsync());
 
-    public Task SetFilterAsync(string status) => RunAsync(async () =>
+    public Task SetFilterAsync(CandidateStatus? status) => RunAsync(async () =>
     {
         var items = await _api.ListAsync(status);
         StatusFilter = status;
@@ -93,7 +94,7 @@ public sealed class CandidateReviewViewModel
 
     public Task ResolveAsync() => RunAsync(async () =>
     {
-        if (Selected is not { Status: "pending" } candidate)
+        if (Selected is not { Status: CandidateStatus.Pending } candidate)
         {
             return;
         }
@@ -119,7 +120,7 @@ public sealed class CandidateReviewViewModel
 
     public void BeginReview(bool approve)
     {
-        if (!IsBusy && Selected?.Status == "pending")
+        if (!IsBusy && Selected?.Status == CandidateStatus.Pending)
         {
             ConfirmApproval = approve;
         }
@@ -129,7 +130,7 @@ public sealed class CandidateReviewViewModel
 
     public Task ConfirmReviewAsync() => RunAsync(async () =>
     {
-        if (Selected is not { Status: "pending" } candidate || ConfirmApproval is not bool approve)
+        if (Selected is not { Status: CandidateStatus.Pending } candidate || ConfirmApproval is not bool approve)
         {
             return;
         }
@@ -152,14 +153,14 @@ public sealed class CandidateReviewViewModel
             return;
         }
 
-        var expectedStatus = approve ? "approved" : "rejected";
+        var expectedStatus = approve ? CandidateStatus.Approved : CandidateStatus.Rejected;
         if (result.Status != expectedStatus)
         {
             throw new InvalidDataException("Unexpected candidate review outcome.");
         }
 
         // Immediately prevent a second click on a candidate that was just reviewed.
-        if (StatusFilter != "all" && StatusFilter != result.Status)
+        if (StatusFilter.HasValue && StatusFilter != result.Status)
         {
             Candidates = Candidates.Where(c => c.Id != candidate.Id).ToArray();
         }
