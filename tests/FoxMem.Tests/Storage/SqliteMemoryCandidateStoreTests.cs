@@ -15,18 +15,14 @@ public sealed class SqliteMemoryCandidateStoreTests : IDisposable
 
     public SqliteMemoryCandidateStoreTests()
     {
-        _directory = Path.Combine(
-            Path.GetTempPath(),
-            "FoxMem.Tests",
-            Guid.NewGuid().ToString());
+        _directory = Path.Combine(Path.GetTempPath(), "FoxMem.Tests", Guid.NewGuid().ToString());
 
         Directory.CreateDirectory(_directory);
 
         _connectionString =
             new SqliteConnectionStringBuilder
             {
-                DataSource = Path.Combine(
-                    _directory, "foxmem.db"),
+                DataSource = Path.Combine(_directory, "foxmem.db"),
 
                 ForeignKeys = true,
                 Pooling = false
@@ -34,12 +30,10 @@ public sealed class SqliteMemoryCandidateStoreTests : IDisposable
 
         _memories = new SqliteMemoryStore(_connectionString);
 
-        _candidates = new SqliteMemoryCandidateStore(
-            _connectionString);
+        _candidates = new SqliteMemoryCandidateStore(_connectionString);
     }
 
-    private static StoredMemoryCandidate CreateCandidate(
-        string userId = "local")
+    private static StoredMemoryCandidate CreateCandidate(string userId = "local")
     {
         return new StoredMemoryCandidate(
             Guid.NewGuid(),
@@ -60,22 +54,18 @@ public sealed class SqliteMemoryCandidateStoreTests : IDisposable
         var ct = TestContext.Current.CancellationToken;
         var candidate = CreateCandidate();
 
-        Assert.True(
-            await _candidates.AddAsync(candidate, ct));
+        Assert.True(await _candidates.AddAsync(candidate, ct));
 
-        var loaded = await _candidates.GetAsync(
-            "local", candidate.Id, ct);
+        var loaded = await _candidates.GetAsync("local", candidate.Id, ct);
 
         Assert.NotNull(loaded);
         Assert.Equal(CandidateStatus.Pending, loaded.Status);
         Assert.Equal(candidate.Evidence, loaded.Evidence);
         Assert.Equal(candidate.Tags, loaded.Tags);
 
-        Assert.Empty(
-            await _memories.GetAllAsync("local", ct));
+        Assert.Empty(await _memories.GetAllAsync("local", ct));
 
-        Assert.Empty(
-            await _memories.SearchAsync("local", "Creality", 5, ct));
+        Assert.Empty(await _memories.SearchAsync("local", "Creality", 5, ct));
     }
 
     [Fact]
@@ -83,14 +73,11 @@ public sealed class SqliteMemoryCandidateStoreTests : IDisposable
     {
         var ct = TestContext.Current.CancellationToken;
 
-        Assert.True(
-            await _candidates.AddAsync(CreateCandidate(), ct));
+        Assert.True(await _candidates.AddAsync(CreateCandidate(), ct));
 
-        Assert.False(
-            await _candidates.AddAsync(CreateCandidate(), ct));
+        Assert.False(await _candidates.AddAsync(CreateCandidate(), ct));
 
-        var results = await _candidates.ListAsync(
-            "local", cancellationToken: ct);
+        var results = await _candidates.ListAsync("local", cancellationToken: ct);
 
         Assert.Single(results);
     }
@@ -103,28 +90,23 @@ public sealed class SqliteMemoryCandidateStoreTests : IDisposable
 
         await _candidates.AddAsync(candidate, ct);
 
-        var result = await _candidates.ReviewAsync(
-            "local", candidate.Id, true, ct);
+        var result = await _candidates.ReviewAsync("local", candidate.Id, true, ct);
 
-        Assert.Equal(
-            CandidateReviewResult.Approved, result);
+        Assert.Equal(CandidateReviewResult.Approved, result);
 
-        var memory = await _memories.GetAsync(
-            "local", candidate.Id, ct);
+        var memory = await _memories.GetAsync("local", candidate.Id, ct);
 
         Assert.NotNull(memory);
         Assert.Equal(candidate.Content, memory.Content);
         Assert.Equal(MemoryType.Semantic, memory.Type);
 
-        var reviewed = await _candidates.GetAsync(
-            "local", candidate.Id, ct);
+        var reviewed = await _candidates.GetAsync("local", candidate.Id, ct);
 
         Assert.NotNull(reviewed);
         Assert.Equal(CandidateStatus.Approved, reviewed.Status);
         Assert.NotNull(reviewed.ReviewedAt);
 
-        var search = await _memories.SearchAsync(
-            "local", "Creality", 5, ct);
+        var search = await _memories.SearchAsync("local", "Creality", 5, ct);
 
         Assert.Single(search);
         Assert.Equal(candidate.Id, search[0].Memory.Id);
@@ -138,18 +120,13 @@ public sealed class SqliteMemoryCandidateStoreTests : IDisposable
 
         await _candidates.AddAsync(candidate, ct);
 
-        Assert.Equal(
-            CandidateReviewResult.Approved,
-            await _candidates.ReviewAsync(
-                "local", candidate.Id, true, ct));
+        Assert.Equal(CandidateReviewResult.Approved, await _candidates.ReviewAsync("local", candidate.Id, true, ct));
 
         Assert.Equal(
             CandidateReviewResult.AlreadyReviewed,
-            await _candidates.ReviewAsync(
-                "local", candidate.Id, true, ct));
+            await _candidates.ReviewAsync("local", candidate.Id, true, ct));
 
-        Assert.Single(
-            await _memories.GetAllAsync("local", ct));
+        Assert.Single(await _memories.GetAllAsync("local", ct));
     }
 
     [Fact]
