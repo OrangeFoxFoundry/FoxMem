@@ -22,8 +22,7 @@ public sealed class OpenAiMemoryResolverTests
         };
     }
 
-    private static StoredMemoryCandidate CreateCandidate(
-        string userId = "local")
+    private static StoredMemoryCandidate CreateCandidate(string userId = "local")
     {
         return new StoredMemoryCandidate(
             Id: Guid.NewGuid(),
@@ -44,9 +43,7 @@ public sealed class OpenAiMemoryResolverTests
     [InlineData("conflict", MemoryRelationship.Conflict)]
     [InlineData("unrelated", MemoryRelationship.Unrelated)]
     [InlineData("uncertain", MemoryRelationship.Uncertain)]
-    public async Task ResolveAsync_MapsValidRelationships(
-        string relationship,
-        MemoryRelationship expected)
+    public async Task ResolveAsync_MapsValidRelationships(string relationship, MemoryRelationship expected)
     {
         var ct = TestContext.Current.CancellationToken;
 
@@ -59,14 +56,9 @@ public sealed class OpenAiMemoryResolverTests
                 relationship
             }));
 
-        var resolver = new OpenAiMemoryResolver(
-            provider,
-            new MemoryResolverOptions("test-model", false));
+        var resolver = new OpenAiMemoryResolver(provider, new MemoryResolverOptions("test-model", false));
 
-        var result = await resolver.ResolveAsync(
-            existing,
-            candidate,
-            ct);
+        var result = await resolver.ResolveAsync(existing, candidate, ct);
 
         Assert.Equal(expected, result.Relationship);
         Assert.Equal(existing.Id, result.ExistingMemoryId);
@@ -74,9 +66,7 @@ public sealed class OpenAiMemoryResolverTests
 
         Assert.NotNull(provider.Request);
 
-        Assert.False(
-            provider.Request["chat_template_kwargs"]!
-                ["enable_thinking"]!.GetValue<bool>());
+        Assert.False(provider.Request["chat_template_kwargs"]!["enable_thinking"]!.GetValue<bool>());
     }
 
     [Theory]
@@ -84,25 +74,16 @@ public sealed class OpenAiMemoryResolverTests
     [InlineData("""{"relationship":"1"}""", "stop")]
     [InlineData("""{"relationship":null}""", "stop")]
     [InlineData("""{"relationship":"duplicate"}""", "length")]
-    public async Task ResolveAsync_RejectsInvalidResponses(
-        string content,
-        string finishReason)
+    public async Task ResolveAsync_RejectsInvalidResponses(string content, string finishReason)
     {
         var ct = TestContext.Current.CancellationToken;
 
-        var provider = new StubProvider(
-            content,
-            finishReason);
+        var provider = new StubProvider(content, finishReason);
 
-        var resolver = new OpenAiMemoryResolver(
-            provider,
-            new MemoryResolverOptions("test-model", false));
+        var resolver = new OpenAiMemoryResolver(provider, new MemoryResolverOptions("test-model", false));
 
         await Assert.ThrowsAsync<InvalidDataException>(
-            () => resolver.ResolveAsync(
-                CreateExisting(),
-                CreateCandidate(),
-                ct));
+            () => resolver.ResolveAsync(CreateExisting(), CreateCandidate(), ct));
     }
 
     [Fact]
@@ -110,37 +91,26 @@ public sealed class OpenAiMemoryResolverTests
     {
         var ct = TestContext.Current.CancellationToken;
 
-        var provider = new StubProvider(
-            """{"relationship":"duplicate"}""");
+        var provider = new StubProvider("""{"relationship":"duplicate"}""");
 
-        var resolver = new OpenAiMemoryResolver(
-            provider,
-            new MemoryResolverOptions("test-model", false));
+        var resolver = new OpenAiMemoryResolver(provider, new MemoryResolverOptions("test-model", false));
 
         await Assert.ThrowsAsync<ArgumentException>(
-            () => resolver.ResolveAsync(
-                CreateExisting(),
-                CreateCandidate("another-user"),
-                ct));
+            () => resolver.ResolveAsync(CreateExisting(), CreateCandidate("another-user"), ct));
 
         Assert.Null(provider.Request);
     }
 
-    private sealed class StubProvider(
-        string content,
-        string finishReason = "stop") : ILlmProvider
+    private sealed class StubProvider(string content, string finishReason = "stop") : ILlmProvider
     {
         public JsonObject? Request { get; private set; }
 
-        public Task<HttpResponseMessage> GetModelsAsync(
-            CancellationToken cancellationToken = default)
+        public Task<HttpResponseMessage> GetModelsAsync(CancellationToken cancellationToken = default)
         {
             throw new NotSupportedException();
         }
 
-        public Task<HttpResponseMessage> ChatAsync(
-            JsonObject request,
-            CancellationToken cancellationToken = default)
+        public Task<HttpResponseMessage> ChatAsync(JsonObject request, CancellationToken cancellationToken = default)
         {
             Request = request;
 
@@ -159,10 +129,7 @@ public sealed class OpenAiMemoryResolverTests
             return Task.FromResult(
                 new HttpResponseMessage(HttpStatusCode.OK)
                 {
-                    Content = new StringContent(
-                        json,
-                        Encoding.UTF8,
-                        "application/json")
+                    Content = new StringContent(json, Encoding.UTF8, "application/json")
                 });
         }
     }
