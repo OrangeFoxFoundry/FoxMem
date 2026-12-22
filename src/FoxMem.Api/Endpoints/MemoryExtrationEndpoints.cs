@@ -20,8 +20,7 @@ public static class MemoryExtractionEndpoints
         GeneralMemoryExtractionPolicy policy,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.Model) ||
-            request.Model.Length > 256)
+        if (string.IsNullOrWhiteSpace(request.Model) || request.Model.Length > 256)
         {
             return Results.BadRequest(new
             {
@@ -33,27 +32,20 @@ public static class MemoryExtractionEndpoints
         {
             return Results.BadRequest(new
             {
-                error = "The message is empty, too long, " +
-                        "or rejected by the extraction policy."
+                error = "The message is empty, too long, or rejected by the extraction policy."
             });
         }
 
-        using var timeout =
-            CancellationTokenSource.CreateLinkedTokenSource(
-                cancellationToken);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
         timeout.CancelAfter(TimeSpan.FromMinutes(2));
 
         try
         {
-            var candidates = await extractor.ExtractAsync(
-                request.Model,
-                request.Message!,
-                timeout.Token);
+            var candidates = await extractor.ExtractAsync(request.Model, request.Message!, timeout.Token);
 
             var accepted = candidates
-                .Select(candidate => policy.Validate(
-                    request.Message!, candidate))
+                .Select(candidate => policy.Validate(request.Message!, candidate))
                 .OfType<GeneralMemoryCandidate>()
                 .ToArray();
 
@@ -81,13 +73,9 @@ public static class MemoryExtractionEndpoints
                 FormatException or
                 OverflowException))
         {
-            return Results.Problem(
-                title: "Memory extraction failed.",
-                statusCode: StatusCodes.Status502BadGateway);
+            return Results.Problem(title: "Memory extraction failed.", statusCode: StatusCodes.Status502BadGateway);
         }
     }
 }
 
-public sealed record MemoryPreviewRequest(
-    string? Model,
-    string? Message);
+public sealed record MemoryPreviewRequest(string? Model, string? Message);

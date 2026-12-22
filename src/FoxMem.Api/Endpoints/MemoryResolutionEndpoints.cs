@@ -2,6 +2,7 @@ using System.Text.Json;
 using FoxMem.Application.Memory;
 using FoxMem.Core.Abstractions;
 using FoxMem.Core.Models;
+
 namespace FoxMem.Api.Endpoints;
 
 public static class MemoryResolutionEndpoints
@@ -10,28 +11,22 @@ public static class MemoryResolutionEndpoints
 
     public static IEndpointRouteBuilder MapMemoryResolutionEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapPost(
-            "/api/memory-candidates/{id:guid}/resolve",
-            ResolveAsync);
+        app.MapPost("/api/memory-candidates/{id:guid}/resolve", ResolveAsync);
 
-        app.MapGet(
-            "/api/memory-candidates/{id:guid}/resolution",
-            GetResolutionAsync);
+        app.MapGet("/api/memory-candidates/{id:guid}/resolution", GetResolutionAsync);
 
         return app;
     }
 
-    private static async Task<IResult> ResolveAsync(Guid id,
-    IMemoryCandidateStore candidateStore,
-    IMemoryResolutionStore resolutionStore,
-    MemoryResolutionService service,
-    ILogger<MemoryResolutionService> logger,
-    CancellationToken cancellationToken)
+    private static async Task<IResult> ResolveAsync(
+        Guid id,
+        IMemoryCandidateStore candidateStore,
+        IMemoryResolutionStore resolutionStore,
+        MemoryResolutionService service,
+        ILogger<MemoryResolutionService> logger,
+        CancellationToken cancellationToken)
     {
-        var candidate = await candidateStore.GetAsync(
-            UserId,
-            id,
-            cancellationToken);
+        var candidate = await candidateStore.GetAsync(UserId, id, cancellationToken);
 
         if (candidate is null)
         {
@@ -46,9 +41,7 @@ public static class MemoryResolutionEndpoints
             });
         }
 
-        using var timeout =
-            CancellationTokenSource.CreateLinkedTokenSource(
-                cancellationToken);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
 
@@ -56,9 +49,7 @@ public static class MemoryResolutionEndpoints
         {
             var generatedAt = DateTimeOffset.UtcNow;
 
-            var report = await service.ResolveAsync(
-                candidate,
-                timeout.Token);
+            var report = await service.ResolveAsync(candidate, timeout.Token);
 
             var stored = new StoredMemoryResolution(
                 CandidateId: candidate.Id,
@@ -66,24 +57,18 @@ public static class MemoryResolutionEndpoints
                 Recommendation: report.Recommendation,
                 ComparisonLimitReached: report.ComparisonLimitReached,
                 GeneratedAt: generatedAt,
-
                 Comparisons: report.Comparisons
                     .Select(comparison =>
-                        new StoredMemoryResolutionComparison(
-                            comparison.MemoryId,
-                            comparison.Relationship))
+                        new StoredMemoryResolutionComparison(comparison.MemoryId, comparison.Relationship))
                     .ToArray());
 
-            var saved = await resolutionStore.SaveAsync(
-                stored,
-                timeout.Token);
+            var saved = await resolutionStore.SaveAsync(stored, timeout.Token);
 
             if (!saved)
             {
                 return Results.Conflict(new
                 {
-                    error = "Candidate is no longer pending, " +
-                            "or a newer resolution already exists."
+                    error = "Candidate is no longer pending, or a newer resolution already exists."
                 });
             }
 
@@ -94,21 +79,17 @@ public static class MemoryResolutionEndpoints
                 comparisonLimitReached = report.ComparisonLimitReached,
                 generatedAt,
                 compared = report.Comparisons.Count,
-
                 comparisons = report.Comparisons,
                 persisted = true
             });
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            logger.LogWarning(
-                "Memory resolution timed out for {CandidateId}.",
-                id);
+            logger.LogWarning("Memory resolution timed out for {CandidateId}.", id);
 
             return Results.Problem(
                 title: "Memory resolution timed out.",
-                statusCode:
-                    StatusCodes.Status504GatewayTimeout);
+                statusCode: StatusCodes.Status504GatewayTimeout);
         }
         catch (Exception exception) when (exception is
                 HttpRequestException or
@@ -121,18 +102,13 @@ public static class MemoryResolutionEndpoints
                 OverflowException)
         {
             logger.LogWarning(
-                "Memory resolution failed for {CandidateId}: " +
-                "{ExceptionType}.",
+                "Memory resolution failed for {CandidateId}: {ExceptionType}.",
                 id,
                 exception.GetType().Name);
 
-            return Results.Problem(
-                title: "Memory resolution failed.",
-                statusCode:
-                    StatusCodes.Status502BadGateway);
+            return Results.Problem(title: "Memory resolution failed.", statusCode: StatusCodes.Status502BadGateway);
         }
     }
-
 
     private static async Task<IResult> GetResolutionAsync(
         Guid id,
@@ -140,21 +116,11 @@ public static class MemoryResolutionEndpoints
         ILogger<MemoryResolutionService> logger,
         CancellationToken cancellationToken)
     {
-        logger.LogInformation(
-            "Retrieving resolution for user {UserId}, candidate {CandidateId}",
-            UserId,
-            id);
-
-        var resolution = await resolutionStore.GetAsync(
-            UserId,
-            id,
-            cancellationToken);
+        var resolution = await resolutionStore.GetAsync(UserId, id, cancellationToken);
 
         if (resolution is null)
         {
-            logger.LogWarning(
-                "No stored resolution found for candidate {CandidateId}",
-                id);
+            logger.LogWarning("No stored resolution found for candidate {CandidateId}", id);
 
             return Results.NotFound(new
             {
@@ -163,10 +129,6 @@ public static class MemoryResolutionEndpoints
             });
         }
 
-        logger.LogInformation(
-            "Successfully retrieved resolution for candidate {CandidateId}",
-            id);
-
         return Results.Ok(new
         {
             candidateId = resolution.CandidateId,
@@ -174,7 +136,6 @@ public static class MemoryResolutionEndpoints
             comparisonLimitReached = resolution.ComparisonLimitReached,
             generatedAt = resolution.GeneratedAt,
             compared = resolution.Comparisons.Count,
-
             comparisons = resolution.Comparisons,
             persisted = true
         });

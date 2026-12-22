@@ -8,6 +8,7 @@ namespace FoxMem.Storage.Sqlite;
 
 public sealed class SqliteMemoryResolutionStore : IMemoryResolutionStore
 {
+    private const string RecommendationPrefix = "review_";
     private readonly string _connectionString;
 
     public SqliteMemoryResolutionStore(string connectionString)
@@ -63,7 +64,7 @@ public sealed class SqliteMemoryResolutionStore : IMemoryResolutionStore
         command.Parameters.AddWithValue("$candidateId", resolution.CandidateId.ToString());
         command.Parameters.AddWithValue(
             "$recommendation",
-            $"review_{resolution.Recommendation.ToString().ToLowerInvariant()}");
+            RecommendationPrefix + resolution.Recommendation.ToString().ToLowerInvariant());
 
         command.Parameters.AddWithValue("$limitReached", resolution.ComparisonLimitReached ? 1 : 0);
         command.Parameters.AddWithValue(
@@ -113,19 +114,17 @@ public sealed class SqliteMemoryResolutionStore : IMemoryResolutionStore
             return Task.FromResult<StoredMemoryResolution?>(null);
         }
 
-        var comparisons =
-            JsonSerializer.Deserialize<
-                StoredMemoryResolutionComparison[]>(reader.GetString(3), JsonSerializerOptions.Web)
+        var comparisons = JsonSerializer.Deserialize<StoredMemoryResolutionComparison[]>(
+            reader.GetString(3), JsonSerializerOptions.Web)
             ?? throw new InvalidDataException("Invalid stored resolution comparisons.");
 
+        var recommendation = reader.GetString(0)[RecommendationPrefix.Length..];
         var resolution = new StoredMemoryResolution(
             CandidateId: candidateId,
             UserId: userId,
-            Recommendation: Enum.Parse<ReviewRecommendation>(reader.GetString(0)["review_".Length..], true),
+            Recommendation: Enum.Parse<ReviewRecommendation>(recommendation, ignoreCase: true),
             ComparisonLimitReached: reader.GetInt32(1) == 1,
-
             GeneratedAt: DateTimeOffset.Parse(reader.GetString(2), CultureInfo.InvariantCulture),
-
             Comparisons: comparisons);
 
         return Task.FromResult<StoredMemoryResolution?>(resolution);

@@ -43,7 +43,10 @@ internal sealed class Launcher : Form
         Padding = new Padding(18);
         var layout = new FlowLayoutPanel
         {
-            FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, Dock = DockStyle.Fill
+            FlowDirection = FlowDirection.TopDown,
+            AutoSize = true,
+            WrapContents = false,
+            Dock = DockStyle.Fill
         };
         Controls.Add(layout);
         var version = _updates.CurrentVersion?.ToString() ?? "development";
@@ -66,7 +69,8 @@ internal sealed class Launcher : Form
         layout.Controls.Add(buttons);
         layout.Controls.Add(new Label
         {
-            AutoSize = true, Text = "Minimise to keep FoxMem running. Closing this window stops the services.",
+            AutoSize = true,
+            Text = "Minimise to keep FoxMem running. Closing this window stops the services.",
             Margin = new Padding(3, 16, 3, 3)
         });
 
@@ -101,7 +105,10 @@ internal sealed class Launcher : Form
 
     private Label Heading(string title) => new()
     {
-        Text = title, AutoSize = true, Font = new Font(Font, FontStyle.Bold), Margin = new Padding(3, 12, 3, 6)
+        Text = title,
+        AutoSize = true,
+        Font = new Font(Font, FontStyle.Bold),
+        Margin = new Padding(3, 12, 3, 6)
     };
 
     private void AddFile(string title, TextBox field, string value, string pattern)
@@ -183,8 +190,11 @@ internal sealed class Launcher : Form
             {
                 _settings = _settings with
                 {
-                    StartModels = _models.Checked, Learn = _learn.Checked, Server = _server.Text.Trim(),
-                    Chat = _chat.Text.Trim(), Embeddings = _embeddings.Text.Trim()
+                    StartModels = _models.Checked,
+                    Learn = _learn.Checked,
+                    Server = _server.Text.Trim(),
+                    Chat = _chat.Text.Trim(),
+                    Embeddings = _embeddings.Text.Trim()
                 };
                 _settings.Save();
             }

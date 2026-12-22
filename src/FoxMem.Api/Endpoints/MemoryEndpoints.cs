@@ -50,9 +50,7 @@ public static class MemoryEndpoints
     {
         var memory = await store.GetAsync(UserId, id, ct);
 
-        return memory is null
-            ? Results.NotFound()
-            : Results.Ok(memory);
+        return memory is null ? Results.NotFound() : Results.Ok(memory);
     }
 
     private static async Task<IResult> UpdateAsync(
@@ -68,8 +66,7 @@ public static class MemoryEndpoints
             return Results.ValidationProblem(errors);
         }
 
-        var existing = await store.GetAsync(
-            UserId, id, ct);
+        var existing = await store.GetAsync(UserId, id, ct);
 
         if (existing is null)
         {
@@ -85,12 +82,9 @@ public static class MemoryEndpoints
 
     private static async Task<IResult> DeleteAsync(Guid id, IMemoryStore store, CancellationToken ct)
     {
-        var deleted = await store.DeleteAsync(
-            UserId, id, ct);
+        var deleted = await store.DeleteAsync(UserId, id, ct);
 
-        return deleted
-            ? Results.NoContent()
-            : Results.NotFound();
+        return deleted ? Results.NoContent() : Results.NotFound();
     }
 
     private static async Task<IResult> SearchAsync(
@@ -111,8 +105,7 @@ public static class MemoryEndpoints
 
         if (request.Limit is < 1 or > 100)
         {
-            errors["limit"] =
-                ["Limit must be between 1 and 100."];
+            errors["limit"] = ["Limit must be between 1 and 100."];
         }
 
         if (errors.Count > 0)
@@ -120,11 +113,7 @@ public static class MemoryEndpoints
             return Results.ValidationProblem(errors);
         }
 
-        var results = await retriever.SearchAsync(
-            UserId,
-            request.Query!,
-            request.Limit,
-            ct);
+        var results = await retriever.SearchAsync(UserId, request.Query!, request.Limit, ct);
 
         return Results.Ok(results);
     }

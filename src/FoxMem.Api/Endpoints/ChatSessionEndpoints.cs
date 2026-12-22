@@ -44,8 +44,7 @@ public static class ChatSessionEndpoints
         {
             return Results.BadRequest(new { error = "A title (up to 160 characters) is required." });
         }
-        return await store.RenameAsync(UserId, id, request.Title.Trim(), ct)
-            ? Results.NoContent() : Results.NotFound();
+        return await store.RenameAsync(UserId, id, request.Title.Trim(), ct) ? Results.NoContent() : Results.NotFound();
     }
 
     private static async Task<IResult> DeleteAsync(Guid id, IChatSessionStore store, CancellationToken ct) =>

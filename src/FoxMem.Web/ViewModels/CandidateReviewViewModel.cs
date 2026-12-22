@@ -32,8 +32,7 @@ public sealed class CandidateReviewViewModel
         Candidates.Where(c =>
         {
             var query = Search.Trim();
-            return query.Length == 0 ||
-                c.Content.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+            return query.Length == 0 || c.Content.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                 c.Subject.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                 c.Evidence.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                 (c.Tags?.Any(t => t.Contains(query, StringComparison.OrdinalIgnoreCase)) ?? false);

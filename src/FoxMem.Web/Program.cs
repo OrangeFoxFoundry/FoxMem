@@ -12,8 +12,7 @@ var apiKey = builder.Configuration["FoxMemWeb:ApiKey"] ?? builder.Configuration[
 
 if (string.IsNullOrWhiteSpace(apiKey) || apiKey.Length < 32)
 {
-    throw new InvalidOperationException(
-        "Set FoxMemWeb__ApiKey to your existing FoxMem API key.");
+    throw new InvalidOperationException("Set FoxMemWeb__ApiKey to your existing FoxMem API key.");
 }
 
 void AddApiClient<TClient>(TimeSpan timeout) where TClient : class
@@ -44,9 +43,7 @@ var app = builder.Build();
 
 if (!app.Environment.IsDevelopment())
 {
-    app.UseExceptionHandler(
-        "/Error",
-        createScopeForErrors: true);
+    app.UseExceptionHandler("/Error", createScopeForErrors: true);
 }
 
 app.Use(async (context, next) =>
@@ -59,8 +56,7 @@ app.Use(async (context, next) =>
 
     var origin = context.Request.Headers["Origin"].ToString();
 
-    if (!string.IsNullOrEmpty(origin) &&
-        origin != "http://127.0.0.1:5001")
+    if (!string.IsNullOrEmpty(origin) && origin != "http://127.0.0.1:5001")
     {
         context.Response.StatusCode = 403;
         return;

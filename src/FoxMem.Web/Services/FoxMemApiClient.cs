@@ -15,32 +15,23 @@ public sealed class FoxMemApiClient
 
     public async Task<MemoryDto[]> GetMemoriesAsync(CancellationToken cancellationToken = default)
     {
-        return await _httpClient.GetFromJsonAsync<MemoryDto[]>(
-            "api/memories",
-            cancellationToken)
-            ?? throw new InvalidDataException(
-                "Empty memory response.");
+        return await _httpClient.GetFromJsonAsync<MemoryDto[]>("api/memories", cancellationToken)
+            ?? throw new InvalidDataException("Empty memory response.");
     }
 
     private async Task<MemoryCandidateDto[]> GetPendingCandidatesAsync(CancellationToken cancellationToken = default)
     {
         var response = await _httpClient
-            .GetFromJsonAsync<CandidateListResponse>(
-                "api/memory-candidates?limit=100",
-                cancellationToken);
+            .GetFromJsonAsync<CandidateListResponse>("api/memory-candidates?limit=100", cancellationToken);
 
-        return response?.Candidates
-            ?? throw new InvalidDataException(
-                "Empty candidate response.");
+        return response?.Candidates ?? throw new InvalidDataException("Empty candidate response.");
     }
 
     public async Task<DashboardSnapshot> GetDashboardAsync(CancellationToken cancellationToken = default)
     {
-        var memories = await GetMemoriesAsync(
-            cancellationToken);
+        var memories = await GetMemoriesAsync(cancellationToken);
 
-        var candidates = await GetPendingCandidatesAsync(
-            cancellationToken);
+        var candidates = await GetPendingCandidatesAsync(cancellationToken);
 
         return new DashboardSnapshot(
             Memories: memories,
