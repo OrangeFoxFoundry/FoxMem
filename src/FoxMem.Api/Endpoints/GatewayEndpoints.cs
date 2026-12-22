@@ -22,9 +22,7 @@ public static class GatewayEndpoints
 
     private static Task GetModelsAsync(ILlmProvider provider, HttpContext context)
     {
-        return ForwardAsync(
-            context,
-            ct => provider.GetModelsAsync(ct));
+        return ForwardAsync(context, ct => provider.GetModelsAsync(ct));
     }
 
     private static async Task ChatAsync(
@@ -36,13 +34,9 @@ public static class GatewayEndpoints
         ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
-        if (request["messages"] is not JsonArray messages ||
-            messages.Count == 0)
+        if (request["messages"] is not JsonArray messages || messages.Count == 0)
         {
-            await WriteErrorAsync(
-                context,
-                400,
-                "A non-empty messages array is required.");
+            await WriteErrorAsync(context, 400, "A non-empty messages array is required.");
 
             return;
         }
@@ -55,11 +49,9 @@ public static class GatewayEndpoints
 
         var latestUserMessage = messages
             .OfType<JsonObject>()
-            .LastOrDefault(message =>
-                GetString(message["role"]) == "user");
+            .LastOrDefault(message => GetString(message["role"]) == "user");
 
-        var query = ExtractText(
-            latestUserMessage?["content"]);
+        var query = ExtractText(latestUserMessage?["content"]);
 
         var retrieveMemory = !string.Equals(
             context.Request.Headers["X-FoxMem-Retrieve"].ToString(), "false",
@@ -78,17 +70,13 @@ public static class GatewayEndpoints
 
         if (!string.IsNullOrWhiteSpace(memoryContext))
         {
-            if (messages[0] is JsonObject first &&
-                GetString(first["role"]) == "system")
+            if (messages[0] is JsonObject first && GetString(first["role"]) == "system")
             {
                 var existing = GetString(first["content"]);
 
                 if (existing is null)
                 {
-                    await WriteErrorAsync(
-                        context,
-                        400,
-                        "System message must contain plain text.");
+                    await WriteErrorAsync(context, 400, "System message must contain plain text.");
 
                     return;
                 }
@@ -107,42 +95,29 @@ public static class GatewayEndpoints
 
             loggerFactory
                 .CreateLogger("FoxMem.Gateway")
-                .LogInformation(
-                    "Injected {CharacterCount} characters of memory context.",
-                    memoryContext.Length);
+                .LogInformation("Injected {CharacterCount} characters of memory context.", memoryContext.Length);
         }
 
         var forwarded = await ForwardAsync(context, ct => provider.ChatAsync(request, ct));
 
-        if (forwarded &&
-            learnMemory &&
-            learningQueue.Enabled &&
-            !string.IsNullOrWhiteSpace(model) &&
+        if (forwarded && learnMemory && learningQueue.Enabled && !string.IsNullOrWhiteSpace(model) &&
             !string.IsNullOrWhiteSpace(learningText) &&
             learningText.Length <= 4000)
         {
-            var queued = learningQueue.TryEnqueue(
-                new MemoryLearningJob(
-                    UserId,
-                    model,
-                    learningText));
+            var queued = learningQueue.TryEnqueue(new MemoryLearningJob(UserId, model, learningText));
 
             if (!queued)
             {
                 loggerFactory
                     .CreateLogger("FoxMem.Gateway")
-                    .LogWarning(
-                        "Memory learning queue is full.");
+                    .LogWarning("Memory learning queue is full.");
             }
         }
     }
 
     private static string? GetString(JsonNode? node)
     {
-        return node is JsonValue value &&
-               value.TryGetValue<string>(out var text)
-            ? text
-            : null;
+        return node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
     }
 
     private static string ExtractText(JsonNode? content)
@@ -156,10 +131,8 @@ public static class GatewayEndpoints
         {
             return string.Join(" ",
                 parts.OfType<JsonObject>()
-                    .Where(part =>
-                        GetString(part["type"]) == "text")
-                    .Select(part =>
-                        GetString(part["text"]))
+                    .Where(part => GetString(part["type"]) == "text")
+                    .Select(part => GetString(part["text"]))
                     .OfType<string>());
         }
 
@@ -170,9 +143,7 @@ public static class GatewayEndpoints
         HttpContext context,
         Func<CancellationToken, Task<HttpResponseMessage>> send)
     {
-        using var timeout =
-            CancellationTokenSource.CreateLinkedTokenSource(
-                context.RequestAborted);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
 
         timeout.CancelAfter(TimeSpan.FromMinutes(10));
 
@@ -182,12 +153,9 @@ public static class GatewayEndpoints
         {
             using var response = await send(ct);
 
-            context.Response.StatusCode =
-                (int)response.StatusCode;
+            context.Response.StatusCode = (int)response.StatusCode;
 
-            context.Response.ContentType =
-                response.Content.Headers.ContentType?.ToString()
-                ?? "application/json";
+            context.Response.ContentType = response.Content.Headers.ContentType?.ToString() ?? "application/json";
 
             context.Response.Headers.CacheControl = "no-store";
 
@@ -195,24 +163,21 @@ public static class GatewayEndpoints
                 .Get<IHttpResponseBodyFeature>()
                 ?.DisableBuffering();
 
-            await using var stream =
-                await response.Content.ReadAsStreamAsync(ct);
+            await using var stream = await response.Content.ReadAsStreamAsync(ct);
 
 
             var buffer = new byte[8192];
 
             while (true)
             {
-                var bytesRead = await stream.ReadAsync(
-                    buffer.AsMemory(), ct);
+                var bytesRead = await stream.ReadAsync(buffer.AsMemory(), ct);
 
                 if (bytesRead == 0)
                 {
                     break;
                 }
 
-                await context.Response.Body.WriteAsync(
-                    buffer.AsMemory(0, bytesRead), ct);
+                await context.Response.Body.WriteAsync(buffer.AsMemory(0, bytesRead), ct);
 
                 await context.Response.Body.FlushAsync(ct);
 
@@ -233,8 +198,7 @@ public static class GatewayEndpoints
             }
             else
             {
-                await WriteErrorAsync(
-                    context, 504, "LLM provider timed out.");
+                await WriteErrorAsync(context, 504, "LLM provider timed out.");
             }
         }
         catch (Exception ex)
@@ -246,8 +210,7 @@ public static class GatewayEndpoints
             }
             else
             {
-                await WriteErrorAsync(
-                    context, 502, "LLM provider is unavailable.");
+                await WriteErrorAsync(context, 502, "LLM provider is unavailable.");
             }
         }
 
