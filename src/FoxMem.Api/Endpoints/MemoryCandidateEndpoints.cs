@@ -28,8 +28,7 @@ public static class MemoryCandidateEndpoints
         GeneralMemoryExtractionPolicy policy,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.Model) ||
-            request.Model.Length > 256)
+        if (string.IsNullOrWhiteSpace(request.Model) || request.Model.Length > 256)
         {
             return Results.BadRequest(new
             {
@@ -45,19 +44,13 @@ public static class MemoryCandidateEndpoints
             });
         }
 
-        using var timeout =
-            CancellationTokenSource.CreateLinkedTokenSource(
-                cancellationToken);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
         timeout.CancelAfter(TimeSpan.FromMinutes(2));
 
         try
         {
-            var candidates = await service.ProposeAsync(
-                UserId,
-                request.Model,
-                request.Message!,
-                timeout.Token);
+            var candidates = await service.ProposeAsync(UserId, request.Model, request.Message!, timeout.Token);
 
             return Results.Ok(new
             {
@@ -122,32 +115,19 @@ public static class MemoryCandidateEndpoints
         IMemoryCandidateStore store,
         CancellationToken cancellationToken)
     {
-        var candidate = await store.GetAsync(
-            UserId,
-            id,
-            cancellationToken);
+        var candidate = await store.GetAsync(UserId, id, cancellationToken);
 
-        return candidate is null
-            ? Results.NotFound()
-            : Results.Ok(candidate);
+        return candidate is null ? Results.NotFound() : Results.Ok(candidate);
     }
 
     private static Task<IResult> ApproveAsync(Guid id, IMemoryCandidateStore store, CancellationToken cancellationToken)
     {
-        return ReviewAsync(
-            id,
-            true,
-            store,
-            cancellationToken);
+        return ReviewAsync(id, true, store, cancellationToken);
     }
 
     private static Task<IResult> RejectAsync(Guid id, IMemoryCandidateStore store, CancellationToken cancellationToken)
     {
-        return ReviewAsync(
-            id,
-            false,
-            store,
-            cancellationToken);
+        return ReviewAsync(id, false, store, cancellationToken);
     }
 
     private static async Task<IResult> ReviewAsync(
@@ -156,11 +136,7 @@ public static class MemoryCandidateEndpoints
         IMemoryCandidateStore store,
         CancellationToken cancellationToken)
     {
-        var result = await store.ReviewAsync(
-            UserId,
-            id,
-            approve,
-            cancellationToken);
+        var result = await store.ReviewAsync(UserId, id, approve, cancellationToken);
 
         return result switch
         {
@@ -190,12 +166,10 @@ public static class MemoryCandidateEndpoints
             CandidateReviewResult.Conflict =>
                 Results.Conflict(new
                 {
-                    error = "Candidate conflicts with an " +
-                            "existing memory."
+                    error = "Candidate conflicts with an " + "existing memory."
                 }),
 
-            _ => Results.StatusCode(
-                StatusCodes.Status500InternalServerError)
+            _ => Results.StatusCode(StatusCodes.Status500InternalServerError)
         };
     }
 }
