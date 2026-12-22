@@ -31,7 +31,7 @@ public sealed class MemoryEmbeddingWorker : BackgroundService
                 if (result.Indexed > 0 || result.Rejected > 0)
                 {
                     _logger.LogInformation(
-                        "Embedding indexing completed. " + "Indexed {Indexed}, rejected {Rejected}.",
+                        "Embedding indexing completed. Indexed {Indexed}, rejected {Rejected}.",
                         result.Indexed,
                         result.Rejected);
                 }

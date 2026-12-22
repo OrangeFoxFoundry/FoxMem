@@ -68,7 +68,7 @@ public static class MemoryResolutionEndpoints
             {
                 return Results.Conflict(new
                 {
-                    error = "Candidate is no longer pending, " + "or a newer resolution already exists."
+                    error = "Candidate is no longer pending, or a newer resolution already exists."
                 });
             }
 
@@ -102,7 +102,7 @@ public static class MemoryResolutionEndpoints
                 OverflowException)
         {
             logger.LogWarning(
-                "Memory resolution failed for {CandidateId}: " + "{ExceptionType}.",
+                "Memory resolution failed for {CandidateId}: {ExceptionType}.",
                 id,
                 exception.GetType().Name);
 

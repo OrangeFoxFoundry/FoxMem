@@ -120,7 +120,7 @@ public static class FoxMemServiceCollectionExtensions
                 provider.GetRequiredService<SqliteMemoryStore>(),
                 provider.GetRequiredService<SemanticMemoryRetriever>(),
                 exception => logger.LogWarning(
-                    "Semantic search unavailable ({ExceptionType}). " + "Using keyword search.",
+                    "Semantic search unavailable ({ExceptionType}). Using keyword search.",
                     exception.InnerException?.GetType().Name));
         });
 
@@ -259,7 +259,7 @@ public static class FoxMemServiceCollectionExtensions
                 createInner(provider),
                 provider.GetRequiredService<IMemoryReranker>(),
                 exception => logger.LogWarning(
-                    "Memory reranking failed ({ExceptionType}). " + "Continuing without memory context.",
+                    "Memory reranking failed ({ExceptionType}). Continuing without memory context.",
                     exception.GetType().Name),
                 candidateLimit);
         });

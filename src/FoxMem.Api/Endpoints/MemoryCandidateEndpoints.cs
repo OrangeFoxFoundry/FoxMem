@@ -166,7 +166,7 @@ public static class MemoryCandidateEndpoints
             CandidateReviewResult.Conflict =>
                 Results.Conflict(new
                 {
-                    error = "Candidate conflicts with an " + "existing memory."
+                    error = "Candidate conflicts with an existing memory."
                 }),
 
             _ => Results.StatusCode(StatusCodes.Status500InternalServerError)

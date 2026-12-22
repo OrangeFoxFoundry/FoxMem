@@ -32,7 +32,7 @@ public static class MemoryExtractionEndpoints
         {
             return Results.BadRequest(new
             {
-                error = "The message is empty, too long, " + "or rejected by the extraction policy."
+                error = "The message is empty, too long, or rejected by the extraction policy."
             });
         }
 
