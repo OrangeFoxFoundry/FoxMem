@@ -26,10 +26,6 @@ public sealed class MemoryResolutionService
         StoredMemoryCandidate candidate,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(candidate);
-
-        cancellationToken.ThrowIfCancellationRequested();
-
         if (candidate.Status != CandidateStatus.Pending)
         {
             throw new InvalidOperationException(
@@ -37,7 +33,6 @@ public sealed class MemoryResolutionService
         }
 
         var now = DateTimeOffset.UtcNow;
-        var limit = Math.Clamp(_comparisonLimit, 1, 20);
 
         var memories = await _memoryStore.GetAllAsync(
             candidate.UserId,
@@ -83,15 +78,13 @@ public sealed class MemoryResolutionService
             .Distinct()
             .ToArray();
 
-        var limitReached = comparisonIds.Length > limit;
+        var limitReached = comparisonIds.Length > _comparisonLimit;
 
         var comparisons =
             new List<MemoryResolutionComparison>();
 
-        foreach (var id in comparisonIds.Take(limit))
+        foreach (var id in comparisonIds.Take(_comparisonLimit))
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
             var existing = activeMemories[id];
 
             var result = await _resolver.ResolveAsync(

@@ -30,14 +30,10 @@ public sealed class RerankingMemoryRetriever : IMemoryRetriever
             int limit = 10,
             CancellationToken cancellationToken = default)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-
-        limit = Math.Clamp(limit, 1, 100);
-
         var candidates = await _inner.SearchAsync(
             userId,
             query,
-            Math.Clamp(_candidateLimit, 1, 20),
+            _candidateLimit,
             cancellationToken);
 
         if (candidates.Count == 0)
@@ -57,8 +53,6 @@ public sealed class RerankingMemoryRetriever : IMemoryRetriever
                 query,
                 candidates,
                 timeout.Token);
-
-            cancellationToken.ThrowIfCancellationRequested();
 
             var selectedIds = selected
                 .Select(result => result.Memory.Id)

@@ -46,8 +46,6 @@ public sealed class MemoryLearningService
 
         foreach (var candidate in candidates)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
             var memory = _policy.Validate(
                 userId,
                 userMessage,
