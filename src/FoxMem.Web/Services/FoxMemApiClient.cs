@@ -22,11 +22,11 @@ public sealed class FoxMemApiClient
                 "Empty memory response.");
     }
 
-    public async Task<MemoryCandidateDto[]> GetPendingCandidatesAsync(CancellationToken cancellationToken = default)
+    private async Task<MemoryCandidateDto[]> GetPendingCandidatesAsync(CancellationToken cancellationToken = default)
     {
         var response = await _httpClient
             .GetFromJsonAsync<CandidateListResponse>(
-                "api/memory-candidates?status=pending&limit=100",
+                "api/memory-candidates?limit=100",
                 cancellationToken);
 
         return response?.Candidates
