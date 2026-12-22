@@ -50,7 +50,6 @@ public sealed class SqliteVectorStoreTests
             Assert.True(
                 await vectorStore.UpsertAsync(embedding, ct));
 
-            // Verify persistence through a new store instance.
             vectorStore =
                 new SqliteVectorStore(connectionString);
 
@@ -63,11 +62,9 @@ public sealed class SqliteVectorStoreTests
             Assert.Equal(embedding.ContentHash, stored.ContentHash);
             Assert.Equal(embedding.Vector, stored.Vector);
 
-            // Verify user isolation.
             Assert.Empty(await vectorStore.GetAllAsync(
                 "another-user", "test-space-v1", ct));
 
-            // Verify embedding space isolation.
             Assert.Empty(await vectorStore.GetAllAsync(
                 "local", "test-space-v2", ct));
 
@@ -94,7 +91,6 @@ public sealed class SqliteVectorStoreTests
             Assert.Empty(await vectorStore.GetAllAsync(
                 "local", "test-space-v1", ct));
 
-            // Recreate the embedding.
             embedding = embedding with
             {
                 ContentHash =

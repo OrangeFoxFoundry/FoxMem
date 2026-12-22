@@ -40,8 +40,6 @@ public sealed class MemoryCandidateLearningService
 
         foreach (var candidate in extracted.Take(5))
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
             var validated = _policy.Validate(
                 userMessage,
                 candidate);

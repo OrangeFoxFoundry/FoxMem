@@ -33,13 +33,12 @@ public sealed class CandidateReviewApiTests
         Assert.Equal(2, (await ListAsync(client, "PeNdInG", ct)).Candidates.Length);
         Assert.Empty(await memoryStore.GetAllAsync("local", ct));
 
-        using var approving = await client.PostAsync(
-            $"/api/memory-candidates/{approved.Id}/approve", null, ct);
+        using var approving = await client.PostAsync($"/api/memory-candidates/{approved.Id}/approve", null, ct);
         Assert.Equal(HttpStatusCode.OK, approving.StatusCode);
         var approval = await approving.Content.ReadFromJsonAsync<JsonElement>(ct);
         Assert.Equal("approved", approval.GetProperty("status").GetString());
-        using var rejecting = await client.PostAsync(
-            $"/api/memory-candidates/{rejected.Id}/reject", null, ct);
+
+        using var rejecting = await client.PostAsync($"/api/memory-candidates/{rejected.Id}/reject", null, ct);
         Assert.Equal(HttpStatusCode.OK, rejecting.StatusCode);
         var rejection = await rejecting.Content.ReadFromJsonAsync<JsonElement>(ct);
         Assert.Equal("rejected", rejection.GetProperty("status").GetString());
@@ -53,6 +52,19 @@ public sealed class CandidateReviewApiTests
         Assert.Equal(approved.Id, memory.Id);
         Assert.Equal(approved.Content, memory.Content);
         Assert.Null(await memoryStore.GetAsync("local", rejected.Id, ct));
+    }
+
+    [Theory]
+    [InlineData(ReviewRecommendation.New, "review_new")]
+    [InlineData(ReviewRecommendation.Duplicate, "review_duplicate")]
+    [InlineData(ReviewRecommendation.Conflict, "review_conflict")]
+    [InlineData(ReviewRecommendation.Additional, "review_additional")]
+    [InlineData(ReviewRecommendation.Uncertain, "review_uncertain")]
+    public void RecommendationCodesRoundTrip(ReviewRecommendation recommendation, string code)
+    {
+        var json = JsonSerializer.Serialize(recommendation);
+        Assert.Equal($"\"{code}\"", json);
+        Assert.Equal(recommendation, JsonSerializer.Deserialize<ReviewRecommendation>(json));
     }
 
     [Theory]
@@ -90,8 +102,7 @@ public sealed class CandidateReviewApiTests
         var candidate = NewCandidate("preferences.color", "User likes red.");
         Assert.True(await candidates.AddAsync(candidate, ct));
 
-        using var response = await client.PostAsync(
-            $"/api/memory-candidates/{candidate.Id}/approve", null, ct);
+        using var response = await client.PostAsync($"/api/memory-candidates/{candidate.Id}/approve", null, ct);
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.Equal(candidate.Id, Assert.Single((await ListAsync(client, "pending", ct)).Candidates).Id);
         Assert.Equal(memory.Content, Assert.Single(await memoryStore.GetAllAsync("local", ct)).Content);

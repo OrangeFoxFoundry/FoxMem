@@ -7,7 +7,7 @@ public sealed record StoredMemoryResolutionComparison(
 public sealed record StoredMemoryResolution(
     Guid CandidateId,
     string UserId,
-    string Recommendation,
+    ReviewRecommendation Recommendation,
     bool ComparisonLimitReached,
     DateTimeOffset GeneratedAt,
     IReadOnlyList<StoredMemoryResolutionComparison> Comparisons);

@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using FoxMem.Core.Abstractions;
 using FoxMem.Core.Models;
 using Microsoft.Data.Sqlite;
@@ -15,17 +14,6 @@ public sealed class SqliteMemoryResolutionStore : IMemoryResolutionStore
     {
         _connectionString = connectionString;
     }
-
-    private static readonly JsonSerializerOptions JsonOptions =
-        new(JsonSerializerDefaults.Web)
-        {
-            Converters =
-            {
-                new JsonStringEnumConverter<MemoryRelationship>(
-                    JsonNamingPolicy.CamelCase,
-                    allowIntegerValues: false)
-            }
-        };
 
     public Task<bool> SaveAsync(StoredMemoryResolution resolution, CancellationToken cancellationToken = default)
     {
@@ -81,7 +69,7 @@ public sealed class SqliteMemoryResolutionStore : IMemoryResolutionStore
 
         command.Parameters.AddWithValue(
             "$recommendation",
-            resolution.Recommendation);
+            $"review_{resolution.Recommendation.ToString().ToLowerInvariant()}");
 
         command.Parameters.AddWithValue(
             "$limitReached",
@@ -97,7 +85,7 @@ public sealed class SqliteMemoryResolutionStore : IMemoryResolutionStore
             "$comparisons",
             JsonSerializer.Serialize(
                 resolution.Comparisons,
-                JsonOptions));
+                JsonSerializerOptions.Web));
 
         return Task.FromResult(
             command.ExecuteNonQuery() == 1);
@@ -146,14 +134,14 @@ public sealed class SqliteMemoryResolutionStore : IMemoryResolutionStore
             JsonSerializer.Deserialize<
                 StoredMemoryResolutionComparison[]>(
                     reader.GetString(3),
-                    JsonOptions)
+                    JsonSerializerOptions.Web)
             ?? throw new InvalidDataException(
                 "Invalid stored resolution comparisons.");
 
         var resolution = new StoredMemoryResolution(
             CandidateId: candidateId,
             UserId: userId,
-            Recommendation: reader.GetString(0),
+            Recommendation: Enum.Parse<ReviewRecommendation>(reader.GetString(0)["review_".Length..], true),
             ComparisonLimitReached: reader.GetInt32(1) == 1,
 
             GeneratedAt: DateTimeOffset.Parse(

@@ -68,7 +68,6 @@ public sealed class HybridRetrievalTests
             await store.UpsertAsync(neovim, ct);
             await store.UpsertAsync(gpu, ct);
 
-            // Index the existing memories.
             Assert.Equal(
                 (2, 0),
                 await indexer.IndexAsync("local", ct));
@@ -91,7 +90,6 @@ public sealed class HybridRetrievalTests
             Assert.Equal(neovim.Id, match.Memory.Id);
             Assert.Equal(1.0, match.Score, precision: 6);
 
-            // Capture the original embedding.
             var embeddings = await vectorStore.GetAllAsync(
                 "local",
                 provider.SpaceId,
@@ -100,7 +98,6 @@ public sealed class HybridRetrievalTests
             var oldEmbedding = embeddings.Single(
                 embedding => embedding.MemoryId == neovim.Id);
 
-            // Update the memory.
             neovim = neovim with
             {
                 Content = "User prefers Visual Studio Code."
@@ -119,7 +116,6 @@ public sealed class HybridRetrievalTests
                 10,
                 ct));
 
-            // Regenerate the outdated embedding.
             Assert.Equal(
                 (1, 0),
                 await indexer.IndexAsync("local", ct));

@@ -2,7 +2,6 @@ using FoxMem.Core.Models;
 
 namespace FoxMem.Web.Contracts;
 
-// Extended review contracts are separate from the lightweight dashboard summary.
 public sealed record CandidateReviewItem(
     Guid Id,
     string Subject,
@@ -21,13 +20,13 @@ public sealed record CandidateReviewOutcome(CandidateStatus Status, Guid? Memory
 
 public sealed record CandidateComparison(
     Guid MemoryId,
-    string Relationship,
+    MemoryRelationship Relationship,
     string? Subject = null,
     string? Content = null);
 
 public sealed record CandidateResolutionReport(
     Guid CandidateId,
-    string Recommendation,
+    ReviewRecommendation Recommendation,
     bool ComparisonLimitReached,
     DateTimeOffset GeneratedAt,
     int Compared,

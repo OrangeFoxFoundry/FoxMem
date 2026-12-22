@@ -32,7 +32,6 @@ public sealed class SqliteMemoryResolutionStoreTests
                 Pooling = false
             }.ToString();
 
-        // Initialise all database migrations.
         _ = new SqliteMemoryStore(_connectionString);
 
         _candidates = new SqliteMemoryCandidateStore(
@@ -63,7 +62,7 @@ public sealed class SqliteMemoryResolutionStoreTests
         return new StoredMemoryResolution(
             CandidateId: candidate.Id,
             UserId: candidate.UserId,
-            Recommendation: "review_duplicate",
+            Recommendation: ReviewRecommendation.Duplicate,
             ComparisonLimitReached: false,
             GeneratedAt: DateTimeOffset.UtcNow,
             Comparisons:
@@ -89,7 +88,6 @@ public sealed class SqliteMemoryResolutionStoreTests
         Assert.True(
             await _resolutions.SaveAsync(resolution, ct));
 
-        // Construct a new store to verify persistence.
         var reopened = new SqliteMemoryResolutionStore(
             _connectionString);
 
@@ -130,7 +128,7 @@ public sealed class SqliteMemoryResolutionStoreTests
 
         var updated = original with
         {
-            Recommendation = "review_conflict",
+            Recommendation = ReviewRecommendation.Conflict,
             GeneratedAt = original.GeneratedAt.AddSeconds(1),
             Comparisons =
             [
@@ -155,7 +153,7 @@ public sealed class SqliteMemoryResolutionStoreTests
         Assert.NotNull(loaded);
 
         Assert.Equal(
-            "review_conflict",
+            ReviewRecommendation.Conflict,
             loaded.Recommendation);
 
         Assert.Equal(

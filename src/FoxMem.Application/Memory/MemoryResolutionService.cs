@@ -26,10 +26,6 @@ public sealed class MemoryResolutionService
         StoredMemoryCandidate candidate,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(candidate);
-
-        cancellationToken.ThrowIfCancellationRequested();
-
         if (candidate.Status != CandidateStatus.Pending)
         {
             throw new InvalidOperationException(
@@ -37,13 +33,11 @@ public sealed class MemoryResolutionService
         }
 
         var now = DateTimeOffset.UtcNow;
-        var limit = Math.Clamp(_comparisonLimit, 1, 20);
 
         var memories = await _memoryStore.GetAllAsync(
             candidate.UserId,
             cancellationToken);
 
-        // Work from a snapshot of active, same-user memories.
         var activeMemories = memories
             .Where(memory =>
                 string.Equals(
@@ -57,12 +51,11 @@ public sealed class MemoryResolutionService
         {
             return new MemoryResolutionReport(
                 candidate.Id,
-                "review_new",
+                ReviewRecommendation.New,
                 [],
                 false);
         }
 
-        // Same-subject memories always receive priority.
         var subjectMatches = activeMemories.Values
             .Where(memory =>
                 string.Equals(
@@ -73,7 +66,6 @@ public sealed class MemoryResolutionService
             .ThenBy(memory => memory.Id)
             .Select(memory => memory.Id);
 
-        // Discover related memories under different subjects.
         var related = await _relatedMemoryRetriever.SearchAsync(
             candidate.UserId,
             candidate.Content,
@@ -86,15 +78,13 @@ public sealed class MemoryResolutionService
             .Distinct()
             .ToArray();
 
-        var limitReached = comparisonIds.Length > limit;
+        var limitReached = comparisonIds.Length > _comparisonLimit;
 
         var comparisons =
             new List<MemoryResolutionComparison>();
 
-        foreach (var id in comparisonIds.Take(limit))
+        foreach (var id in comparisonIds.Take(_comparisonLimit))
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
             var existing = activeMemories[id];
 
             var result = await _resolver.ResolveAsync(
@@ -102,7 +92,6 @@ public sealed class MemoryResolutionService
                 candidate,
                 cancellationToken);
 
-            // Validate the resolver contract.
             if (result.ExistingMemoryId != existing.Id ||
                 result.CandidateId != candidate.Id ||
                 !Enum.IsDefined(result.Relationship))
@@ -127,13 +116,13 @@ public sealed class MemoryResolutionService
             ComparisonLimitReached: limitReached);
     }
 
-    private static string Recommend(IReadOnlyList<MemoryResolutionComparison> comparisons, bool limitReached)
+    private static ReviewRecommendation Recommend(IReadOnlyList<MemoryResolutionComparison> comparisons, bool limitReached)
     {
         if (comparisons.Any(comparison =>
                 comparison.Relationship ==
                 MemoryRelationship.Conflict))
         {
-            return "review_conflict";
+            return ReviewRecommendation.Conflict;
         }
 
         if (limitReached ||
@@ -141,23 +130,23 @@ public sealed class MemoryResolutionService
                 comparison.Relationship ==
                 MemoryRelationship.Uncertain))
         {
-            return "review_uncertain";
+            return ReviewRecommendation.Uncertain;
         }
 
         if (comparisons.Any(comparison =>
                 comparison.Relationship ==
                 MemoryRelationship.Duplicate))
         {
-            return "review_duplicate";
+            return ReviewRecommendation.Duplicate;
         }
 
         if (comparisons.Any(comparison =>
                 comparison.Relationship ==
                 MemoryRelationship.Additional))
         {
-            return "review_additional";
+            return ReviewRecommendation.Additional;
         }
 
-        return "review_new";
+        return ReviewRecommendation.New;
     }
 }

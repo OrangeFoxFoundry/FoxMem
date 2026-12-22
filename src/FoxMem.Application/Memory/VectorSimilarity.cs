@@ -35,7 +35,6 @@ public static class VectorSimilarity
             }
         }
 
-        // Process any remaining elements.
         for (; i < a.Length; i++)
         {
             dot += (double)a[i] * b[i];

@@ -4,12 +4,10 @@ using FoxMem.Web.ViewModels;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Blazor services
 builder.Services
     .AddRazorComponents()
     .AddInteractiveServerComponents();
 
-// API configuration
 var apiKey = builder.Configuration["FoxMemWeb:ApiKey"] ?? builder.Configuration["EngramWeb:ApiKey"];
 
 if (string.IsNullOrWhiteSpace(apiKey) || apiKey.Length < 32)
@@ -18,34 +16,13 @@ if (string.IsNullOrWhiteSpace(apiKey) || apiKey.Length < 32)
         "Set FoxMemWeb__ApiKey to your existing FoxMem API key.");
 }
 
-// API client
-builder.Services
-    .AddHttpClient<FoxMemApiClient>(client =>
-    {
-        client.BaseAddress =
-            new Uri("http://127.0.0.1:5000/");
-
-        client.DefaultRequestHeaders.Add(
-            "X-Api-Key",
-            apiKey);
-
-        client.Timeout = TimeSpan.FromSeconds(15);
-    })
-    .ConfigurePrimaryHttpMessageHandler(() =>
-        new HttpClientHandler
-        {
-            AllowAutoRedirect = false,
-            UseProxy = false,
-            UseCookies = false
-        });
-
-// Dedicated chat client: model generation can exceed the dashboard timeout.
-builder.Services
-    .AddHttpClient<ChatApiClient>(client =>
+void AddApiClient<TClient>(TimeSpan timeout) where TClient : class
+{
+    builder.Services.AddHttpClient<TClient>(client =>
     {
         client.BaseAddress = new Uri("http://127.0.0.1:5000/");
         client.DefaultRequestHeaders.Add("X-Api-Key", apiKey);
-        client.Timeout = TimeSpan.FromMinutes(10);
+        client.Timeout = timeout;
     })
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
     {
@@ -53,30 +30,18 @@ builder.Services
         UseProxy = false,
         UseCookies = false
     });
+}
 
-// Candidate comparison has a 30-second API deadline; allow enough time for it.
-builder.Services
-    .AddHttpClient<CandidateReviewApiClient>(client =>
-    {
-        client.BaseAddress = new Uri("http://127.0.0.1:5000/");
-        client.DefaultRequestHeaders.Add("X-Api-Key", apiKey);
-        client.Timeout = TimeSpan.FromSeconds(45);
-    })
-    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
-    {
-        AllowAutoRedirect = false,
-        UseProxy = false,
-        UseCookies = false
-    });
+AddApiClient<FoxMemApiClient>(TimeSpan.FromSeconds(15));
+AddApiClient<ChatApiClient>(TimeSpan.FromMinutes(10));
+AddApiClient<CandidateReviewApiClient>(TimeSpan.FromSeconds(45));
 
-// ViewModels
 builder.Services.AddTransient<DashboardViewModel>();
 builder.Services.AddTransient<ChatViewModel>();
 builder.Services.AddTransient<CandidateReviewViewModel>();
 
 var app = builder.Build();
 
-// Exception handling
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler(
@@ -84,7 +49,6 @@ if (!app.Environment.IsDevelopment())
         createScopeForErrors: true);
 }
 
-// Restrict access to the local management interface
 app.Use(async (context, next) =>
 {
     if (context.Request.Host.Host != "127.0.0.1")

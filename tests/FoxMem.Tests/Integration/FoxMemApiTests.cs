@@ -106,7 +106,6 @@ public sealed class FoxMemApiTests
             Status: CandidateStatus.Pending,
             CreatedAt: DateTimeOffset.UtcNow);
 
-        // Seed the isolated database using the real stores.
         using (var scope = factory.Services.CreateScope())
         {
             var memoryStore = scope.ServiceProvider
@@ -124,7 +123,6 @@ public sealed class FoxMemApiTests
         var route =
             $"/api/memory-candidates/{candidate.Id}";
 
-        // Initially there should be no resolution report.
         using var missing = await client.GetAsync(
             $"{route}/resolution", ct);
 
@@ -132,7 +130,6 @@ public sealed class FoxMemApiTests
             HttpStatusCode.NotFound,
             missing.StatusCode);
 
-        // Execute the actual resolution pipeline.
         using var resolveResponse = await client.PostAsync(
             $"{route}/resolve",
             content: null,
@@ -168,7 +165,6 @@ public sealed class FoxMemApiTests
 
         Assert.Equal(1, factory.Provider.ChatCalls);
 
-        // Retrieve the persisted report through HTTP.
         using var getResponse = await client.GetAsync(
             $"{route}/resolution", ct);
 

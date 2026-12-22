@@ -9,7 +9,6 @@ using FoxMem.Core.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Database configuration
 var localAppData = Environment.GetFolderPath(
     Environment.SpecialFolder.LocalApplicationData);
 var legacyDatabasePath = Path.Combine(localAppData, "Engram", "engram.db");
@@ -24,7 +23,6 @@ var databasePath =
 
 databasePath = Path.GetFullPath(databasePath);
 
-// API key configuration
 var apiKey = builder.Configuration["FoxMem:ApiKey"] ?? builder.Configuration["Engram:ApiKey"];
 
 if (string.IsNullOrWhiteSpace(apiKey) ||
@@ -37,7 +35,6 @@ if (string.IsNullOrWhiteSpace(apiKey) ||
 var expectedKeyHash = SHA256.HashData(
     Encoding.UTF8.GetBytes(apiKey));
 
-// Register FoxMem services
 builder.Services
     .AddFoxMemStorage(databasePath)
     .AddFoxMemProviders(builder.Configuration)
@@ -45,7 +42,6 @@ builder.Services
     .AddFoxMemRetrieval(builder.Configuration)
     .AddFoxMemResolution(builder.Configuration);
 
-// JSON configuration
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
     options.SerializerOptions.Converters.Add(
@@ -56,7 +52,6 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 
 var app = builder.Build();
 
-// Authentication
 app.Use(async (context, next) =>
 {
     if (context.Request.Path.StartsWithSegments("/api") ||
@@ -94,7 +89,6 @@ app.Use(async (context, next) =>
     await next(context);
 });
 
-// Endpoints
 app.MapGet("/health", () => Results.Ok(new
 {
     Service = "FoxMem",
@@ -113,7 +107,6 @@ if (builder.Configuration.GetValue<bool>(
     app.MapMemoryResolutionEndpoints();
 }
 
-// Start application
 app.Logger.LogInformation(
     "FoxMem database: {DatabasePath}",
     databasePath);

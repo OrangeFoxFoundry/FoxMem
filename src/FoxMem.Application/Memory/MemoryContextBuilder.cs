@@ -28,18 +28,11 @@ public sealed class MemoryContextBuilder
             limit: MaxMemories,
             cancellationToken: cancellationToken);
 
-        if (results.Count == 0)
-        {
-            return string.Empty;
-        }
-
         var entries = new List<string>();
         var usedCharacters = 2;
 
         foreach (var result in results)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
             var entry = JsonSerializer.Serialize(new
             {
                 id = result.Memory.Id,
