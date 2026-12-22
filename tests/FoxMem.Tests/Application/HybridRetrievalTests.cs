@@ -13,14 +13,9 @@ public sealed class HybridRetrievalTests
     [InlineData(1f, 0f, 1.0)]
     [InlineData(0f, 1f, 0.0)]
     [InlineData(-1f, 0f, -1.0)]
-    public void Cosine_ReturnsExpectedSimilarity(
-        float x,
-        float y,
-        double expected)
+    public void Cosine_ReturnsExpectedSimilarity(float x, float y, double expected)
     {
-        var result = VectorSimilarity.Cosine(
-            [1f, 0f],
-            [x, y]);
+        var result = VectorSimilarity.Cosine([1f, 0f], [x, y]);
 
         Assert.Equal(expected, result, precision: 6);
     }
@@ -40,63 +35,40 @@ public sealed class HybridRetrievalTests
                 $"Data Source={databasePath};" +
                 "Pooling=False;Foreign Keys=True";
 
-            var store = new SqliteMemoryStore(
-                connectionString);
+            var store = new SqliteMemoryStore(connectionString);
 
-            var vectorStore = new SqliteVectorStore(
-                connectionString);
+            var vectorStore = new SqliteVectorStore(connectionString);
 
             var provider = new StubEmbeddingProvider();
 
-            var indexer = new MemoryEmbeddingIndexer(
-                store,
-                vectorStore,
-                provider);
+            var indexer = new MemoryEmbeddingIndexer(store, vectorStore, provider);
 
-            var retriever = new SemanticMemoryRetriever(
-                store,
-                vectorStore,
-                provider,
-                0.60);
+            var retriever = new SemanticMemoryRetriever(store, vectorStore, provider, 0.60);
 
-            var neovim = CreateMemory(
-                "User prefers using Neovim.");
+            var neovim = CreateMemory("User prefers using Neovim.");
 
-            var gpu = CreateMemory(
-                "User owns an AMD graphics card.");
+            var gpu = CreateMemory("User owns an AMD graphics card.");
 
             await store.UpsertAsync(neovim, ct);
             await store.UpsertAsync(gpu, ct);
 
-            Assert.Equal(
-                (2, 0),
-                await indexer.IndexAsync("local", ct));
+            Assert.Equal((2, 0), await indexer.IndexAsync("local", ct));
 
             // Unchanged memories should not be re-embedded.
-            Assert.Equal(
-                (0, 0),
-                await indexer.IndexAsync("local", ct));
+            Assert.Equal((0, 0), await indexer.IndexAsync("local", ct));
 
             Assert.Equal(2, provider.DocumentCalls);
 
-            var results = await retriever.SearchAsync(
-                "local",
-                "Which development environment do I favour?",
-                10,
-                ct);
+            var results = await retriever.SearchAsync("local", "Which development environment do I favour?", 10, ct);
 
             var match = Assert.Single(results);
 
             Assert.Equal(neovim.Id, match.Memory.Id);
             Assert.Equal(1.0, match.Score, precision: 6);
 
-            var embeddings = await vectorStore.GetAllAsync(
-                "local",
-                provider.SpaceId,
-                ct);
+            var embeddings = await vectorStore.GetAllAsync("local", provider.SpaceId, ct);
 
-            var oldEmbedding = embeddings.Single(
-                embedding => embedding.MemoryId == neovim.Id);
+            var oldEmbedding = embeddings.Single(embedding => embedding.MemoryId == neovim.Id);
 
             neovim = neovim with
             {
@@ -110,15 +82,9 @@ public sealed class HybridRetrievalTests
             await vectorStore.UpsertAsync(oldEmbedding, ct);
 
             // The stale embedding must not be returned.
-            Assert.Empty(await retriever.SearchAsync(
-                "local",
-                "Which development environment do I favour?",
-                10,
-                ct));
+            Assert.Empty(await retriever.SearchAsync("local", "Which development environment do I favour?", 10, ct));
 
-            Assert.Equal(
-                (1, 0),
-                await indexer.IndexAsync("local", ct));
+            Assert.Equal((1, 0), await indexer.IndexAsync("local", ct));
 
             Assert.Equal(3, provider.DocumentCalls);
         }
