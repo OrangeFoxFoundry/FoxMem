@@ -65,15 +65,4 @@ public sealed class MemoryCandidateLearningService
 
         return saved;
     }
-
-    public async Task<int> LearnAsync(
-        string userId,
-        string model,
-        string userMessage,
-        CancellationToken cancellationToken = default)
-    {
-        var saved = await ProposeAsync(userId, model, userMessage, cancellationToken);
-
-        return saved.Count;
-    }
 }

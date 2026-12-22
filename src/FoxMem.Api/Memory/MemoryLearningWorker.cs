@@ -35,23 +35,12 @@ public sealed class MemoryLearningWorker : BackgroundService
             {
                 await using var scope = _scopeFactory.CreateAsyncScope();
 
-                var learningService = scope.ServiceProvider
-                    .GetRequiredService<MemoryCandidateLearningService>();
-
-                using var timeout =
-                    CancellationTokenSource
-                        .CreateLinkedTokenSource(stoppingToken);
-
+                var service = scope.ServiceProvider.GetRequiredService<MemoryCandidateLearningService>();
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
                 timeout.CancelAfter(TimeSpan.FromMinutes(2));
 
-                _logger.LogInformation(
-                    "Processing memory learning job using {ServiceType}.",
-                    learningService.GetType().Name);
-
-                var savedCount =
-                    await learningService.LearnAsync(job.UserId, job.Model, job.UserMessage, timeout.Token);
-
-                _logger.LogInformation("Memory learning completed. Saved {Count} memories.", savedCount);
+                var candidates = await service.ProposeAsync(job.UserId, job.Model, job.UserMessage, timeout.Token);
+                _logger.LogInformation("Saved {Count} memory candidates for review.", candidates.Count);
             }
             catch (OperationCanceledException)
                 when (stoppingToken.IsCancellationRequested)
