@@ -56,7 +56,7 @@ builder.Services
 
 // Candidate comparison has a 30-second API deadline; allow enough time for it.
 builder.Services
-    .AddHttpClient<ICandidateReviewApiClient, CandidateReviewApiClient>(client =>
+    .AddHttpClient<CandidateReviewApiClient>(client =>
     {
         client.BaseAddress = new Uri("http://127.0.0.1:5000/");
         client.DefaultRequestHeaders.Add("X-Api-Key", apiKey);

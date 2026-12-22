@@ -4,7 +4,7 @@ using FoxMem.Web.Contracts;
 
 namespace FoxMem.Web.Services;
 
-public sealed class CandidateReviewApiClient : ICandidateReviewApiClient
+public sealed class CandidateReviewApiClient
 {
     private readonly HttpClient _httpClient;
 

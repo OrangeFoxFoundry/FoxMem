@@ -7,9 +7,9 @@ namespace FoxMem.Web.ViewModels;
 
 public sealed class CandidateReviewViewModel
 {
-    private readonly ICandidateReviewApiClient _api;
+    private readonly CandidateReviewApiClient _api;
 
-    public CandidateReviewViewModel(ICandidateReviewApiClient api)
+    public CandidateReviewViewModel(CandidateReviewApiClient api)
     {
         _api = api;
     }
