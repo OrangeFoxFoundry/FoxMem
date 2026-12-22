@@ -111,18 +111,11 @@ public sealed class HybridRetrievalTests
             new MemorySearchResult(neovim, 0.0001)
         ]);
 
-        var semantic = new StubRetriever(
-        [
-            new MemorySearchResult(neovim, 0.9),
-            new MemorySearchResult(other, 0.7)
-        ]);
+        var semantic = new StubRetriever([new MemorySearchResult(neovim, 0.9), new MemorySearchResult(other, 0.7)]);
 
-        var hybrid = new HybridMemoryRetriever(
-            keyword,
-            semantic);
+        var hybrid = new HybridMemoryRetriever(keyword, semantic);
 
-        var results = await hybrid.SearchAsync(
-            "local", "test", 10, ct);
+        var results = await hybrid.SearchAsync("local", "test", 10, ct);
 
         Assert.Equal(
             new[] { neovim.Id, gpu.Id, other.Id },
@@ -138,24 +131,15 @@ public sealed class HybridRetrievalTests
 
         var memory = CreateMemory("Neovim");
 
-        var keyword = new StubRetriever(
-        [
-            new MemorySearchResult(memory, 0.0001)
-        ]);
+        var keyword = new StubRetriever([new MemorySearchResult(memory, 0.0001)]);
 
-        var semantic = new StubRetriever(
-            [],
-            unavailable: true);
+        var semantic = new StubRetriever([], unavailable: true);
 
         var fallbackCount = 0;
 
-        var hybrid = new HybridMemoryRetriever(
-            keyword,
-            semantic,
-            _ => fallbackCount++);
+        var hybrid = new HybridMemoryRetriever(keyword, semantic, _ => fallbackCount++);
 
-        var results = await hybrid.SearchAsync(
-            "local", "Neovim", 10, ct);
+        var results = await hybrid.SearchAsync("local", "Neovim", 10, ct);
 
         var result = Assert.Single(results);
 
@@ -191,24 +175,19 @@ public sealed class HybridRetrievalTests
 
             if (purpose == EmbeddingPurpose.Query)
             {
-                return Task.FromResult<float[]>(
-                    [1f, 0f, 0f]);
+                return Task.FromResult<float[]>([1f, 0f, 0f]);
             }
 
             DocumentCalls++;
 
             return Task.FromResult<float[]>(
-                text.Contains(
-                    "Neovim",
-                    StringComparison.OrdinalIgnoreCase)
+                text.Contains("Neovim", StringComparison.OrdinalIgnoreCase)
                     ? [1f, 0f, 0f]
                     : [0f, 1f, 0f]);
         }
     }
 
-    private sealed class StubRetriever(
-        IReadOnlyList<MemorySearchResult> results,
-        bool unavailable = false)
+    private sealed class StubRetriever(IReadOnlyList<MemorySearchResult> results, bool unavailable = false)
         : IMemoryRetriever
     {
         public Task<IReadOnlyList<MemorySearchResult>> SearchAsync(
@@ -221,13 +200,10 @@ public sealed class HybridRetrievalTests
 
             if (unavailable)
             {
-                throw new EmbeddingUnavailableException(
-                    new HttpRequestException());
+                throw new EmbeddingUnavailableException(new HttpRequestException());
             }
 
-            return Task.FromResult<
-                IReadOnlyList<MemorySearchResult>>(
-                    results.Take(limit).ToArray());
+            return Task.FromResult<IReadOnlyList<MemorySearchResult>>(results.Take(limit).ToArray());
         }
     }
 }
