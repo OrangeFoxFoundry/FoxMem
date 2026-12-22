@@ -15,29 +15,23 @@ public sealed class MemoryEmbeddingWorker : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        _logger.LogInformation(
-            "Automatic embedding indexing is enabled.");
+        _logger.LogInformation("Automatic embedding indexing is enabled.");
 
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                await using var scope =
-                    _scopeFactory.CreateAsyncScope();
+                await using var scope = _scopeFactory.CreateAsyncScope();
 
                 var indexer = scope.ServiceProvider
                     .GetRequiredService<MemoryEmbeddingIndexer>();
 
-                var result = await indexer.IndexAsync(
-                    "local",
-                    stoppingToken);
+                var result = await indexer.IndexAsync("local", stoppingToken);
 
-                if (result.Indexed > 0 ||
-                    result.Rejected > 0)
+                if (result.Indexed > 0 || result.Rejected > 0)
                 {
                     _logger.LogInformation(
-                        "Embedding indexing completed. " +
-                        "Indexed {Indexed}, rejected {Rejected}.",
+                        "Embedding indexing completed. " + "Indexed {Indexed}, rejected {Rejected}.",
                         result.Indexed,
                         result.Rejected);
                 }
@@ -49,16 +43,12 @@ public sealed class MemoryEmbeddingWorker : BackgroundService
             }
             catch (Exception exception)
             {
-                _logger.LogWarning(
-                    "Embedding indexing failed: {ExceptionType}",
-                    exception.GetType().Name);
+                _logger.LogWarning("Embedding indexing failed: {ExceptionType}", exception.GetType().Name);
             }
 
             try
             {
-                await Task.Delay(
-                    TimeSpan.FromSeconds(15),
-                    stoppingToken);
+                await Task.Delay(TimeSpan.FromSeconds(15), stoppingToken);
             }
             catch (OperationCanceledException)
                 when (stoppingToken.IsCancellationRequested)

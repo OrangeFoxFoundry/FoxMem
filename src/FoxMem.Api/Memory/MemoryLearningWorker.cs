@@ -22,48 +22,36 @@ public sealed class MemoryLearningWorker : BackgroundService
     {
         if (!_queue.Enabled)
         {
-            _logger.LogInformation(
-                "Automatic memory learning is disabled.");
+            _logger.LogInformation("Automatic memory learning is disabled.");
 
             return;
         }
 
-        _logger.LogInformation(
-            "Automatic memory learning is enabled.");
+        _logger.LogInformation("Automatic memory learning is enabled.");
 
-        await foreach (var job in _queue.ReadAllAsync(
-                           stoppingToken))
+        await foreach (var job in _queue.ReadAllAsync(stoppingToken))
         {
             try
             {
-                await using var scope =
-                    _scopeFactory.CreateAsyncScope();
+                await using var scope = _scopeFactory.CreateAsyncScope();
 
                 var learningService = scope.ServiceProvider
                     .GetRequiredService<MemoryCandidateLearningService>();
 
                 using var timeout =
                     CancellationTokenSource
-                        .CreateLinkedTokenSource(
-                            stoppingToken);
+                        .CreateLinkedTokenSource(stoppingToken);
 
-                timeout.CancelAfter(
-                    TimeSpan.FromMinutes(2));
+                timeout.CancelAfter(TimeSpan.FromMinutes(2));
 
                 _logger.LogInformation(
                     "Processing memory learning job using {ServiceType}.",
                     learningService.GetType().Name);
 
                 var savedCount =
-                    await learningService.LearnAsync(
-                        job.UserId,
-                        job.Model,
-                        job.UserMessage,
-                        timeout.Token);
+                    await learningService.LearnAsync(job.UserId, job.Model, job.UserMessage, timeout.Token);
 
-                _logger.LogInformation(
-                    "Memory learning completed. Saved {Count} memories.",
-                    savedCount);
+                _logger.LogInformation("Memory learning completed. Saved {Count} memories.", savedCount);
             }
             catch (OperationCanceledException)
                 when (stoppingToken.IsCancellationRequested)
@@ -72,14 +60,11 @@ public sealed class MemoryLearningWorker : BackgroundService
             }
             catch (OperationCanceledException)
             {
-                _logger.LogWarning(
-                    "Memory learning timed out.");
+                _logger.LogWarning("Memory learning timed out.");
             }
             catch (Exception exception)
             {
-                _logger.LogWarning(
-                    "Memory learning failed: {ExceptionType}",
-                    exception.GetType().Name);
+                _logger.LogWarning("Memory learning failed: {ExceptionType}", exception.GetType().Name);
             }
         }
     }

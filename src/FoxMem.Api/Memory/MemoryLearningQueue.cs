@@ -2,10 +2,7 @@ using System.Threading.Channels;
 
 namespace FoxMem.Api.BackgroundServices;
 
-public sealed record MemoryLearningJob(
-    string UserId,
-    string Model,
-    string UserMessage);
+public sealed record MemoryLearningJob(string UserId, string Model, string UserMessage);
 
 public sealed class MemoryLearningQueue
 {
@@ -27,9 +24,7 @@ public sealed class MemoryLearningQueue
 
     public bool TryEnqueue(MemoryLearningJob job)
     {
-        if (!Enabled ||
-            string.IsNullOrWhiteSpace(job.UserMessage) ||
-            job.UserMessage.Length > 4000)
+        if (!Enabled || string.IsNullOrWhiteSpace(job.UserMessage) || job.UserMessage.Length > 4000)
         {
             return false;
         }
@@ -39,7 +34,6 @@ public sealed class MemoryLearningQueue
 
     public IAsyncEnumerable<MemoryLearningJob> ReadAllAsync(CancellationToken cancellationToken = default)
     {
-        return _channel.Reader.ReadAllAsync(
-            cancellationToken);
+        return _channel.Reader.ReadAllAsync(cancellationToken);
     }
 }
