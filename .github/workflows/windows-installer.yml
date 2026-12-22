@@ -1,0 +1,220 @@
+name: Windows installer
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'packaging/windows/**'
+      - 'tests/FoxMem.Tests/Desktop/**'
+      - '.github/workflows/windows-installer.yml'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Stable version without a leading v
+        type: string
+        required: true
+        default: '0.0.1'
+      draft:
+        description: Create a draft GitHub Release from main
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    outputs:
+      archive_id: ${{ steps.upload.outputs.artifact-id }}
+      archive_hash: ${{ steps.upload.outputs.artifact-digest }}
+    env:
+      VERSION: ${{ inputs.version || '0.0.1' }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        id: dotnet
+        with:
+          dotnet-version: '10.0.x'
+      - name: Select the installed SDK
+        if: hashFiles('global.json') == ''
+        run: dotnet new globaljson --sdk-version "${{ steps.dotnet.outputs.dotnet-version }}"
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Test FoxMem
+        run: >-
+          dotnet test FoxMem.slnx -c Release -p:EnableSourceLink=false
+          -- RunConfiguration.TreatNoTestsAsError=true
+      - name: Publish, smoke test and package Windows x64
+        run: python packaging/windows/build.py "$env:VERSION"
+      - uses: actions/upload-artifact@v7
+        id: upload
+        with:
+          name: foxmem-win-x64
+          path: artifacts/windows/${{ env.VERSION }}/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  scan:
+    name: Scan Windows installer
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      actions: read
+    env:
+      VERSION: ${{ inputs.version || '0.0.1' }}
+      EXPECTED_HASH: ${{ needs.build.outputs.archive_hash }}
+    steps:
+      - name: Download this build as a ZIP
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.build.outputs.archive_id }}
+          skip-decompress: true
+          digest-mismatch: error
+          path: download
+
+      - name: Install ClamAV and refresh its signatures
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clamav clamav-freshclam
+          sudo systemctl stop clamav-freshclam.service
+          sudo freshclam --stdout
+          clamscan --version | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify and unpack the release assets as data
+        shell: python
+        run: |
+          import hashlib
+          import json
+          import os
+          import re
+          import shutil
+          import zipfile
+          from pathlib import Path
+
+          root = Path("scan")
+          root.mkdir()
+          archive_path, = [p for p in Path("download").rglob("*") if p.is_file()]
+          with archive_path.open("rb") as stream:
+              digest = hashlib.file_digest(stream, "sha256").hexdigest()
+          if digest != os.environ["EXPECTED_HASH"].removeprefix("sha256:").lower():
+              raise ValueError("The ZIP differs from the archive uploaded by the Windows build")
+          archive_path.rename(root / "foxmem-win-x64.zip")
+          setup = "OrangeFoxFoundry.FoxMem-win-Setup.exe"
+          version = os.environ["VERSION"]
+          if not re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+", version):
+              raise ValueError("Invalid release version")
+          package = f"OrangeFoxFoundry.FoxMem-{version}-full.nupkg"
+          feed = "releases.win.json"
+          names = {setup, package, feed, "SHA256SUMS.txt"}
+          with zipfile.ZipFile(root / "foxmem-win-x64.zip") as archive:
+              files = [f for f in archive.infolist() if not f.is_dir()]
+              if len(files) != 4 or {f.filename for f in files} != names:
+                  raise ValueError("Unexpected release file list")
+              if sum(f.file_size for f in files) > 512 * 1024**2:
+                  raise ValueError("Unexpected release size")
+              for info in files:
+                  with archive.open(info) as src, (root / info.filename).open("xb") as dest:
+                      shutil.copyfileobj(src, dest)
+
+          checksums = (root / "SHA256SUMS.txt").read_text(encoding="ascii").splitlines()
+          hashes = {}
+          for name in (setup, package, feed):
+              with (root / name).open("rb") as stream:
+                  hashes[name] = hashlib.file_digest(stream, "sha256").hexdigest()
+              if len(checksums) != 3 or f"{hashes[name]}  {name}" not in checksums:
+                  raise ValueError(f"Wrong checksum for {name}")
+          asset, = json.loads((root / feed).read_bytes())["Assets"]
+          if (asset["FileName"] != package or asset["SHA256"].lower() != hashes[package]
+                  or asset["PackageId"] != "OrangeFoxFoundry.FoxMem" or asset["Type"] != "Full"
+                  or asset["Version"] != version or asset["Size"] != (root / package).stat().st_size):
+              raise ValueError("Inconsistent update feed")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              print(f"\nWindows {version} archive SHA-256: `{digest}`", file=summary)
+              print(f"\nSetup SHA-256: `{hashes[setup]}`", file=summary)
+
+          # Ignore archive paths and permissions. Only create ordinary files with generated names.
+          payload = root / "payload"
+          payload.mkdir()
+          with zipfile.ZipFile(root / package) as archive:
+              files = [f for f in archive.infolist() if not f.is_dir()]
+              if not 1 <= len(files) <= 5000 or sum(f.file_size for f in files) > 1024**3:
+                  raise ValueError("Unexpected payload size")
+              required = {"lib/app/FoxMem.exe", "lib/app/Api/FoxMem.Api.exe", "lib/app/Web/FoxMem.Web.exe"}
+              if not required.issubset({f.filename for f in files}):
+                  raise ValueError("Missing application binaries")
+              for index, info in enumerate(files):
+                  suffix = Path(info.filename).suffix.lower()
+                  if suffix not in {".exe", ".dll", ".js", ".json", ".html", ".css", ".xml"}:
+                      suffix = ".bin"
+                  path = payload / f"part-{index:04d}{suffix}"
+                  with archive.open(info) as src, path.open("xb") as dest:
+                      shutil.copyfileobj(src, dest)
+                  if suffix == ".exe":
+                      print(path.name, ascii(info.filename))
+          print(f"Extracted {len(files)} package entries for individual scanning.")
+
+      - name: Scan the ZIP, setup, update package and unpacked files
+        run: |
+          set -euo pipefail
+          result=0
+          clamscan --recursive --infected --fail-if-cvd-older-than=3 \
+            --max-filesize=512M --max-scansize=1900M --max-files=20000 \
+            --alert-exceeds-max=yes --max-scantime=0 scan > scan.log 2>&1 || result=$?
+          cat scan.log
+          if [[ "$result" != 0 ]] || grep -Eiq 'warning:|error:|total errors: [1-9]|limits\.exceeded' scan.log; then
+            echo "Detection, scan limit or error. Keep the release on hold and check the log." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          grep -Eq '^Scanned files: [1-9][0-9]*$' scan.log
+          grep -Eq '^Infected files: 0$' scan.log
+          echo "ClamAV reported no detections. Check any separate browser or antivirus warnings before release." >> "$GITHUB_STEP_SUMMARY"
+
+  draft:
+    needs: [build, scan]
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.draft &&
+      github.ref == 'refs/heads/main' && github.repository == 'OrangeFoxFoundry/FoxMem'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.build.outputs.archive_id }}
+          digest-mismatch: error
+          merge-multiple: true
+          path: release
+      - name: Verify and upload draft assets
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          sha256sum --check SHA256SUMS.txt
+          tag="v$VERSION"
+          existing=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" --jq '.[].ref')
+          if grep -Fxq "refs/tags/$tag" <<< "$existing"; then
+            echo "This tag already exists. Choose a new version."
+            exit 1
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "There is already a release for $tag."
+            exit 1
+          fi
+          gh release create "$tag" --draft --target "$GITHUB_SHA" \
+            --title "FoxMem $VERSION" \
+            --notes "Windows x64. Download the Setup.exe asset. This test build is unsigned. Model files are separate." \
+            OrangeFoxFoundry.FoxMem-win-Setup.exe \
+            "OrangeFoxFoundry.FoxMem-$VERSION-full.nupkg" releases.win.json SHA256SUMS.txt

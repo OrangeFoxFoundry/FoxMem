@@ -6,7 +6,11 @@ For example, tell FoxMem that you prefer metric measurements. With learning enab
 
 FoxMem stores memories in SQLite. It retrieves relevant ones using text search and, when enabled, embeddings and reranking. The model's weights stay the same.
 
-## Try the interface on Windows
+## Windows installer preview
+
+The [Windows installer guide](docs/Windows.md) covers the self-contained x64 installer, model setup and updates from GitHub Releases. The preview includes the .NET runtime, API and web interface. Chat still needs local model files and llama.cpp.
+
+## Run from source on Windows
 
 This is a development build. You'll need the .NET 10 SDK and Windows PowerShell 5.1. The launcher uses Windows features to manage processes and protect the local API key.
 

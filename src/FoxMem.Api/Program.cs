@@ -118,6 +118,19 @@ app.Logger.LogInformation(
     "FoxMem database: {DatabasePath}",
     databasePath);
 
+// The desktop launcher owns the input pipe. It closes on exit, including a launcher crash.
+if (Environment.GetEnvironmentVariable("FOXMEM_DESKTOP_PIPE") == "1" && Console.IsInputRedirected)
+{
+    app.Lifetime.ApplicationStarted.Register(() =>
+    {
+        _ = Task.Run(() =>
+        {
+            Console.ReadLine();
+            app.Lifetime.StopApplication();
+        });
+    });
+}
+
 app.Run("http://127.0.0.1:5000");
 
 public partial class Program

@@ -1,0 +1,48 @@
+# FoxMem on Windows
+
+This x64 preview uses a desktop launcher to run FoxMem locally. The installer includes the web app, API and .NET 10 runtimes. Windows users do not need Git, the SDK or a terminal. It uses [Velopack](https://docs.velopack.io/) for installation and updates.
+
+## First run
+
+1. Close the development launcher and any previous copy. Before trying a preview on existing data, stop all FoxMem services and back up the data folder, including any SQLite sidecar files.
+2. Use a reviewed installer from [FoxMem Releases](https://github.com/OrangeFoxFoundry/FoxMem/releases) when available. The preview is unsigned. Verify the source before running it and respect Windows security policy.
+3. Run `OrangeFoxFoundry.FoxMem-win-Setup.exe` under your usual Windows account. Open FoxMem from the Start menu if necessary. The launcher opens the memory browser at `http://127.0.0.1:5001/`. Minimise the launcher to keep it running. Closing it stops the services it started.
+4. To enable chat, select **Start local models with FoxMem**. Browse to a trusted copy of `llama-server.exe`, the Qwen3 chat GGUF and a 768-dimensional Nomic Embed Text v1.5 GGUF. Select **Suggest new memories from chat** if wanted. Click **Save and restart services**. Stop any existing servers on ports 8080 and 8081 first.
+
+Only select executables you trust. The launcher runs the selected executable as your Windows user. Model downloads, inference binaries and weights are outside this release. The launcher can prefill paths from the three FOXMEM model environment variables used by Start-FoxMem.ps1. If a model fails to load, untick the models option and restart the services to return to the memory browser.
+
+Use the launcher on a trusted, single-user machine. Other processes on the machine can reach the local web interface. Keep ports 5000 and 5001 on loopback. The desktop app shares the PowerShell launcher's DPAPI key file and the API's database selection. It stores launcher preferences separately in `%LOCALAPPDATA%\FoxMem\Launcher\desktop.local.json`. Existing legacy Engram data and an explicit database path still take precedence according to the API. Do not put data or models in the application installation folder.
+
+## Updates
+
+The desktop window checks public [GitHub Releases](https://github.com/OrangeFoxFoundry/FoxMem/releases) on launch. Uncheck **Check GitHub when FoxMem starts** for manual checks only. The request discloses normal network information to GitHub. No chat, API key, database or GitHub token is included. The local services can start offline.
+
+Use **Check for updates** at any time. A newer stable Windows release enables **Update and restart**. Finish active work and save any launcher settings before confirming. Velopack downloads a full package, verifies the feed checksum and restarts the launcher after it stops the local services. Reopen the browser if necessary. A failed download leaves the running services alone. Updates do not change model files. An interrupted download never authorises an automatic installation on the next launch.
+
+The repository and its release permissions are the trust boundary. SHA-256 checks for corruption. Anyone able to replace both a package and its feed could replace the hash as well. Before wider distribution, secure publishing access, enable immutable releases where available and configure [Windows signing](https://docs.velopack.io/packaging/signing). A private repository would require a different distribution arrangement. Never ship a GitHub token.
+
+## Build and release
+
+The desktop project is built separately from the cross-platform solution. Open `src/FoxMem.Desktop/FoxMem.Desktop.csproj` directly in Rider. The policy tests run in the existing solution. The Windows installer workflow runs a Windows smoke test on the published application before packaging. It uses a temporary database and key, verifies authentication and web assets, and needs no models.
+
+For a local maintainer build use .NET 10, Python 3.11 or newer and an internet connection for NuGet. Make sure ports 5000 and 5001 are free. Run from a clean repository root.
+
+```powershell
+dotnet test FoxMem.slnx -c Release -p:EnableSourceLink=false
+py -3 packaging/windows/build.py 0.0.1
+```
+
+The build creates `artifacts/windows/0.0.1/`. Move an earlier output folder aside before reusing a local test version. The build matches the vpk tool version to the desktop project. It checks the package contents, produces SHA256SUMS.txt and includes runtime notices and package attribution. Review all notices and redistribution terms when changing dependencies.
+
+1. Test the pull request's **Windows installer** workflow. Download the **foxmem-win-x64** artifact and try the installer in a clean Windows VM. Pull requests have read-only access.
+2. After review and merge, go to **Actions > Windows installer > Run workflow**. Select main and a new three-part version, for example `0.1.0`. Leave the draft box clear for a test build.
+3. To prepare a release, run on main with **Create a draft GitHub Release from main** selected. Only the draft job gets write access. This job creates a draft with the installer, the full nupkg, releases.win.json and SHA256SUMS.txt. Check the target commit, verify the checksums and test the exact draft installer before publishing. Preserve all asset names. Never republish a version or point an existing tag elsewhere.
+4. Edit the release notes. Publish manually once the build has passed review. Drafts and prereleases are excluded from the normal client feed. The first live update test requires an older installation and a newer public stable release. Test in a VM first.
+
+## Windows acceptance checks
+
+- Install without an SDK, open the browser and confirm the dashboard and memory list load. Close FoxMem and verify the two ports are released.
+- Reopen under the same account. Confirm saved settings survive, a test memory is still visible and the local key remains valid. Confirm a second launcher cannot start duplicate services.
+- Configure local models with spaces in their paths, start a chat and optionally approve a candidate. Close and reopen the launcher. Confirm an occupied model port leaves the existing process alone.
+- Disconnect the network. Confirm startup and local operations still work. Reconnect and check manually. Decline the update once, then accept it. Check the new version, chat history and approved test memory after restart.
+- Uninstall via Windows Settings. Confirm the database and external model files are intact. Keep a backup until the upgrade is verified.
