@@ -50,7 +50,7 @@ public sealed class SqliteMemoryCandidateStoreTests : IDisposable
             ["3d printing", "creality", "ender-3"],
             "I own a Creality Ender-3 V3.",
             0.8,
-            "pending",
+            CandidateStatus.Pending,
             DateTimeOffset.UtcNow);
     }
 
@@ -67,7 +67,7 @@ public sealed class SqliteMemoryCandidateStoreTests : IDisposable
             "local", candidate.Id, ct);
 
         Assert.NotNull(loaded);
-        Assert.Equal("pending", loaded.Status);
+        Assert.Equal(CandidateStatus.Pending, loaded.Status);
         Assert.Equal(candidate.Evidence, loaded.Evidence);
         Assert.Equal(candidate.Tags, loaded.Tags);
 
@@ -120,7 +120,7 @@ public sealed class SqliteMemoryCandidateStoreTests : IDisposable
             "local", candidate.Id, ct);
 
         Assert.NotNull(reviewed);
-        Assert.Equal("approved", reviewed.Status);
+        Assert.Equal(CandidateStatus.Approved, reviewed.Status);
         Assert.NotNull(reviewed.ReviewedAt);
 
         var search = await _memories.SearchAsync(
@@ -173,7 +173,7 @@ public sealed class SqliteMemoryCandidateStoreTests : IDisposable
                 "local", cancellationToken: ct));
 
         var rejected = await _candidates.ListAsync(
-            "local", "rejected", cancellationToken: ct);
+            "local", CandidateStatus.Rejected, cancellationToken: ct);
 
         Assert.Single(rejected);
         Assert.NotNull(rejected[0].ReviewedAt);
@@ -213,7 +213,7 @@ public sealed class SqliteMemoryCandidateStoreTests : IDisposable
             "local", second.Id, ct);
 
         Assert.NotNull(pending);
-        Assert.Equal("pending", pending.Status);
+        Assert.Equal(CandidateStatus.Pending, pending.Status);
     }
 
     [Fact]
@@ -275,7 +275,7 @@ public sealed class SqliteMemoryCandidateStoreTests : IDisposable
             "local", candidate.Id, ct);
 
         Assert.NotNull(stored);
-        Assert.Equal("pending", stored.Status);
+        Assert.Equal(CandidateStatus.Pending, stored.Status);
     }
 
     public void Dispose()

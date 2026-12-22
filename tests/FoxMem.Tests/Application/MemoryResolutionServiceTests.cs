@@ -31,7 +31,7 @@ public sealed class MemoryResolutionServiceTests
             Tags: ["gpu", "graphics card"],
             Evidence: "My graphics card is an RTX 4070.",
             Importance: 0.8,
-            Status: "pending",
+            Status: CandidateStatus.Pending,
             CreatedAt: DateTimeOffset.UtcNow);
     }
 

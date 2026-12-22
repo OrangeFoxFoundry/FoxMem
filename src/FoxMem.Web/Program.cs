@@ -20,7 +20,7 @@ if (string.IsNullOrWhiteSpace(apiKey) || apiKey.Length < 32)
 
 // API client
 builder.Services
-    .AddHttpClient<IFoxMemApiClient, FoxMemApiClient>(client =>
+    .AddHttpClient<FoxMemApiClient>(client =>
     {
         client.BaseAddress =
             new Uri("http://127.0.0.1:5000/");
@@ -41,7 +41,7 @@ builder.Services
 
 // Dedicated chat client: model generation can exceed the dashboard timeout.
 builder.Services
-    .AddHttpClient<IChatApiClient, ChatApiClient>(client =>
+    .AddHttpClient<ChatApiClient>(client =>
     {
         client.BaseAddress = new Uri("http://127.0.0.1:5000/");
         client.DefaultRequestHeaders.Add("X-Api-Key", apiKey);
@@ -56,7 +56,7 @@ builder.Services
 
 // Candidate comparison has a 30-second API deadline; allow enough time for it.
 builder.Services
-    .AddHttpClient<ICandidateReviewApiClient, CandidateReviewApiClient>(client =>
+    .AddHttpClient<CandidateReviewApiClient>(client =>
     {
         client.BaseAddress = new Uri("http://127.0.0.1:5000/");
         client.DefaultRequestHeaders.Add("X-Api-Key", apiKey);

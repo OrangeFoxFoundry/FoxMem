@@ -30,7 +30,7 @@ public sealed class MemoryResolutionService
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (candidate.Status != "pending")
+        if (candidate.Status != CandidateStatus.Pending)
         {
             throw new InvalidOperationException(
                 "Only pending candidates can be resolved.");

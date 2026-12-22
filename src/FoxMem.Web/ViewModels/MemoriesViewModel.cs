@@ -7,9 +7,9 @@ namespace FoxMem.Web.ViewModels;
 
 public sealed class MemoriesViewModel
 {
-    private readonly IFoxMemApiClient _api;
+    private readonly FoxMemApiClient _api;
 
-    public MemoriesViewModel(IFoxMemApiClient api)
+    public MemoriesViewModel(FoxMemApiClient api)
     {
         _api = api;
     }

@@ -15,7 +15,7 @@ public interface IMemoryCandidateStore
 
     Task<IReadOnlyList<StoredMemoryCandidate>> ListAsync(
         string userId,
-        string? status = "pending",
+        CandidateStatus? status = CandidateStatus.Pending,
         int limit = 100,
         CancellationToken cancellationToken = default);
 

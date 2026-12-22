@@ -7,9 +7,9 @@ namespace FoxMem.Web.ViewModels;
 
 public sealed class DashboardViewModel
 {
-    private readonly IFoxMemApiClient _api;
+    private readonly FoxMemApiClient _api;
 
-    public DashboardViewModel(IFoxMemApiClient api)
+    public DashboardViewModel(FoxMemApiClient api)
     {
         _api = api;
     }

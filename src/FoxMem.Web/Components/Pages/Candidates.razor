@@ -1,4 +1,5 @@
 @page "/candidates"
+@using FoxMem.Core.Models
 @namespace FoxMem.Web.Components.Pages
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 @inject CandidateReviewViewModel ViewModel
@@ -35,7 +36,7 @@
                 <button type="button" class="candidate-filter @(filter == ViewModel.StatusFilter ? "selected" : "")"
                         aria-pressed="@(filter == ViewModel.StatusFilter ? "true" : "false")"
                         disabled="@ViewModel.IsBusy" @onclick="() => ViewModel.SetFilterAsync(filter)">
-                    @StatusLabel(filter)
+                    @(filter?.ToString() ?? "All")
                 </button>
             }
         </div>
@@ -52,7 +53,7 @@
         {
             <div class="empty-state">
                 <strong>@(ViewModel.Candidates.Length == 0 ? "No candidates in this view." : "No matching candidates.")</strong>
-                @if (ViewModel.StatusFilter == "pending")
+                @if (ViewModel.StatusFilter == CandidateStatus.Pending)
                 {
                     <p>Newly learned information appears here when it is ready for review.</p>
                 }
@@ -69,7 +70,7 @@
                             disabled="@ViewModel.IsBusy" @onclick="() => ViewModel.SelectAsync(candidate.Id)">
                         <div class="candidate-card-top">
                             <span class="memory-subject">@candidate.Subject</span>
-                            <span class="candidate-status @StatusClass(candidate.Status)">@StatusLabel(candidate.Status)</span>
+                            <span class="candidate-status @StatusClass(candidate.Status)">@candidate.Status</span>
                         </div>
                         <div class="candidate-card-content">@candidate.Content</div>
                         <div class="candidate-list-date">@FormatDate(candidate.CreatedAt)</div>
@@ -96,7 +97,7 @@
                     <div class="memory-subject">@selected.Subject</div>
                     <h2>Proposed memory</h2>
                 </div>
-                <span class="candidate-status @StatusClass(selected.Status)">@StatusLabel(selected.Status)</span>
+                <span class="candidate-status @StatusClass(selected.Status)">@selected.Status</span>
             </div>
             <div class="candidate-quote">@selected.Content</div>
 
@@ -104,7 +105,7 @@
             <blockquote class="candidate-evidence">@selected.Evidence</blockquote>
 
             <dl class="memory-detail-grid candidate-meta">
-                <div><dt>Type</dt><dd>@StatusLabel(selected.Type)</dd></div>
+                <div><dt>Type</dt><dd>@DisplayLabel(selected.Type)</dd></div>
                 <div><dt>Importance</dt><dd>@selected.Importance.ToString("P0")</dd></div>
                 <div><dt>Created</dt><dd>@FormatDate(selected.CreatedAt)</dd></div>
                 @if (selected.ReviewedAt is { } reviewed)
@@ -128,7 +129,7 @@
                         <h3>Compare with existing memories</h3>
                         <p class="muted">An optional AI-assisted check. It never modifies memories.</p>
                     </div>
-                    @if (selected.Status == "pending")
+                    @if (selected.Status == CandidateStatus.Pending)
                     {
                         <button type="button" class="foxmem-button" disabled="@ViewModel.IsBusy" @onclick="ViewModel.ResolveAsync">
                             @(ViewModel.IsResolving ? "Checking..." : ViewModel.Resolution is null ? "Check existing memories" : "Run check again")
@@ -164,7 +165,7 @@
                                     <div class="candidate-comparison">
                                         <div class="candidate-card-top">
                                             <span class="memory-subject">@(comparison.Subject ?? "Existing memory")</span>
-                                            <span class="candidate-status @RelationshipClass(comparison.Relationship)">@StatusLabel(comparison.Relationship)</span>
+                                            <span class="candidate-status @RelationshipClass(comparison.Relationship)">@DisplayLabel(comparison.Relationship)</span>
                                         </div>
                                         <p>@(comparison.Content ?? "Memory no longer available, or content was not returned.")</p>
                                     </div>
@@ -184,7 +185,7 @@
                 }
             </div>
 
-            @if (selected.Status == "pending")
+            @if (selected.Status == CandidateStatus.Pending)
             {
                 <div class="candidate-review-actions">
                     @if (ViewModel.ConfirmApproval is bool approve)
@@ -208,7 +209,7 @@
                     }
                 </div>
             }
-            else if (selected.Status == "approved")
+            else if (selected.Status == CandidateStatus.Approved)
             {
                 <div class="candidate-review-actions">
                     <span class="muted">This candidate was approved.</span>
@@ -220,19 +221,21 @@
 </div>
 
 @code {
-    private static readonly string[] Filters = ["pending", "approved", "rejected", "all"];
+    private static readonly CandidateStatus?[] Filters =
+        [CandidateStatus.Pending, CandidateStatus.Approved, CandidateStatus.Rejected, null];
+
     protected override Task OnInitializedAsync() => ViewModel.RefreshAsync();
 
     private static string FormatDate(DateTimeOffset value) => value.ToLocalTime().ToString("dd MMM yyyy, HH:mm");
 
-    private static string StatusLabel(string value) =>
+    private static string DisplayLabel(string value) =>
         string.IsNullOrWhiteSpace(value) ? "Unknown" : char.ToUpperInvariant(value[0]) + value[1..];
 
-    private static string StatusClass(string status) => status switch
+    private static string StatusClass(CandidateStatus status) => status switch
     {
-        "pending" => "candidate-status-warning",
-        "approved" => "candidate-status-good",
-        "rejected" => "candidate-status-bad",
+        CandidateStatus.Pending => "candidate-status-warning",
+        CandidateStatus.Approved => "candidate-status-good",
+        CandidateStatus.Rejected => "candidate-status-bad",
         _ => ""
     };
 

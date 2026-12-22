@@ -5,7 +5,7 @@ using FoxMem.Web.Contracts;
 
 namespace FoxMem.Web.Services;
 
-public sealed class ChatApiClient : IChatApiClient
+public sealed class ChatApiClient
 {
     private readonly HttpClient _httpClient;
 

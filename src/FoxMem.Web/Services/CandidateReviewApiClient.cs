@@ -1,10 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
+using FoxMem.Core.Models;
 using FoxMem.Web.Contracts;
 
 namespace FoxMem.Web.Services;
 
-public sealed class CandidateReviewApiClient : ICandidateReviewApiClient
+public sealed class CandidateReviewApiClient
 {
     private readonly HttpClient _httpClient;
 
@@ -15,13 +16,10 @@ public sealed class CandidateReviewApiClient : ICandidateReviewApiClient
 
     private const string CandidatePath = "api/memory-candidates";
 
-    public async Task<CandidateReviewItem[]> ListAsync(string status, CancellationToken ct = default)
+    public async Task<CandidateReviewItem[]> ListAsync(CandidateStatus? status, CancellationToken ct = default)
     {
-        if (status is not ("pending" or "approved" or "rejected" or "all"))
-        {
-            throw new ArgumentOutOfRangeException(nameof(status));
-        }
-        using var response = await _httpClient.GetAsync($"{CandidatePath}?status={status}&limit=100", ct);
+        var filter = status?.ToString().ToLowerInvariant() ?? "all";
+        using var response = await _httpClient.GetAsync($"{CandidatePath}?status={filter}&limit=100", ct);
         var result = await ReadAsync<CandidateReviewList>(response, ct);
         return result.Candidates ?? [];
     }
