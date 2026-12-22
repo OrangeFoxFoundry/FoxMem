@@ -42,11 +42,10 @@ public sealed class OpenAiMemoryReranker : IMemoryReranker
         Do not invent identifiers or include explanations.
         """;
 
-    public async Task<IReadOnlyList<MemorySearchResult>>
-        RerankAsync(
-            string query,
-            IReadOnlyList<MemorySearchResult> candidates,
-            CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<MemorySearchResult>> RerankAsync(
+        string query,
+        IReadOnlyList<MemorySearchResult> candidates,
+        CancellationToken cancellationToken = default)
     {
         if (candidates.Count == 0)
         {
@@ -99,37 +98,27 @@ public sealed class OpenAiMemoryReranker : IMemoryReranker
             };
         }
 
-        using var response = await _provider.ChatAsync(
-            request,
-            cancellationToken);
+        using var response = await _provider.ChatAsync(request, cancellationToken);
 
         response.EnsureSuccessStatusCode();
 
-        await using var stream =
-            await response.Content.ReadAsStreamAsync(
-                cancellationToken);
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
 
-        using var document = await JsonDocument.ParseAsync(
-            stream,
-            cancellationToken: cancellationToken);
+        using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
 
         var choices = document.RootElement
             .GetProperty("choices");
 
         if (choices.GetArrayLength() == 0)
         {
-            throw new InvalidDataException(
-                "Reranker returned no choices.");
+            throw new InvalidDataException("Reranker returned no choices.");
         }
 
         var choice = choices[0];
 
-        if (!choice.TryGetProperty(
-                "finish_reason", out var finishReason) ||
-            finishReason.GetString() != "stop")
+        if (!choice.TryGetProperty("finish_reason", out var finishReason) || finishReason.GetString() != "stop")
         {
-            throw new InvalidDataException(
-                "Reranking did not complete successfully.");
+            throw new InvalidDataException("Reranking did not complete successfully.");
         }
 
         var content = choice
@@ -139,18 +128,15 @@ public sealed class OpenAiMemoryReranker : IMemoryReranker
 
         if (string.IsNullOrWhiteSpace(content))
         {
-            throw new InvalidDataException(
-                "Reranker returned empty content.");
+            throw new InvalidDataException("Reranker returned empty content.");
         }
 
         using var result = JsonDocument.Parse(content);
 
-        if (!result.RootElement.TryGetProperty(
-                "relevantIds", out var relevantIds) ||
+        if (!result.RootElement.TryGetProperty("relevantIds", out var relevantIds) ||
             relevantIds.ValueKind != JsonValueKind.Array)
         {
-            throw new InvalidDataException(
-                "Invalid reranking response.");
+            throw new InvalidDataException("Invalid reranking response.");
         }
 
         var allowedIds = candidates
@@ -161,20 +147,17 @@ public sealed class OpenAiMemoryReranker : IMemoryReranker
 
         foreach (var value in relevantIds.EnumerateArray())
         {
-            if (value.ValueKind != JsonValueKind.String ||
-                !Guid.TryParse(value.GetString(), out var id) ||
+            if (value.ValueKind != JsonValueKind.String || !Guid.TryParse(value.GetString(), out var id) ||
                 !allowedIds.Contains(id))
             {
-                throw new InvalidDataException(
-                    "Reranker returned an unknown memory ID.");
+                throw new InvalidDataException("Reranker returned an unknown memory ID.");
             }
 
             selectedIds.Add(id);
         }
 
         return candidates
-            .Where(candidate =>
-                selectedIds.Contains(candidate.Memory.Id))
+            .Where(candidate => selectedIds.Contains(candidate.Memory.Id))
             .ToArray();
     }
 }
