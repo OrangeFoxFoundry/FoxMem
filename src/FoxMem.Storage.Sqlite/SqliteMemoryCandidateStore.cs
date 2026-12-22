@@ -49,35 +49,17 @@ public sealed class SqliteMemoryCandidateStore : IMemoryCandidateStore
             ON CONFLICT DO NOTHING;
             """;
 
-        command.Parameters.AddWithValue(
-            "$id", candidate.Id.ToString());
+        command.Parameters.AddWithValue("$id", candidate.Id.ToString());
+        command.Parameters.AddWithValue("$userId", candidate.UserId);
+        command.Parameters.AddWithValue("$subject", candidate.Subject);
+        command.Parameters.AddWithValue("$content", candidate.Content);
+        command.Parameters.AddWithValue("$type", candidate.Type);
+        command.Parameters.AddWithValue("$tags", JsonSerializer.Serialize(candidate.Tags));
+        command.Parameters.AddWithValue("$evidence", candidate.Evidence);
+        command.Parameters.AddWithValue("$importance", candidate.Importance);
+        command.Parameters.AddWithValue("$createdAt", FormatDate(candidate.CreatedAt));
 
-        command.Parameters.AddWithValue(
-            "$userId", candidate.UserId);
-
-        command.Parameters.AddWithValue(
-            "$subject", candidate.Subject);
-
-        command.Parameters.AddWithValue(
-            "$content", candidate.Content);
-
-        command.Parameters.AddWithValue(
-            "$type", candidate.Type);
-
-        command.Parameters.AddWithValue(
-            "$tags", JsonSerializer.Serialize(candidate.Tags));
-
-        command.Parameters.AddWithValue(
-            "$evidence", candidate.Evidence);
-
-        command.Parameters.AddWithValue(
-            "$importance", candidate.Importance);
-
-        command.Parameters.AddWithValue(
-            "$createdAt", FormatDate(candidate.CreatedAt));
-
-        return Task.FromResult(
-            command.ExecuteNonQuery() == 1);
+        return Task.FromResult(command.ExecuteNonQuery() == 1);
     }
 
     public Task<StoredMemoryCandidate?> GetAsync(string userId, Guid id, CancellationToken cancellationToken = default)
@@ -86,8 +68,7 @@ public sealed class SqliteMemoryCandidateStore : IMemoryCandidateStore
 
         using var connection = OpenConnection();
 
-        return Task.FromResult(
-            ReadCandidate(connection, null, userId, id));
+        return Task.FromResult(ReadCandidate(connection, null, userId, id));
     }
 
     public Task<IReadOnlyList<StoredMemoryCandidate>> ListAsync(
@@ -111,12 +92,8 @@ public sealed class SqliteMemoryCandidateStore : IMemoryCandidateStore
             """;
 
         command.Parameters.AddWithValue("$userId", userId);
-
-        command.Parameters.AddWithValue(
-            "$status", (object?)status?.ToString().ToLowerInvariant() ?? DBNull.Value);
-
-        command.Parameters.AddWithValue(
-            "$limit", Math.Clamp(limit, 1, 100));
+        command.Parameters.AddWithValue("$status", (object?)status?.ToString().ToLowerInvariant() ?? DBNull.Value);
+        command.Parameters.AddWithValue("$limit", Math.Clamp(limit, 1, 100));
 
         using var reader = command.ExecuteReader();
 
@@ -128,8 +105,7 @@ public sealed class SqliteMemoryCandidateStore : IMemoryCandidateStore
             results.Add(ReadRow(reader));
         }
 
-        return Task.FromResult<
-            IReadOnlyList<StoredMemoryCandidate>>(results);
+        return Task.FromResult<IReadOnlyList<StoredMemoryCandidate>>(results);
     }
 
     public Task<CandidateReviewResult> ReviewAsync(
