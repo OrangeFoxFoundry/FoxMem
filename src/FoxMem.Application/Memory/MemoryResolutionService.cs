@@ -28,40 +28,25 @@ public sealed class MemoryResolutionService
     {
         if (candidate.Status != CandidateStatus.Pending)
         {
-            throw new InvalidOperationException(
-                "Only pending candidates can be resolved.");
+            throw new InvalidOperationException("Only pending candidates can be resolved.");
         }
 
         var now = DateTimeOffset.UtcNow;
 
-        var memories = await _memoryStore.GetAllAsync(
-            candidate.UserId,
-            cancellationToken);
+        var memories = await _memoryStore.GetAllAsync(candidate.UserId, cancellationToken);
 
         var activeMemories = memories
-            .Where(memory =>
-                string.Equals(
-                    memory.UserId,
-                    candidate.UserId,
-                    StringComparison.Ordinal) &&
+            .Where(memory => string.Equals(memory.UserId, candidate.UserId, StringComparison.Ordinal) &&
                 !memory.IsExpired(now))
             .ToDictionary(memory => memory.Id);
 
         if (activeMemories.Count == 0)
         {
-            return new MemoryResolutionReport(
-                candidate.Id,
-                ReviewRecommendation.New,
-                [],
-                false);
+            return new MemoryResolutionReport(candidate.Id, ReviewRecommendation.New, [], false);
         }
 
         var subjectMatches = activeMemories.Values
-            .Where(memory =>
-                string.Equals(
-                    memory.Subject,
-                    candidate.Subject,
-                    StringComparison.OrdinalIgnoreCase))
+            .Where(memory => string.Equals(memory.Subject, candidate.Subject, StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(memory => memory.UpdatedAt)
             .ThenBy(memory => memory.Id)
             .Select(memory => memory.Id);
@@ -80,24 +65,19 @@ public sealed class MemoryResolutionService
 
         var limitReached = comparisonIds.Length > _comparisonLimit;
 
-        var comparisons =
-            new List<MemoryResolutionComparison>();
+        var comparisons = new List<MemoryResolutionComparison>();
 
         foreach (var id in comparisonIds.Take(_comparisonLimit))
         {
             var existing = activeMemories[id];
 
-            var result = await _resolver.ResolveAsync(
-                existing,
-                candidate,
-                cancellationToken);
+            var result = await _resolver.ResolveAsync(existing, candidate, cancellationToken);
 
             if (result.ExistingMemoryId != existing.Id ||
                 result.CandidateId != candidate.Id ||
                 !Enum.IsDefined(result.Relationship))
             {
-                throw new InvalidDataException(
-                    "Memory resolver returned an invalid result.");
+                throw new InvalidDataException("Memory resolver returned an invalid result.");
             }
 
             comparisons.Add(new MemoryResolutionComparison(
@@ -109,40 +89,30 @@ public sealed class MemoryResolutionService
 
         return new MemoryResolutionReport(
             CandidateId: candidate.Id,
-            Recommendation: Recommend(
-                comparisons,
-                limitReached),
+            Recommendation: Recommend(comparisons, limitReached),
             Comparisons: comparisons,
             ComparisonLimitReached: limitReached);
     }
 
-    private static ReviewRecommendation Recommend(IReadOnlyList<MemoryResolutionComparison> comparisons, bool limitReached)
+    private static ReviewRecommendation Recommend(
+        IReadOnlyList<MemoryResolutionComparison> comparisons, bool limitReached)
     {
-        if (comparisons.Any(comparison =>
-                comparison.Relationship ==
-                MemoryRelationship.Conflict))
+        if (comparisons.Any(comparison => comparison.Relationship == MemoryRelationship.Conflict))
         {
             return ReviewRecommendation.Conflict;
         }
 
-        if (limitReached ||
-            comparisons.Any(comparison =>
-                comparison.Relationship ==
-                MemoryRelationship.Uncertain))
+        if (limitReached || comparisons.Any(comparison => comparison.Relationship == MemoryRelationship.Uncertain))
         {
             return ReviewRecommendation.Uncertain;
         }
 
-        if (comparisons.Any(comparison =>
-                comparison.Relationship ==
-                MemoryRelationship.Duplicate))
+        if (comparisons.Any(comparison => comparison.Relationship == MemoryRelationship.Duplicate))
         {
             return ReviewRecommendation.Duplicate;
         }
 
-        if (comparisons.Any(comparison =>
-                comparison.Relationship ==
-                MemoryRelationship.Additional))
+        if (comparisons.Any(comparison => comparison.Relationship == MemoryRelationship.Additional))
         {
             return ReviewRecommendation.Additional;
         }
