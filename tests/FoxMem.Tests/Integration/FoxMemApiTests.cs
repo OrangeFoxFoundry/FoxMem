@@ -103,7 +103,7 @@ public sealed class FoxMemApiTests
             Tags: ["gpu"],
             Evidence: "I own an RTX 4070.",
             Importance: 0.8,
-            Status: "pending",
+            Status: CandidateStatus.Pending,
             CreatedAt: DateTimeOffset.UtcNow);
 
         // Seed the isolated database using the real stores.
@@ -222,7 +222,7 @@ public sealed class FoxMemApiTests
             ct);
 
         Assert.NotNull(pending);
-        Assert.Equal("pending", pending.Status);
+        Assert.Equal(CandidateStatus.Pending, pending.Status);
     }
 
     [Fact]

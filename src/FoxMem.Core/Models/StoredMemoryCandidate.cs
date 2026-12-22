@@ -9,7 +9,7 @@ public sealed record StoredMemoryCandidate(
     string[] Tags,
     string Evidence,
     double Importance,
-    string Status,
+    CandidateStatus Status,
     DateTimeOffset CreatedAt,
     DateTimeOffset? ReviewedAt = null);
 

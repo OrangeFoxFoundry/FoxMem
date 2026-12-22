@@ -53,7 +53,7 @@ public sealed class SqliteMemoryResolutionStoreTests
             Tags: ["gpu"],
             Evidence: "I own an RTX 4070.",
             Importance: 0.8,
-            Status: "pending",
+            Status: CandidateStatus.Pending,
             CreatedAt: DateTimeOffset.UtcNow);
     }
 
@@ -114,7 +114,7 @@ public sealed class SqliteMemoryResolutionStoreTests
             "local", candidate.Id, ct);
 
         Assert.NotNull(pending);
-        Assert.Equal("pending", pending.Status);
+        Assert.Equal(CandidateStatus.Pending, pending.Status);
     }
 
     [Fact]

@@ -171,14 +171,14 @@ public static class MemoryCandidateEndpoints
             CandidateReviewResult.Approved =>
                 Results.Ok(new
                 {
-                    status = "approved",
+                    status = CandidateStatus.Approved,
                     memoryId = id
                 }),
 
             CandidateReviewResult.Rejected =>
                 Results.Ok(new
                 {
-                    status = "rejected",
+                    status = CandidateStatus.Rejected,
                     candidateId = id
                 }),
 

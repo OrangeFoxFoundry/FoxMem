@@ -34,7 +34,7 @@ public sealed class OpenAiMemoryResolverTests
             Tags: ["programming", "neovim", "ide"],
             Evidence: "Neovim is my preferred IDE.",
             Importance: 0.8,
-            Status: "pending",
+            Status: CandidateStatus.Pending,
             CreatedAt: DateTimeOffset.UtcNow);
     }
 

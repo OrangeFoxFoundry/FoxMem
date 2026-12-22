@@ -157,7 +157,7 @@ public sealed class SqliteMemoryCandidateStore : IMemoryCandidateStore
                 CandidateReviewResult.NotFound);
         }
 
-        if (candidate.Status != "pending")
+        if (candidate.Status != CandidateStatus.Pending)
         {
             return Task.FromResult(
                 CandidateReviewResult.AlreadyReviewed);
@@ -187,7 +187,7 @@ public sealed class SqliteMemoryCandidateStore : IMemoryCandidateStore
             connection,
             transaction,
             candidate,
-            approve ? "approved" : "rejected",
+            approve ? CandidateStatus.Approved : CandidateStatus.Rejected,
             now);
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -306,7 +306,7 @@ public sealed class SqliteMemoryCandidateStore : IMemoryCandidateStore
         SqliteConnection connection,
         SqliteTransaction transaction,
         StoredMemoryCandidate candidate,
-        string status,
+        CandidateStatus status,
         DateTimeOffset reviewedAt)
     {
         using var command = connection.CreateCommand();
@@ -323,7 +323,7 @@ public sealed class SqliteMemoryCandidateStore : IMemoryCandidateStore
             """;
 
         command.Parameters.AddWithValue(
-            "$status", status);
+            "$status", status.ToString().ToLowerInvariant());
 
         command.Parameters.AddWithValue(
             "$reviewedAt", FormatDate(reviewedAt));
@@ -382,7 +382,7 @@ public sealed class SqliteMemoryCandidateStore : IMemoryCandidateStore
 
             Evidence: reader.GetString(6),
             Importance: reader.GetDouble(7),
-            Status: reader.GetString(8),
+            Status: Enum.Parse<CandidateStatus>(reader.GetString(8), ignoreCase: true),
 
             CreatedAt: DateTimeOffset.Parse(
                 reader.GetString(9),

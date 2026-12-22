@@ -10,7 +10,7 @@ public sealed class CandidateReviewApiTests
 {
     private static StoredMemoryCandidate NewCandidate(string subject, string content) =>
         new(Guid.NewGuid(), "local", subject, content, "semantic",
-            ["preference"], content, 0.8, "pending", DateTimeOffset.UtcNow);
+            ["preference"], content, 0.8, CandidateStatus.Pending, DateTimeOffset.UtcNow);
 
     [Fact]
     public async Task ApproveAndRejectMoveCandidatesToCorrectLists()

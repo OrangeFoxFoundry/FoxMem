@@ -38,7 +38,7 @@ public static class MemoryResolutionEndpoints
             return Results.NotFound();
         }
 
-        if (candidate.Status != "pending")
+        if (candidate.Status != CandidateStatus.Pending)
         {
             return Results.Conflict(new
             {

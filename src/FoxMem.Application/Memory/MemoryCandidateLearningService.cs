@@ -60,7 +60,7 @@ public sealed class MemoryCandidateLearningService
                 Tags: validated.Tags!.OfType<string>().ToArray(),
                 Evidence: validated.Evidence!,
                 Importance: validated.Importance!.Value,
-                Status: "pending",
+                Status: CandidateStatus.Pending,
                 CreatedAt: DateTimeOffset.UtcNow);
 
             var added = await _candidateStore.AddAsync(
