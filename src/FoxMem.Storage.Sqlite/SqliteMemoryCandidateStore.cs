@@ -200,8 +200,7 @@ public sealed class SqliteMemoryCandidateStore : IMemoryCandidateStore
             "episodic" => MemoryType.Episodic,
             "procedural" => MemoryType.Procedural,
 
-            _ => throw new InvalidDataException(
-                "Unsupported memory type.")
+            _ => throw new InvalidDataException("Unsupported memory type.")
         };
 
         using var command = connection.CreateCommand();
@@ -222,32 +221,15 @@ public sealed class SqliteMemoryCandidateStore : IMemoryCandidateStore
             );
             """;
 
-        command.Parameters.AddWithValue(
-            "$id", candidate.Id.ToString());
-
-        command.Parameters.AddWithValue(
-            "$userId", candidate.UserId);
-
-        command.Parameters.AddWithValue(
-            "$content", candidate.Content);
-
-        command.Parameters.AddWithValue(
-            "$type", (int)type);
-
-        command.Parameters.AddWithValue(
-            "$subject", candidate.Subject);
-
-        command.Parameters.AddWithValue(
-            "$tags", JsonSerializer.Serialize(candidate.Tags));
-
-        command.Parameters.AddWithValue(
-            "$importance", candidate.Importance);
-
-        command.Parameters.AddWithValue(
-            "$confidence", 0.9);
-
-        command.Parameters.AddWithValue(
-            "$now", FormatDate(now));
+        command.Parameters.AddWithValue("$id", candidate.Id.ToString());
+        command.Parameters.AddWithValue("$userId", candidate.UserId);
+        command.Parameters.AddWithValue("$content", candidate.Content);
+        command.Parameters.AddWithValue("$type", (int)type);
+        command.Parameters.AddWithValue("$subject", candidate.Subject);
+        command.Parameters.AddWithValue("$tags", JsonSerializer.Serialize(candidate.Tags));
+        command.Parameters.AddWithValue("$importance", candidate.Importance);
+        command.Parameters.AddWithValue("$confidence", 0.9);
+        command.Parameters.AddWithValue("$now", FormatDate(now));
 
         command.ExecuteNonQuery();
     }
@@ -272,22 +254,14 @@ public sealed class SqliteMemoryCandidateStore : IMemoryCandidateStore
               AND status = 'pending';
             """;
 
-        command.Parameters.AddWithValue(
-            "$status", status.ToString().ToLowerInvariant());
-
-        command.Parameters.AddWithValue(
-            "$reviewedAt", FormatDate(reviewedAt));
-
-        command.Parameters.AddWithValue(
-            "$userId", candidate.UserId);
-
-        command.Parameters.AddWithValue(
-            "$id", candidate.Id.ToString());
+        command.Parameters.AddWithValue("$status", status.ToString().ToLowerInvariant());
+        command.Parameters.AddWithValue("$reviewedAt", FormatDate(reviewedAt));
+        command.Parameters.AddWithValue("$userId", candidate.UserId);
+        command.Parameters.AddWithValue("$id", candidate.Id.ToString());
 
         if (command.ExecuteNonQuery() != 1)
         {
-            throw new InvalidOperationException(
-                "Candidate status could not be updated.");
+            throw new InvalidOperationException("Candidate status could not be updated.");
         }
     }
 
@@ -307,11 +281,8 @@ public sealed class SqliteMemoryCandidateStore : IMemoryCandidateStore
             WHERE user_id = $userId AND id = $id;
             """;
 
-        command.Parameters.AddWithValue(
-            "$userId", userId);
-
-        command.Parameters.AddWithValue(
-            "$id", id.ToString());
+        command.Parameters.AddWithValue("$userId", userId);
+        command.Parameters.AddWithValue("$id", id.ToString());
 
         using var reader = command.ExecuteReader();
 
@@ -327,28 +298,22 @@ public sealed class SqliteMemoryCandidateStore : IMemoryCandidateStore
             Content: reader.GetString(3),
             Type: reader.GetString(4),
 
-            Tags: JsonSerializer.Deserialize<string[]>(
-                reader.GetString(5)) ?? [],
+            Tags: JsonSerializer.Deserialize<string[]>(reader.GetString(5)) ?? [],
 
             Evidence: reader.GetString(6),
             Importance: reader.GetDouble(7),
             Status: Enum.Parse<CandidateStatus>(reader.GetString(8), ignoreCase: true),
 
-            CreatedAt: DateTimeOffset.Parse(
-                reader.GetString(9),
-                CultureInfo.InvariantCulture),
+            CreatedAt: DateTimeOffset.Parse(reader.GetString(9), CultureInfo.InvariantCulture),
 
             ReviewedAt: reader.IsDBNull(10)
                 ? null
-                : DateTimeOffset.Parse(
-                    reader.GetString(10),
-                    CultureInfo.InvariantCulture));
+                : DateTimeOffset.Parse(reader.GetString(10), CultureInfo.InvariantCulture));
     }
 
     private SqliteConnection OpenConnection()
     {
-        var connection =
-            new SqliteConnection(_connectionString);
+        var connection = new SqliteConnection(_connectionString);
 
         try
         {
