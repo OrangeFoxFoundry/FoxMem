@@ -85,43 +85,18 @@ public sealed class SqliteMemoryStore : IMemoryStore, IMemoryRetriever
                 expires_at = excluded.expires_at;
             """;
 
-        command.Parameters.AddWithValue(
-            "$id", memory.Id.ToString());
-
-        command.Parameters.AddWithValue(
-            "$userId", memory.UserId);
-
-        command.Parameters.AddWithValue(
-            "$content", memory.Content);
-
-        command.Parameters.AddWithValue(
-            "$type", (int)memory.Type);
-
-        command.Parameters.AddWithValue(
-            "$subject", (object?)memory.Subject ?? DBNull.Value);
-
-        command.Parameters.AddWithValue(
-            "$tags", JsonSerializer.Serialize(memory.Tags));
-
-        command.Parameters.AddWithValue(
-            "$importance", memory.Importance);
-
-        command.Parameters.AddWithValue(
-            "$confidence", memory.Confidence);
-
-        command.Parameters.AddWithValue(
-            "$isPinned", memory.IsPinned ? 1 : 0);
-
-        command.Parameters.AddWithValue(
-            "$sourceConversationId",
-            (object?)memory.SourceConversationId ?? DBNull.Value);
-
-        command.Parameters.AddWithValue(
-            "$createdAt", FormatDate(memory.CreatedAt));
-
-        command.Parameters.AddWithValue(
-            "$updatedAt", FormatDate(memory.UpdatedAt));
-
+        command.Parameters.AddWithValue("$id", memory.Id.ToString());
+        command.Parameters.AddWithValue("$userId", memory.UserId);
+        command.Parameters.AddWithValue("$content", memory.Content);
+        command.Parameters.AddWithValue("$type", (int)memory.Type);
+        command.Parameters.AddWithValue("$subject", (object?)memory.Subject ?? DBNull.Value);
+        command.Parameters.AddWithValue("$tags", JsonSerializer.Serialize(memory.Tags));
+        command.Parameters.AddWithValue("$importance", memory.Importance);
+        command.Parameters.AddWithValue("$confidence", memory.Confidence);
+        command.Parameters.AddWithValue("$isPinned", memory.IsPinned ? 1 : 0);
+        command.Parameters.AddWithValue("$sourceConversationId", (object?)memory.SourceConversationId ?? DBNull.Value);
+        command.Parameters.AddWithValue("$createdAt", FormatDate(memory.CreatedAt));
+        command.Parameters.AddWithValue("$updatedAt", FormatDate(memory.UpdatedAt));
         command.Parameters.AddWithValue(
             "$expiresAt",
             memory.ExpiresAt is { } expiry
