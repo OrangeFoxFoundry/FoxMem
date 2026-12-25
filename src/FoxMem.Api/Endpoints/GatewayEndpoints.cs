@@ -1,3 +1,4 @@
+using FoxMem.ModelManagement;
 using System.Text.Json.Nodes;
 using FoxMem.Application.Memory;
 using FoxMem.Providers.Abstractions;
@@ -15,9 +16,51 @@ public static class GatewayEndpoints
         var group = app.MapGroup("/v1");
 
         group.MapGet("/models", GetModelsAsync);
-        group.MapPost("/chat/completions", ChatAsync);
+        group.MapPost("/chat/completions", ChatAsync).AddEndpointFilter(LoadChatModelAsync);
 
         return app;
+    }
+
+    private static async ValueTask<object?> LoadChatModelAsync(EndpointFilterInvocationContext invocation,
+        EndpointFilterDelegate next)
+    {
+        var context = invocation.HttpContext;
+        var runtime = context.RequestServices.GetService<ModelRuntime>();
+        if (runtime == null)
+        {
+            return await next(invocation);
+        }
+
+        var request = invocation.GetArgument<JsonObject>(0);
+        if (GetString(request["model"]) is not { Length: > 0 } model ||
+            request["messages"] is not JsonArray { Count: > 0 })
+        {
+            return Results.BadRequest();
+        }
+
+        IDisposable lease;
+        try
+        {
+            lease = await runtime.AcquireAsync(model, context.RequestAborted);
+        }
+        catch (InvalidDataException ex)
+        {
+            return Results.Problem(ex.Message, statusCode: 422);
+        }
+        catch (OperationCanceledException) when (!context.RequestAborted.IsCancellationRequested)
+        {
+            return Results.StatusCode(504);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception
+            or TimeoutException or System.Text.Json.JsonException)
+        {
+            return Results.Problem("Unable to load the selected model.", statusCode: 503);
+        }
+
+        using (lease)
+        {
+            return await next(invocation);
+        }
     }
 
     private static Task GetModelsAsync(ILlmProvider provider, HttpContext context)
