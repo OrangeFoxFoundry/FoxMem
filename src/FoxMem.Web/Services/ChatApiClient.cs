@@ -28,6 +28,12 @@ public sealed class ChatApiClient
         return await ReadResponseAsync<ChatSessionDto>(response, ct);
     }
 
+    public async Task ChangeModelAsync(Guid id, string previous, string model)
+    {
+        using var response = await _httpClient.PutAsJsonAsync($"{SessionsPath}/{id}/model", new { previous, model });
+        response.EnsureSuccessStatusCode();
+    }
+
     public async Task RenameAsync(Guid id, string title, CancellationToken ct = default)
     {
         using var response = await _httpClient.PutAsJsonAsync($"{SessionsPath}/{id}", new { title }, ct);

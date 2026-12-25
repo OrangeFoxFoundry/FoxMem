@@ -17,7 +17,7 @@ public sealed class ChatViewModel
     public ChatSessionDto? ActiveSession { get; private set; }
     public List<ChatMessageDto> Messages { get; } = [];
     public string[] Models { get; private set; } = [];
-    public string SelectedModel { get; set; } = "";
+    public string SelectedModel { get; private set; } = "";
     public string Search { get; set; } = "";
     public string Draft { get; set; } = "";
     public bool RetrieveMemory { get; set; } = true;
@@ -29,8 +29,10 @@ public sealed class ChatViewModel
     public string? Status { get; private set; }
     public string CurrentResponse { get; private set; } = "";
     public bool HasUnansweredPrompt => Messages.LastOrDefault()?.Role == "user";
-    public bool CanSend => !IsBusy && !HasUnansweredPrompt &&
-        !string.IsNullOrWhiteSpace(Draft) && !string.IsNullOrWhiteSpace(ActiveSession?.Model ?? SelectedModel);
+    public string CurrentModel => ActiveSession?.Model ?? SelectedModel;
+    public bool HasModel => Models.Contains(CurrentModel, StringComparer.Ordinal);
+    public bool CanSend => HasModel && !IsBusy && !HasUnansweredPrompt &&
+        !string.IsNullOrWhiteSpace(Draft);
 
     public IEnumerable<ChatSessionDto> VisibleSessions => Sessions.Where(s =>
         string.IsNullOrWhiteSpace(Search) || s.Title.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -69,7 +71,7 @@ public sealed class ChatViewModel
         }
         catch (Exception ex) when (IsExpected(ex))
         {
-            ProviderError = "Chat provider unavailable. Start Qwen or your configured provider, then refresh.";
+            ProviderError = "Chat provider unavailable. Start your configured provider, then refresh.";
             Models = [];
             SelectedModel = "";
         }
@@ -101,6 +103,24 @@ public sealed class ChatViewModel
         Draft = "";
         CurrentResponse = "";
     }
+
+    public Task ChangeModelAsync(string model) => RunAsync(async () =>
+    {
+        if (!Models.Contains(model, StringComparer.Ordinal) || CurrentModel == model)
+        {
+            return;
+        }
+
+        if (ActiveSession is null)
+        {
+            SelectedModel = model;
+            return;
+        }
+
+        await _api.ChangeModelAsync(ActiveSession.Id, ActiveSession.Model, model);
+        ActiveSession = ActiveSession with { Model = model };
+        await RefreshSessionsAsync();
+    });
 
     public Task RenameAsync(string title) => RunAsync(async () =>
     {
