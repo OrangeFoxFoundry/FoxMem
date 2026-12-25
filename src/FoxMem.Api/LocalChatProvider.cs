@@ -35,7 +35,7 @@ internal sealed class LocalChatProvider : ILlmProvider
         using var lease = await _runtime.AcquireAsync(null, cancellationToken);
         request["model"] = _runtime.Active;
         var response = await _provider.ChatAsync(request, cancellationToken);
-        if (request["stream"]?.ToString() != "true")
+        if (request["stream"]?.GetValueKind() != System.Text.Json.JsonValueKind.True)
         {
             try
             {
