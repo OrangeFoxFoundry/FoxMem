@@ -18,6 +18,7 @@ public sealed class FoxMemApiFactory : WebApplicationFactory<Program>
         "foxmem-integration-test-key-not-for-production";
 
     private readonly bool _resolutionEnabled;
+    private readonly bool _managed;
 
     private readonly string _directory = Path.Combine(
         Path.GetTempPath(),
@@ -28,9 +29,10 @@ public sealed class FoxMemApiFactory : WebApplicationFactory<Program>
 
     public string DatabasePath => Path.Combine(_directory, "foxmem.db");
 
-    public FoxMemApiFactory(bool resolutionEnabled = true)
+    public FoxMemApiFactory(bool resolutionEnabled = true, bool managed = false)
     {
         _resolutionEnabled = resolutionEnabled;
+        _managed = managed;
 
         Directory.CreateDirectory(_directory);
     }
@@ -44,6 +46,8 @@ public sealed class FoxMemApiFactory : WebApplicationFactory<Program>
                 {
                     ["FoxMem:ApiKey"] = ApiKey,
                     ["FoxMem:DatabasePath"] = DatabasePath,
+                    ["FoxMem:Models:Folder"] = Path.Combine(_directory, "models"),
+                    ["FoxMem:Models:Server"] = _managed ? Path.Combine(_directory, "unused-server") : null,
 
                     ["FoxMem:Provider:BaseUrl"] = "http://127.0.0.1:8080/v1/",
 
@@ -65,6 +69,11 @@ public sealed class FoxMemApiFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
+
+        if (_managed)
+        {
+            return;
+        }
 
         builder.ConfigureTestServices(services =>
         {
