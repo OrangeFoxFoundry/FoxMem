@@ -95,4 +95,92 @@ public sealed class ModelLibrary
             return entry.Path;
         }
     }
+
+    public void Import(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path) ||
+            path.StartsWith(@"\\") || path.StartsWith("//") ||
+            !path.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidDataException("Enter the full path to a local .gguf file.");
+        }
+
+        path = Path.GetFullPath(path);
+        CheckFile(path);
+        lock (_sync)
+        {
+            CheckName(Path.GetFileName(path));
+            Save(_registry with { Imports = [.. _registry.Imports, path] });
+        }
+    }
+
+    private void CheckName(string name)
+    {
+        if (List().Any(m => m.FileName.Equals(name, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new InvalidDataException("This filename is already in your library.");
+        }
+    }
+
+    public void Configure(ModelOptions options)
+    {
+        lock (_sync)
+        {
+            if (options.ContextSize is < 512 or > 131072 || options.GpuLayers is < 0 or > 999)
+            {
+                throw new InvalidDataException("Use 512 to 131072 context tokens and 0 to 999 GPU layers.");
+            }
+
+            if (options.DefaultModel != null)
+            {
+                Resolve(options.DefaultModel);
+            }
+
+            Save(_registry with { Options = options });
+        }
+    }
+
+    internal void Install(string name, string temp)
+    {
+        lock (_sync)
+        {
+            CheckName(name);
+            var path = Path.Combine(Folder, name);
+            File.Move(temp, path);
+            try
+            {
+                Save(_registry with { Downloads = [.. _registry.Downloads, name] });
+            }
+            catch
+            {
+                File.Move(path, temp);
+                throw;
+            }
+        }
+    }
+
+    internal void Remove(string id)
+    {
+        lock (_sync)
+        {
+            var item = List().SingleOrDefault(m => m.Id == id);
+            if (item == null || item.Source == ModelSource.Launcher || item.Id == Options.DefaultModel)
+            {
+                throw new InvalidDataException("Choose a removable model that is not the default.");
+            }
+
+            if (item.Source == ModelSource.Downloaded)
+            {
+                File.Delete(Path.Combine(Folder, item.FileName));
+                Save(_registry with { Downloads = _registry.Downloads.Except([item.FileName]).ToArray() });
+            }
+            else
+            {
+                Save(_registry with
+                {
+                    Imports = _registry.Imports.Where(p => Path.GetFileName(p) != item.FileName).ToArray()
+                });
+            }
+        }
+    }
 }
