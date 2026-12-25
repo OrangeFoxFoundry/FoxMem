@@ -7,6 +7,7 @@ public interface IChatSessionStore
     Task<IReadOnlyList<ChatSession>> ListAsync(string userId, CancellationToken ct = default);
     Task<ChatSessionDetail?> GetAsync(string userId, Guid id, CancellationToken ct = default);
     Task<ChatSession> CreateAsync(string userId, string model, CancellationToken ct = default);
+    Task<bool> ChangeModelAsync(string userId, Guid id, string previous, string model, CancellationToken ct = default);
     Task<bool> RenameAsync(string userId, Guid id, string title, CancellationToken ct = default);
     Task<bool> DeleteAsync(string userId, Guid id, CancellationToken ct = default);
     Task<ChatAppendResult> AppendAsync(string userId, Guid id, int expectedCount,

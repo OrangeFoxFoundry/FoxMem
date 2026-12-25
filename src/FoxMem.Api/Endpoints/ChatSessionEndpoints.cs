@@ -14,6 +14,7 @@ public static class ChatSessionEndpoints
         group.MapPost("", CreateAsync);
         group.MapGet("/{id:guid}", GetAsync);
         group.MapPut("/{id:guid}", RenameAsync);
+        group.MapPut("/{id:guid}/model", ChangeModelAsync);
         group.MapDelete("/{id:guid}", DeleteAsync);
         group.MapPost("/{id:guid}/messages", AppendAsync);
         return app;
@@ -36,6 +37,25 @@ public static class ChatSessionEndpoints
     {
         var session = await store.GetAsync(UserId, id, ct);
         return session is null ? Results.NotFound() : Results.Ok(session);
+    }
+
+    public sealed record ChangeModelRequest(string? Previous, string? Model);
+
+    private static async Task<IResult> ChangeModelAsync(
+        Guid id, ChangeModelRequest request, IChatSessionStore store, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.Model) || request.Model.Length > 512 ||
+            string.IsNullOrWhiteSpace(request.Previous) || request.Previous.Length > 512)
+        {
+            return Results.BadRequest();
+        }
+
+        if (await store.ChangeModelAsync(UserId, id, request.Previous, request.Model.Trim(), ct))
+        {
+            return Results.NoContent();
+        }
+
+        return await store.GetAsync(UserId, id, ct) is null ? Results.NotFound() : Results.Conflict();
     }
 
     private static async Task<IResult> RenameAsync(Guid id, RenameChatRequest request, IChatSessionStore store, CancellationToken ct)

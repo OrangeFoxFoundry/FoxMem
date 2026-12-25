@@ -113,6 +113,23 @@ public sealed class SqliteChatSessionStore : IChatSessionStore
         return Task.FromResult(session);
     }
 
+    public async Task<bool> ChangeModelAsync(
+        string userId, Guid id, string previous, string model, CancellationToken ct = default)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE chat_sessions SET model = $model, updated_at = $now
+            WHERE user_id = $user AND id = $id AND model = $previous;
+            """;
+        command.Parameters.AddWithValue("$model", model);
+        command.Parameters.AddWithValue("$previous", previous);
+        command.Parameters.AddWithValue("$now", Timestamp(DateTimeOffset.UtcNow));
+        command.Parameters.AddWithValue("$user", userId);
+        command.Parameters.AddWithValue("$id", id.ToString());
+        return await command.ExecuteNonQueryAsync(ct) == 1;
+    }
+
     public Task<bool> RenameAsync(string userId, Guid id, string title, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();

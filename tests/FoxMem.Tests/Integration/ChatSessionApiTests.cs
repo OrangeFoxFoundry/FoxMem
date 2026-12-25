@@ -37,6 +37,19 @@ public sealed class ChatSessionApiTests
         var detail = await client.GetFromJsonAsync<ChatSessionDetail>(path, ct);
         Assert.NotNull(detail);
         Assert.Equal(2, detail.Messages.Count);
+        var change = new { previous = session.Model, model = "another-model" };
+        using var switched = await client.PutAsJsonAsync(path + "/model", change, ct);
+        Assert.Equal(HttpStatusCode.NoContent, switched.StatusCode);
+        using var outdated = await client.PutAsJsonAsync(path + "/model", change, ct);
+        Assert.Equal(HttpStatusCode.Conflict, outdated.StatusCode);
+        using var blank = await client.PutAsJsonAsync(path + "/model", new { previous = change.model, model = " " }, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, blank.StatusCode);
+        var reopened = await client.GetFromJsonAsync<ChatSessionDetail>(path, ct);
+        Assert.NotNull(reopened);
+        Assert.Equal(change.model, reopened.Session.Model);
+        Assert.Equal(detail.Messages.ToArray(), reopened.Messages.ToArray());
+        Assert.Equal(detail.Session.Title, reopened.Session.Title);
+
         using var renamed = await client.PutAsJsonAsync(path, new { title = "My chat" }, ct);
         Assert.Equal(HttpStatusCode.NoContent, renamed.StatusCode);
         var sessions = await client.GetFromJsonAsync<ChatSession[]>("/api/chat-sessions", ct);
