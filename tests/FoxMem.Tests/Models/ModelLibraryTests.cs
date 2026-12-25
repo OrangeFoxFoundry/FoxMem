@@ -1,0 +1,80 @@
+using FoxMem.ModelManagement;
+
+namespace FoxMem.Tests.Models;
+
+public sealed class ModelLibraryTests : IDisposable
+{
+    private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory();
+    private string Folder => Path.Combine(_root.FullName, "models");
+
+    private string CreateFile(string name)
+    {
+        var path = Path.Combine(_root.FullName, name);
+        File.WriteAllBytes(path, [.. "GGUF"u8, .. new byte[28]]);
+        return path;
+    }
+
+    [Fact]
+    public void ImportAndDefaultPersistWithoutCopyingWeights()
+    {
+        var launcher = CreateFile("original.gguf");
+        var file = CreateFile("new model.gguf");
+        var library = new ModelLibrary(Folder, launcher);
+        library.Import(file);
+        var options = new ModelOptions(Path.GetFileName(file), 4096, 0);
+        library.Configure(options);
+
+        var reopened = new ModelLibrary(Folder, launcher);
+        Assert.Equal(options, reopened.Options);
+        Assert.Equal(file, reopened.Resolve(reopened.List().First().Id));
+        Assert.Equal(launcher, reopened.Resolve(ModelLibrary.LauncherId));
+        Assert.Throws<InvalidDataException>(() => reopened.Remove(options.DefaultModel!));
+        Assert.Throws<InvalidDataException>(() => reopened.Remove(ModelLibrary.LauncherId));
+        reopened.Configure(new ModelOptions());
+        reopened.Remove(options.DefaultModel!);
+        Assert.Single(reopened.List());
+        Assert.True(File.Exists(file));
+    }
+
+    [Fact]
+    public void OnlyDownloadedFilesAreDeleted()
+    {
+        var library = new ModelLibrary(Folder, null);
+        var name = ModelCatalogue.Models.First().FileName;
+        library.Install(name, CreateFile("partial"));
+        var path = library.Resolve(name);
+        library.Remove(name);
+        Assert.False(File.Exists(path));
+        Assert.Empty(new ModelLibrary(Folder, null).List());
+    }
+
+    [Fact]
+    public void RejectsNonModelsDuplicateNamesAndUnregisteredPaths()
+    {
+        var file = CreateFile("model.gguf");
+        var library = new ModelLibrary(Folder, null);
+        var invalid = Path.Combine(_root.FullName, "broken.gguf");
+        File.WriteAllText(invalid, new string('x', 64));
+        Assert.Throws<InvalidDataException>(() => library.Import(invalid));
+        Assert.Throws<InvalidDataException>(() => library.Import(CreateFile("example.txt")));
+        Assert.Throws<InvalidDataException>(() => library.Resolve(file));
+        Assert.Throws<InvalidDataException>(() => library.Remove("../model.gguf"));
+        library.Import(file);
+        Assert.Throws<InvalidDataException>(() => library.Import(file));
+        File.Delete(file);
+        Assert.False(Assert.Single(library.List()).Available);
+        Assert.Throws<InvalidDataException>(() => library.Resolve("model.gguf"));
+    }
+
+    [Theory]
+    [InlineData(128, 1)]
+    [InlineData(4096, -1)]
+    [InlineData(131073, 12)]
+    public void RejectsInvalidServerSettings(int context, int layers)
+    {
+        var library = new ModelLibrary(Folder, null);
+        Assert.Throws<InvalidDataException>(() => library.Configure(new ModelOptions(null, context, layers)));
+    }
+
+    public void Dispose() => _root.Delete(true);
+}
