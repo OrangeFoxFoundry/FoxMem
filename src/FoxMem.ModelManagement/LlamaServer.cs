@@ -1,0 +1,101 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+
+namespace FoxMem.ModelManagement;
+
+internal sealed class LlamaServer : IDisposable
+{
+    private readonly string _executable;
+    private readonly HttpClient _client;
+    private Process? _process;
+
+    public string ApiKey { get; } = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+    public bool Running => _process is { HasExited: false };
+    public long WorkingSet => Running ? _process!.WorkingSet64 : 0;
+
+    public LlamaServer(string executable)
+    {
+        _executable = Path.GetFullPath(executable);
+        _client = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false })
+        {
+            BaseAddress = new Uri("http://127.0.0.1:8080/v1/"),
+            Timeout = TimeSpan.FromSeconds(3)
+        };
+        _client.DefaultRequestHeaders.Authorization = new("Bearer", ApiKey);
+    }
+
+    public async Task StartAsync(string path, string id, ModelOptions options, CancellationToken ct)
+    {
+        var info = new ProcessStartInfo(_executable)
+        {
+            WorkingDirectory = Path.GetDirectoryName(_executable)!,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            ArgumentList =
+            {
+                "--model", path, "--alias", id, "--host", "127.0.0.1", "--port", "8080", "--parallel", "1",
+                "--ctx-size", options.ContextSize.ToString(CultureInfo.InvariantCulture),
+                "--n-gpu-layers", options.GpuLayers.ToString(CultureInfo.InvariantCulture)
+            }
+        };
+
+        foreach (var key in info.Environment.Keys.Where(IsAppSetting).ToArray())
+        {
+            info.Environment.Remove(key);
+        }
+        info.Environment["LLAMA_API_KEY"] = ApiKey;
+
+        _process = Process.Start(info);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromMinutes(3));
+        while (Running)
+        {
+            await Task.Delay(350, timeout.Token);
+            try
+            {
+                using var response = await _client.GetAsync("models", timeout.Token);
+                if (response.IsSuccessStatusCode && Running)
+                {
+                    var models = await response.Content.ReadFromJsonAsync<ModelList>(timeout.Token);
+                    if (models?.Data.Any(m => m.Id == id) == true)
+                    {
+                        return;
+                    }
+                }
+            }
+            catch (HttpRequestException) { }
+            catch (TaskCanceledException) when (!timeout.IsCancellationRequested) { }
+        }
+
+        throw new InvalidDataException("llama-server exited. Check model compatibility and available memory.");
+    }
+
+    private sealed record ModelList(Model[] Data);
+    private sealed record Model(string Id);
+
+    private static bool IsAppSetting(string key) =>
+        key.StartsWith("FoxMem", StringComparison.OrdinalIgnoreCase) ||
+        key.StartsWith("Engram", StringComparison.OrdinalIgnoreCase);
+
+    public void Stop()
+    {
+        if (Running)
+        {
+            _process!.Kill(entireProcessTree: true);
+            if (!_process.WaitForExit(5000))
+            {
+                throw new TimeoutException("llama-server did not stop.");
+            }
+        }
+        _process?.Dispose();
+        _process = null;
+    }
+
+    public void Dispose()
+    {
+        Stop();
+        _client.Dispose();
+    }
+}
