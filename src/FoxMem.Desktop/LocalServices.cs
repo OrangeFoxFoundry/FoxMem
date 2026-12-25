@@ -34,17 +34,11 @@ internal sealed class LocalServices : IDisposable
 
         if (models)
         {
-            if (!File.Exists(settings.Server) || !File.Exists(settings.Chat) || !File.Exists(settings.Embeddings))
+            if (!File.Exists(settings.Server) || !File.Exists(settings.Embeddings))
             {
-                throw new InvalidOperationException("Choose llama-server.exe and both model files before starting.");
+                throw new InvalidOperationException("Choose llama-server.exe and the Nomic embedding model before starting.");
             }
 
-            status("Loading Qwen...");
-            var chat = Start(settings.Server, "--model", settings.Chat, "--alias", "engram-qwen",
-                "--host", "127.0.0.1", "--port", "8080", "--n-gpu-layers", "99", "--ctx-size", "8192", "--parallel", "1");
-            await WaitAsync(chat, "Qwen", "http://127.0.0.1:8080/health", token);
-
-            token.ThrowIfCancellationRequested();
             status("Loading Nomic...");
             var embeddings = Start(settings.Server, "--model", settings.Embeddings, "--alias", "nomic-embed-text-v1.5",
                 "--host", "127.0.0.1", "--port", "8081", "--embedding", "--pooling", "mean", "--device", "none",
@@ -69,6 +63,12 @@ internal sealed class LocalServices : IDisposable
         env["FoxMem__Resolution__Enabled"] = models.ToString();
         env["FoxMem__Resolution__Model"] = "engram-qwen";
         env["FoxMem__Learning__Enabled"] = (models && settings.Learn).ToString();
+        if (models)
+        {
+            env["FoxMem__Models__Server"] = Path.GetFullPath(settings.Server);
+            env["FoxMem__Models__Chat"] = settings.Chat;
+        }
+
         if (testDatabase != null)
         {
             env["FoxMem__DatabasePath"] = testDatabase;

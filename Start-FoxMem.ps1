@@ -165,7 +165,13 @@ try {
         Assert-PortFree 8080
         Assert-PortFree 8081
         $LlamaServer = Resolve-ModelPath $LlamaServer 'LlamaServer' 'FOXMEM_LLAMA_SERVER'
-        $ChatModel = Resolve-ModelPath $ChatModel 'ChatModel' 'FOXMEM_CHAT_MODEL'
+        if ($ChatModel -and (Test-Path -LiteralPath $ChatModel -PathType Leaf)) {
+            $ChatModel = Resolve-ModelPath $ChatModel 'ChatModel' 'FOXMEM_CHAT_MODEL'
+        }
+        elseif ($ChatModel) {
+            Write-Warning 'The chat model is missing. Choose another on the Models page.'
+            $ChatModel = ''
+        }
         $EmbeddingModel = Resolve-ModelPath $EmbeddingModel 'EmbeddingModel' 'FOXMEM_EMBEDDING_MODEL'
     }
 
@@ -188,18 +194,6 @@ try {
     $modelId = 'engram-qwen'
     if (-not $SkipModels) {
         $llamaDir = Split-Path -Parent $LlamaServer
-        $qwen = Start-ManagedProcess -Name 'qwen' -Executable $LlamaServer `
-            -WorkingDirectory $llamaDir -Arguments @(
-                '--model', ('"' + $ChatModel + '"'),
-                '--alias', 'engram-qwen',
-                '--host', '127.0.0.1', '--port', '8080',
-                '--n-gpu-layers', '99', '--ctx-size', '8192', '--parallel', '1'
-            )
-        Wait-Healthy -Name 'Qwen' -Url 'http://127.0.0.1:8080/health' -Process $qwen
-        $models = Invoke-RestMethod -Uri 'http://127.0.0.1:8080/v1/models' -TimeoutSec 10
-        $modelId = $models.data[0].id
-        if ([string]::IsNullOrWhiteSpace($modelId)) { throw 'Qwen did not return a model ID.' }
-
         $nomic = Start-ManagedProcess -Name 'nomic' -Executable $LlamaServer `
             -WorkingDirectory $llamaDir -Arguments @(
                 '--model', ('"' + $EmbeddingModel + '"'),
@@ -230,6 +224,10 @@ try {
         'FoxMem__Resolution__EnableThinking' = 'false'
         'FoxMem__Resolution__ComparisonLimit' = '8'
         'FoxMem__Learning__Enabled' = $EnableLearning.IsPresent.ToString().ToLowerInvariant()
+    }
+    if (-not $SkipModels) {
+        $apiEnvironment['FoxMem__Models__Server'] = $LlamaServer
+        $apiEnvironment['FoxMem__Models__Chat'] = $ChatModel
     }
     $api = Start-ManagedProcess -Name 'api' -Executable $dotnet `
         -WorkingDirectory $apiDir -Arguments @('"' + $apiDll + '"') `
@@ -274,7 +272,12 @@ finally {
         try {
             $process.Refresh()
             if (-not $process.HasExited) {
-                Stop-Process -InputObject $process -Force -ErrorAction Stop
+                if ($api -and $process.Id -eq $api.Id) {
+                    & "$env:SystemRoot\System32\taskkill.exe" /PID $process.Id /T /F | Out-Null
+                }
+                else {
+                    Stop-Process -InputObject $process -Force -ErrorAction Stop
+                }
                 $null = $process.WaitForExit(5000)
             }
         }
