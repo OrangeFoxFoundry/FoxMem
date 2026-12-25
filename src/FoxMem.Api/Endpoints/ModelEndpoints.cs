@@ -11,6 +11,7 @@ public static class ModelEndpoints
             new ModelStatus(library.List(), runtime.Active, library.Options, downloads.List(),
                 new DriveInfo(Path.GetPathRoot(library.Folder)!).AvailableFreeSpace, runtime.WorkingSet));
 
+        group.MapGet("/devices", (ModelRuntime runtime, CancellationToken ct) => runtime.DevicesAsync(ct));
         group.MapPost("/import", (ModelImport request, ModelLibrary library) => library.Import(request.Path));
         group.MapPut("/options", (ModelOptions options, ModelLibrary library) => library.Configure(options));
 

@@ -19,6 +19,8 @@ public sealed class ModelRuntime : IDisposable
         _server = new LlamaServer(executable);
     }
 
+    public Task<string[]> DevicesAsync(CancellationToken ct) => _server.DevicesAsync(ct);
+
     public async Task<IDisposable> AcquireAsync(string? id, CancellationToken ct)
     {
         await _gate.WaitAsync(ct);

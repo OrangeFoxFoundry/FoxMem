@@ -35,8 +35,15 @@
                 My models (@state.Library.Length)
             </button>
             <button aria-pressed="@(_discover ? "true" : "false")" @onclick="() => _discover = true">Discover</button>
+            <button disabled="@Busy" @onclick="DevicesAsync">Check VRAM</button>
             <input type="search" placeholder="Filter models" aria-label="Filter models" @bind="_filter" @bind:event="oninput" />
         </div>
+        @if (_devices is { } devices)
+        {
+            <p class="model-note" role="status">
+                @(devices.Length == 0 ? "llama-server did not report GPU memory." : string.Join(" · ", devices))
+            </p>
+        }
         <fieldset disabled="@Busy" class="model-list">
             @if (_discover)
             {

@@ -26,24 +26,60 @@ internal sealed class LlamaServer : IDisposable
         _client.DefaultRequestHeaders.Authorization = new("Bearer", ApiKey);
     }
 
-    public async Task StartAsync(string path, string id, ModelOptions options, CancellationToken ct)
+    private ProcessStartInfo CreateStartInfo()
     {
         var info = new ProcessStartInfo(_executable)
         {
             WorkingDirectory = Path.GetDirectoryName(_executable)!,
             UseShellExecute = false,
             CreateNoWindow = true,
-            ArgumentList =
-            {
-                "--model", path, "--alias", id, "--host", "127.0.0.1", "--port", "8080", "--parallel", "1",
-                "--ctx-size", options.ContextSize.ToString(CultureInfo.InvariantCulture),
-                "--n-gpu-layers", options.GpuLayers.ToString(CultureInfo.InvariantCulture)
-            }
         };
-
         foreach (var key in info.Environment.Keys.Where(IsAppSetting).ToArray())
         {
             info.Environment.Remove(key);
+        }
+        return info;
+    }
+
+    public async Task<string[]> DevicesAsync(CancellationToken ct)
+    {
+        var info = CreateStartInfo();
+        info.ArgumentList.Add("--list-devices");
+        info.RedirectStandardOutput = true;
+        info.RedirectStandardError = true;
+        using var process = Process.Start(info)!;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
+        var errors = process.StandardError.ReadToEndAsync(timeout.Token);
+        try
+        {
+            await process.WaitForExitAsync(timeout.Token);
+            return (await output + "\n" + await errors).Split('\n', StringSplitOptions.TrimEntries)
+                .Where(line => line.Contains("MiB free") && line.Contains('('))
+                .Distinct().ToArray();
+        }
+        finally
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+            }
+        }
+    }
+
+    public async Task StartAsync(string path, string id, ModelOptions options, CancellationToken ct)
+    {
+        var info = CreateStartInfo();
+        string[] arguments =
+        [
+            "--model", path, "--alias", id, "--host", "127.0.0.1", "--port", "8080", "--parallel", "1",
+            "--ctx-size", options.ContextSize.ToString(CultureInfo.InvariantCulture),
+            "--n-gpu-layers", options.GpuLayers.ToString(CultureInfo.InvariantCulture)
+        ];
+        foreach (var argument in arguments)
+        {
+            info.ArgumentList.Add(argument);
         }
         info.Environment["LLAMA_API_KEY"] = ApiKey;
 

@@ -8,6 +8,7 @@ public partial class Models : IDisposable
 {
     private readonly CancellationTokenSource _stop = new();
     private ModelStatus? _state;
+    private string[]? _devices;
     private string? _busy;
     private string? _error;
     private string? _confirm;
@@ -92,6 +93,8 @@ public partial class Models : IDisposable
 
     private Task ConfigureAsync(ModelOptions options) =>
         UpdateAsync("Saving settings", ct => Api.ConfigureAsync(options, ct));
+
+    private Task DevicesAsync() => UpdateAsync("Checking devices", async ct => _devices = await Api.DevicesAsync(ct));
 
     private Task ImportAsync() => UpdateAsync("Importing model", async ct =>
     {
