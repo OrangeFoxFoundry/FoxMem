@@ -20,7 +20,7 @@
     }
     @if (Busy)
     {
-        <p class="model-note" role="status">@_busy…</p>
+        <p class="model-note" role="status">@(_busy)…</p>
     }
     @if (_state is { } state)
     {
@@ -41,6 +41,58 @@
             @if (_discover)
             {
                 <p>Downloads come from Hugging Face. FoxMem checks the file size and SHA-256 before adding a model.</p>
+                <p class="muted">Allow at least the file size in combined RAM and VRAM for weights, plus extra memory for context.</p>
+                @foreach (var model in ModelCatalogue.Models.Where(m => m.FileName.Contains(_filter, StringComparison.OrdinalIgnoreCase)))
+                {
+                    var id = model.FileName;
+                    var transfer = state.Downloads.Single(d => d.FileName == id);
+                    var installed = state.Library.Any(m => m.FileName.Equals(id, StringComparison.OrdinalIgnoreCase));
+                    var hasPartial = transfer.Bytes > 0 || transfer.Error != null;
+                    var percent = 100.0 * transfer.Bytes / model.Bytes;
+                    <article @key="id">
+                        <div>
+                            <h2>@model.Name</h2>
+                            <span class="muted">@model.Quantisation · @Size(model.Bytes) · @model.Licence</span>
+                            <a href="@model.Source" target="_blank" rel="noreferrer">Model card ↗</a>
+                        </div>
+                        <div class="model-actions">
+                            @if (installed)
+                            {
+                                <span class="model-note">In library</span>
+                            }
+                            else if (transfer.Running)
+                            {
+                                <button @onclick="() => RunAsync(ModelAction.Pause, id)">Pause</button>
+                            }
+                            else
+                            {
+                                <button class="model-primary" @onclick="() => RunAsync(ModelAction.Download, id)"
+                                        disabled="@(Downloading || model.Bytes - transfer.Bytes > state.DiskFree)">
+                                    @(hasPartial ? "Resume" : "Download")
+                                </button>
+                            }
+                            @if (transfer.Running || hasPartial)
+                            {
+                                <button @onclick="() => RunAsync(ModelAction.Cancel, id)">Cancel download</button>
+                            }
+                        </div>
+                        @if (transfer.Running || hasPartial)
+                        {
+                            <div class="model-progress">
+                                <progress aria-label="Download progress" max="@model.Bytes" value="@transfer.Bytes"></progress>
+                                <span>@Size(transfer.Bytes) · @percent.ToString("0.0")% · @(transfer.Running ? percent >= 100 ? "Verifying" : "Downloading" : "Paused")</span>
+                                @if (transfer.Error != null)
+                                {
+                                    <p class="model-danger" role="alert">@transfer.Error</p>
+                                }
+                            </div>
+                        }
+                        else if (!installed && model.Bytes > state.DiskFree)
+                        {
+                            <p class="model-danger">Not enough disk space.</p>
+                        }
+                    </article>
+                }
             }
             else
             {
