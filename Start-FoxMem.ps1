@@ -181,7 +181,7 @@ try {
 
     # Build first, then execute the DLLs directly so the tracked PIDs are the actual servers.
     foreach ($project in @((Join-Path $apiDir 'FoxMem.Api.csproj'), (Join-Path $webDir 'FoxMem.Web.csproj'))) {
-        & $dotnet build $project --configuration Debug
+        & $dotnet build $project --configuration Debug -p:EnableSourceLink=false
         if ($LASTEXITCODE -ne 0) { throw "Build failed: $project" }
     }
 
