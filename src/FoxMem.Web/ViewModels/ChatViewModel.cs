@@ -16,7 +16,7 @@ public sealed class ChatViewModel
     public ChatSessionDto[] Sessions { get; private set; } = [];
     public ChatSessionDto? ActiveSession { get; private set; }
     public List<ChatMessageDto> Messages { get; } = [];
-    public string[] Models { get; private set; } = [];
+    public ChatProviderModel[] Models { get; private set; } = [];
     public string SelectedModel { get; private set; } = "";
     public string Search { get; set; } = "";
     public string Draft { get; set; } = "";
@@ -30,7 +30,7 @@ public sealed class ChatViewModel
     public string CurrentResponse { get; private set; } = "";
     public bool HasUnansweredPrompt => Messages.LastOrDefault()?.Role == "user";
     public string CurrentModel => ActiveSession?.Model ?? SelectedModel;
-    public bool HasModel => Models.Contains(CurrentModel, StringComparer.Ordinal);
+    public bool HasModel => Models.Any(m => m.Id == CurrentModel);
     public bool CanSend => HasModel && !IsBusy && !HasUnansweredPrompt &&
         !string.IsNullOrWhiteSpace(Draft);
 
@@ -62,9 +62,9 @@ public sealed class ChatViewModel
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             Models = await _api.GetModelsAsync(timeout.Token);
-            if (!Models.Contains(SelectedModel, StringComparer.Ordinal))
+            if (!Models.Any(m => m.Id == SelectedModel))
             {
-                SelectedModel = Models.FirstOrDefault() ?? "";
+                SelectedModel = Models.FirstOrDefault()?.Id ?? "";
             }
 
             ProviderError = Models.Length == 0 ? "No chat models are available." : null;
@@ -106,7 +106,7 @@ public sealed class ChatViewModel
 
     public Task ChangeModelAsync(string model) => RunAsync(async () =>
     {
-        if (!Models.Contains(model, StringComparer.Ordinal) || CurrentModel == model)
+        if (!Models.Any(m => m.Id == model) || CurrentModel == model)
         {
             return;
         }
@@ -290,6 +290,8 @@ public sealed class ChatViewModel
             "This chat changed in another tab. Refresh before continuing.",
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.Unauthorized } =>
             "FoxMem rejected the API key. Check the launcher configuration.",
+        HttpRequestException { StatusCode: System.Net.HttpStatusCode.UnprocessableEntity } =>
+            "Model busy or unavailable. Check Models and retry once the server is idle.",
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.BadRequest } =>
             "Request rejected. Check the model's context size and the API logs.",
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound } =>

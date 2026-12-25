@@ -50,7 +50,7 @@
                         }
                         @foreach (var model in ViewModel.Models)
                         {
-                            <option value="@model">@DisplayModelName(model)</option>
+                            <option value="@model.Id">@(model.Name ?? model.Id)</option>
                         }
                     </select>
                 </label>
@@ -84,7 +84,7 @@
         }
         @if (ViewModel.ProviderError is { } providerError)
         {
-            <div class="chat-notice" role="status">@providerError</div>
+            <div class="chat-notice" role="status">@providerError <a href="/models">Manage models</a></div>
         }
         @if (ViewModel.Error is { } error)
         {
@@ -186,9 +186,6 @@
 </div>
 
 @code {
-    private static string DisplayModelName(string model) =>
-        model == "engram-qwen" ? "FoxMem Qwen" : model;
-
     private bool _rename;
     private bool _delete;
     private bool _disposed;

@@ -8,5 +8,5 @@ public sealed record ChatMessageDto(int Sequence, string Role, string Content,
 
 public sealed record ChatSessionDetailDto(ChatSessionDto Session, ChatMessageDto[] Messages);
 
-public sealed record ChatProviderModel(string Id);
+public sealed record ChatProviderModel(string Id, string? Name = null);
 public sealed record ChatModelList(ChatProviderModel[] Data);

@@ -54,12 +54,11 @@ public sealed class ChatApiClient
         return await ReadResponseAsync<ChatMessageDto>(response, ct);
     }
 
-    public async Task<string[]> GetModelsAsync(CancellationToken ct = default)
+    public async Task<ChatProviderModel[]> GetModelsAsync(CancellationToken ct = default)
     {
         var result = await ReadAsync<ChatModelList>("v1/models", ct);
-        return (result.Data ?? []).Select(m => m.Id)
-            .Where(id => !string.IsNullOrWhiteSpace(id))
-            .Distinct(StringComparer.Ordinal).ToArray();
+        return (result.Data ?? []).Where(m => !string.IsNullOrWhiteSpace(m.Id))
+            .DistinctBy(m => m.Id, StringComparer.Ordinal).ToArray();
     }
 
     public async IAsyncEnumerable<string> StreamAsync(string model,
