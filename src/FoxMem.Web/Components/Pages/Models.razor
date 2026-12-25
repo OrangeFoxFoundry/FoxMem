@@ -49,7 +49,12 @@
             {
                 <p>Downloads come from Hugging Face. FoxMem checks the file size and SHA-256 before adding a model.</p>
                 <p class="muted">Allow at least the file size in combined RAM and VRAM for weights, plus extra memory for context.</p>
-                @foreach (var model in ModelCatalogue.Models.Where(m => m.FileName.Contains(_filter, StringComparison.OrdinalIgnoreCase)))
+                var matches = ModelCatalogue.Models.Where(m => m.FileName.Contains(_filter, StringComparison.OrdinalIgnoreCase));
+                @if (!matches.Any())
+                {
+                    <p class="muted">No catalogue models match your filter.</p>
+                }
+                @foreach (var model in matches)
                 {
                     var id = model.FileName;
                     var transfer = state.Downloads.Single(d => d.FileName == id);
@@ -104,7 +109,12 @@
             else
             {
                 <p>Load one chat model at a time. Sending a message loads the model selected in that conversation.</p>
-                @foreach (var item in state.Library.Where(m => m.FileName.Contains(_filter, StringComparison.OrdinalIgnoreCase)))
+                var matches = state.Library.Where(m => m.FileName.Contains(_filter, StringComparison.OrdinalIgnoreCase));
+                @if (!matches.Any())
+                {
+                    <p class="muted">No models found. Try Discover or import a local file below.</p>
+                }
+                @foreach (var item in matches)
                 {
                     var isDefault = item.Id == state.Options.DefaultModel;
                     var loaded = item.Id == state.Active;

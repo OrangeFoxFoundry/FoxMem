@@ -17,14 +17,16 @@ public partial class Models : IDisposable
     private int _context;
     private int _layers;
     private bool _discover;
+    private bool _pollFailed;
     private bool Busy => _busy != null;
     private bool Downloading => _state?.Downloads.Any(d => d.Running) == true;
 
     protected override async Task OnInitializedAsync()
     {
+        var token = _stop.Token;
         await RefreshAsync();
         _discover = _state?.Library.Length == 0;
-        _ = PollAsync(_stop.Token);
+        _ = PollAsync(token);
     }
 
     private async Task PollAsync(CancellationToken ct)
@@ -34,10 +36,21 @@ public partial class Models : IDisposable
         {
             while (await timer.WaitForNextTickAsync(ct))
             {
-                if (!Busy && Downloading)
+                if (!Busy && Downloading && !_pollFailed)
                 {
                     var current = _state;
-                    var next = await Api.GetAsync(ct);
+                    ModelStatus? next;
+                    try
+                    {
+                        next = await Api.GetAsync(ct);
+                    }
+                    catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException)
+                    {
+                        _pollFailed = true;
+                        _error = "Lost contact with FoxMem. Refresh to check download progress.";
+                        StateHasChanged();
+                        continue;
+                    }
                     if (!Busy && _state == current)
                     {
                         _state = next;
@@ -47,11 +60,6 @@ public partial class Models : IDisposable
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
-        catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException)
-        {
-            _error = "Lost contact with FoxMem. Refresh to check download progress.";
-            StateHasChanged();
-        }
     }
 
     private Task RefreshAsync() => UpdateAsync("Refreshing", _ => Task.CompletedTask);
@@ -71,6 +79,7 @@ public partial class Models : IDisposable
         {
             await action(ct);
             _state = await Api.GetAsync(ct);
+            _pollFailed = false;
             if (_state != null)
             {
                 _context = _state.Options.ContextSize;
