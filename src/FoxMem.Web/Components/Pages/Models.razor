@@ -1,0 +1,62 @@
+@page "/models"
+@namespace FoxMem.Web.Components.Pages
+@using FoxMem.ModelManagement
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject ModelApiClient Api
+
+<PageTitle>FoxMem - Models</PageTitle>
+
+<section class="model-page">
+    <header class="page-heading">
+        <div>
+            <h1>Models</h1>
+            <p class="muted">Switch chat models without changing your memories or embeddings.</p>
+        </div>
+        <button class="foxmem-button" disabled="@Busy" @onclick="RefreshAsync">Refresh</button>
+    </header>
+    @if (_error != null)
+    {
+        <p class="error-panel" role="alert">@_error</p>
+    }
+    @if (Busy)
+    {
+        <p class="model-note" role="status">@_busy…</p>
+    }
+    @if (_state is { } state)
+    {
+        var active = state.Library.FirstOrDefault(m => m.Id == state.Active);
+        <div class="model-stats">
+            <div><span>Loaded model</span><strong>@(active?.FileName ?? "None loaded")</strong></div>
+            <div><span>Server RAM</span><strong>@Size(state.WorkingSet)</strong></div>
+            <div><span>Free disk space</span><strong>@Size(state.DiskFree)</strong></div>
+        </div>
+        <div class="model-actions">
+            <button aria-pressed="@(!_discover ? "true" : "false")" @onclick="() => _discover = false">
+                My models (@state.Library.Length)
+            </button>
+            <button aria-pressed="@(_discover ? "true" : "false")" @onclick="() => _discover = true">Discover</button>
+            <input type="search" placeholder="Filter models" aria-label="Filter models" @bind="_filter" @bind:event="oninput" />
+        </div>
+        <fieldset disabled="@Busy" class="model-list">
+            @if (_discover)
+            {
+                <p>Downloads come from Hugging Face. FoxMem checks the file size and SHA-256 before adding a model.</p>
+            }
+            else
+            {
+                <p>Load one chat model at a time. Sending a message loads the model selected in that conversation.</p>
+                <div class="model-actions">
+                    <input type="text" @bind="_path" @bind:event="oninput" aria-label="Full path to a local GGUF file"
+                           placeholder="Paste the full path to a trusted .gguf file" />
+                    <button @onclick="ImportAsync" disabled="@string.IsNullOrWhiteSpace(_path)">Import in place</button>
+                </div>
+                <p class="muted">Imported files stay in their current folder. Only import models you trust.</p>
+            }
+        </fieldset>
+    }
+    else if (!Busy && _error == null)
+    {
+        <p class="foxmem-panel">Local model management is off. Start FoxMem with local models enabled and choose
+            llama-server and the Nomic embedding file. You can leave the chat model blank.</p>
+    }
+</section>

@@ -1,0 +1,111 @@
+using System.Text.Json;
+using FoxMem.ModelManagement;
+using FoxMem.Web.Services;
+
+namespace FoxMem.Web.Components.Pages;
+
+public partial class Models : IDisposable
+{
+    private readonly CancellationTokenSource _stop = new();
+    private ModelStatus? _state;
+    private string? _busy;
+    private string? _error;
+    private string? _confirm;
+    private string _path = "";
+    private string _filter = "";
+    private int _context;
+    private int _layers;
+    private bool _discover;
+    private bool Busy => _busy != null;
+    private bool Downloading => _state?.Downloads.Any(d => d.Running) == true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshAsync();
+        _discover = _state?.Library.Length == 0;
+        _ = PollAsync(_stop.Token);
+    }
+
+    private async Task PollAsync(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+            {
+                if (!Busy && Downloading)
+                {
+                    var current = _state;
+                    var next = await Api.GetAsync(ct);
+                    if (!Busy && _state == current)
+                    {
+                        _state = next;
+                        StateHasChanged();
+                    }
+                }
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException)
+        {
+            _error = "Lost contact with FoxMem. Refresh to check download progress.";
+            StateHasChanged();
+        }
+    }
+
+    private Task RefreshAsync() => UpdateAsync("Refreshing", _ => Task.CompletedTask);
+
+    private async Task UpdateAsync(string label, Func<CancellationToken, Task> action)
+    {
+        if (Busy)
+        {
+            return;
+        }
+
+        _busy = label;
+        _confirm = null;
+        _error = null;
+        var ct = _stop.Token;
+        try
+        {
+            await action(ct);
+            _state = await Api.GetAsync(ct);
+            if (_state != null)
+            {
+                _context = _state.Options.ContextSize;
+                _layers = _state.Options.GpuLayers;
+            }
+        }
+        catch (InvalidDataException ex) { _error = ex.Message; }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException)
+        {
+            _error = "Could not reach the model service. Check FoxMem and refresh.";
+        }
+        finally
+        {
+            _busy = null;
+        }
+    }
+
+    private Task RunAsync(ModelAction action, string id) =>
+        UpdateAsync($"{action} · {id}", ct => Api.RunAsync(action, id, ct));
+
+    private Task ConfigureAsync(ModelOptions options) =>
+        UpdateAsync("Saving settings", ct => Api.ConfigureAsync(options, ct));
+
+    private Task ImportAsync() => UpdateAsync("Importing model", async ct =>
+    {
+        await Api.ImportAsync(_path.Trim().Trim('"'), ct);
+        _path = "";
+        _discover = false;
+    });
+
+    private static string Size(long bytes) => bytes >= 1_000_000_000
+        ? $"{bytes / 1e9:0.00} GB" : $"{bytes / 1e6:0.#} MB";
+
+    public void Dispose()
+    {
+        _stop.Cancel();
+        _stop.Dispose();
+    }
+}
