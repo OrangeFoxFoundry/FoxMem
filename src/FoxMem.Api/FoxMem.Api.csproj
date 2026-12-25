@@ -12,6 +12,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../FoxMem.ModelManagement/FoxMem.ModelManagement.csproj" />
     <ProjectReference Include="..\FoxMem.Core\FoxMem.Core.csproj" />
     <ProjectReference Include="..\FoxMem.Storage.Sqlite\FoxMem.Storage.Sqlite.csproj" />
     <ProjectReference Include="..\FoxMem.Application\FoxMem.Application.csproj" />

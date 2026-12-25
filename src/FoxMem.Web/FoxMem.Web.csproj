@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../FoxMem.ModelManagement/FoxMem.ModelManagement.csproj" />
     <ProjectReference Include="../FoxMem.Core/FoxMem.Core.csproj" />
   </ItemGroup>
 
