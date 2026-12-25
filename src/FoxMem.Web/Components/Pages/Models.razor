@@ -45,6 +45,62 @@
             else
             {
                 <p>Load one chat model at a time. Sending a message loads the model selected in that conversation.</p>
+                @foreach (var item in state.Library.Where(m => m.FileName.Contains(_filter, StringComparison.OrdinalIgnoreCase)))
+                {
+                    var isDefault = item.Id == state.Options.DefaultModel;
+                    var loaded = item.Id == state.Active;
+                    <article @key="item.Id">
+                        <div>
+                            <h2>@item.FileName</h2>
+                            <p class="muted">@item.Source · @(item.Available ? Size(item.Bytes) : "File missing")</p>
+                            @if (isDefault)
+                            {
+                                <span class="model-note">Default for new chats</span>
+                            }
+                        </div>
+                        <div class="model-actions">
+                            @if (loaded)
+                            {
+                                <button @onclick="() => RunAsync(ModelAction.Unload, item.Id)">Unload</button>
+                            }
+                            else if (item.Available)
+                            {
+                                <button class="model-primary" @onclick="() => RunAsync(ModelAction.Load, item.Id)">Load</button>
+                            }
+                            @if (isDefault)
+                            {
+                                <button @onclick="() => ConfigureAsync(state.Options with { DefaultModel = null })">Clear default</button>
+                            }
+                            else if (item.Available)
+                            {
+                                <button @onclick="() => ConfigureAsync(state.Options with { DefaultModel = item.Id })">Set default</button>
+                            }
+                            @if (!loaded && !isDefault && item.Source != ModelSource.Launcher)
+                            {
+                                var downloaded = item.Source == ModelSource.Downloaded;
+                                @if (_confirm == item.Id)
+                                {
+                                    <span>@(downloaded ? "Delete this file from disk?" : "Forget this path and keep the file?")</span>
+                                    <button class="model-danger" @onclick="() => RunAsync(ModelAction.Remove, item.Id)">Confirm</button>
+                                    <button @onclick="() => _confirm = null">Cancel</button>
+                                }
+                                else
+                                {
+                                    <button @onclick="() => _confirm = item.Id">@(downloaded ? "Delete" : "Remove")</button>
+                                }
+                            }
+                        </div>
+                    </article>
+                }
+                <details>
+                    <summary>Chat server settings</summary>
+                    <p class="muted">These apply to all chat models on the next load or message. Use 0 GPU layers for CPU only.</p>
+                    <div class="model-actions">
+                        <label>Context tokens <input type="number" min="512" max="131072" @bind="_context" /></label>
+                        <label>GPU layers <input type="number" min="0" max="999" @bind="_layers" /></label>
+                        <button @onclick="() => ConfigureAsync(new ModelOptions(state.Options.DefaultModel, _context, _layers))">Save</button>
+                    </div>
+                </details>
                 <div class="model-actions">
                     <input type="text" @bind="_path" @bind:event="oninput" aria-label="Full path to a local GGUF file"
                            placeholder="Paste the full path to a trusted .gguf file" />
