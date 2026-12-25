@@ -13,7 +13,19 @@ internal sealed class LlamaServer : IDisposable
 
     public string ApiKey { get; } = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
     public bool Running => _process is { HasExited: false };
-    public long WorkingSet => Running ? _process!.WorkingSet64 : 0;
+    public long WorkingSet
+    {
+        get
+        {
+            if (!Running)
+            {
+                return 0;
+            }
+
+            _process!.Refresh();
+            return _process.WorkingSet64;
+        }
+    }
 
     public LlamaServer(string executable)
     {
@@ -91,6 +103,12 @@ internal sealed class LlamaServer : IDisposable
             await Task.Delay(350, timeout.Token);
             try
             {
+                using var health = await _client.GetAsync("/health", timeout.Token);
+                if (!health.IsSuccessStatusCode)
+                {
+                    continue;
+                }
+
                 using var response = await _client.GetAsync("models", timeout.Token);
                 if (response.IsSuccessStatusCode && Running)
                 {

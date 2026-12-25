@@ -46,7 +46,7 @@ public sealed class ModelDownloads : IDisposable
 
             var partial = new FileInfo(Partial(name));
             var remaining = model.Bytes - (partial.Exists ? partial.Length : 0);
-            if (remaining > new DriveInfo(Path.GetPathRoot(_library.Folder)!).AvailableFreeSpace)
+            if (remaining > _library.DiskFree)
             {
                 throw new InvalidDataException("There is not enough free disk space.");
             }

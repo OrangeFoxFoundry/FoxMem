@@ -20,6 +20,10 @@ public sealed class ModelLibrary
 
     public string Folder { get; }
     public ModelOptions Options => _registry.Options;
+    public long DiskFree => DriveInfo.GetDrives()
+        .Where(d => Folder.StartsWith(d.Name, OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+        .MaxBy(d => d.Name.Length)!.AvailableFreeSpace;
 
     public ModelLibrary(string folder, string? launcher)
     {

@@ -8,10 +8,24 @@ public sealed class ModelRuntime : IDisposable
     private string? _model;
     private int _requests;
     private ModelOptions? _loaded;
+    private bool _unloaded;
 
     public string ApiKey => _server.ApiKey;
     public string? Active => _server.Running ? _model : null;
-    public long WorkingSet => _server.WorkingSet;
+
+    public async Task<ModelStatus> StatusAsync(ModelDownloads downloads, CancellationToken ct)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            return new ModelStatus(_library.List(), Active, _library.Options, downloads.List(),
+                _library.DiskFree, _server.WorkingSet);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
 
     public ModelRuntime(ModelLibrary library, string executable)
     {
@@ -26,14 +40,18 @@ public sealed class ModelRuntime : IDisposable
         await _gate.WaitAsync(ct);
         try
         {
-            if (id == null)
+            if (id == null && Active == null)
             {
-                if (Active == null)
+                if (!_unloaded)
+                {
+                    id = _library.List().FirstOrDefault(m => m.Available)?.Id;
+                }
+                if (id == null)
                 {
                     throw new HttpRequestException("No chat model loaded.");
                 }
             }
-            else
+            if (id != null)
             {
                 var options = _library.Options;
                 if (id != Active || _loaded?.GpuLayers != options.GpuLayers || _loaded.ContextSize != options.ContextSize)
@@ -45,6 +63,7 @@ public sealed class ModelRuntime : IDisposable
                     {
                         await _server.StartAsync(path, id, options, ct);
                         _loaded = options;
+                        _unloaded = false;
                         _model = id;
                     }
                     catch
@@ -99,6 +118,7 @@ public sealed class ModelRuntime : IDisposable
             else if (id == Active)
             {
                 RequireIdle();
+                _unloaded = true;
                 Stop();
             }
         }
