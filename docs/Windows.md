@@ -1,35 +1,32 @@
 # FoxMem on Windows
 
-This x64 preview uses a desktop launcher to run FoxMem locally. The installer includes the web app, API and .NET 10 runtimes. Windows users do not need Git, the SDK or a terminal. It uses [Velopack](https://docs.velopack.io/) for installation and updates.
+This x64 preview uses a desktop launcher to run FoxMem locally. The installer includes the web app, API, .NET 10 runtimes and llama-server, which runs the AI models. Windows users do not need Git, the SDK or a terminal. It uses [Velopack](https://docs.velopack.io/) for installation and updates.
 
 ## First run
 
 1. Close the development launcher and any previous copy. Before trying a preview on existing data, stop all FoxMem services and back up the data folder, including any SQLite sidecar files.
 2. Use a reviewed installer from [FoxMem Releases](https://github.com/OrangeFoxFoundry/FoxMem/releases) when available. The preview is unsigned. Verify the source before running it and respect Windows security policy.
-3. Run `OrangeFoxFoundry.FoxMem-win-Setup.exe` under your usual Windows account. Open FoxMem from the Start menu if necessary. The launcher opens the memory browser at `http://127.0.0.1:5001/`. Minimise the launcher to keep it running. Closing it stops the services it started. If the launcher crashes, Windows stops them.
-4. To enable chat, select **Start local models with FoxMem**. Browse to a trusted copy of `llama-server.exe` and a 768-dimensional Nomic Embed Text v1.5 GGUF. [Getting the files](#getting-the-files) explains where to find them. Choose an existing chat GGUF or leave it blank to download one later. Select **Suggest new memories from chat** if wanted. Click **Save and restart services**. Stop any existing servers on ports 8080 and 8081 first.
+3. Run `OrangeFoxFoundry.FoxMem-win-Setup.exe` under your usual Windows account. If the Microsoft Visual C++ runtime is missing, Setup downloads it from Microsoft, and Windows may ask for permission. Open FoxMem from the Start menu if necessary. Minimise the launcher to keep it running. Closing it stops the services it started. If the launcher crashes, Windows stops them.
+4. Select **Set up chat**, or **Just browse memories** to skip it. Setup needs ports 8080 and 8081, so stop any other servers that use them.
+5. Setup downloads a 274 MB search model, which finds related memories. You can pause it and continue later. Your browser then opens on **Set up chat**, which checks your graphics card and RAM and recommends a chat model. Chat opens when that download finishes.
 
-Only select executables you trust. The launcher runs the selected executable as your Windows user. The installer contains no inference binaries or model weights. The launcher can prefill paths from the three FOXMEM model environment variables used by Start-FoxMem.ps1. If a model fails to load, untick the models option and restart the services to return to the memory browser.
+**Suggest new memories from chat** starts ticked. Nothing is remembered until you approve it.
+
+Only select executables you trust. The launcher runs the selected executable as your Windows user. The installer contains no model weights. The launcher can prefill paths from the three FOXMEM model environment variables used by Start-FoxMem.ps1. If a model fails to load, untick the models option and restart the services to return to the memory browser.
 
 Use the launcher on a trusted, single-user machine. Other processes on the machine can reach the local web interface. Keep ports 5000 and 5001 on loopback. The desktop app shares the PowerShell launcher's DPAPI key file and the API's database selection. It stores launcher preferences separately in `%LOCALAPPDATA%\FoxMem\Launcher\desktop.local.json`. Existing legacy Engram data and an explicit database path still take precedence according to the API. Do not put data or models in the application installation folder.
 
-## Getting the files
+## Using your own files
 
-FoxMem does not include the program that runs models, or the models themselves. The launcher links to the llama.cpp and Nomic pages.
+Select **I already have model files**, or **Choose model files** once chat is set up. Leave a box blank to use what FoxMem provides. Then select **Save and restart services**.
 
-| File | Where to get it |
+| File | When to choose your own |
 | --- | --- |
-| `llama-server.exe` | [llama.cpp releases](https://github.com/ggml-org/llama.cpp/releases). Pick a zip from the table below and extract all of it, because `llama-server.exe` needs the files beside it |
-| Chat model | **Discover** in FoxMem, or your own GGUF |
-| Nomic Embed Text v1.5 | [Nomic's Hugging Face page](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF/tree/main). Download `nomic-embed-text-v1.5.f16.gguf`, about 274 MB |
+| `llama-server.exe` | You want a different [llama.cpp build](https://github.com/ggml-org/llama.cpp/releases), such as CUDA for NVIDIA. Extract the whole zip, because `llama-server.exe` needs the files beside it. FoxMem does not update a build you choose |
+| Chat model | You already have a GGUF |
+| Nomic Embed Text v1.5 | You already have `nomic-embed-text-v1.5.f16.gguf` from [Nomic's Hugging Face page](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF/tree/main) |
 
-Names of the llama.cpp files start with `llama-` and a build number.
-
-| Your computer | File name ends with |
-| --- | --- |
-| Most AMD, NVIDIA and Intel graphics | `bin-win-vulkan-x64.zip` |
-| NVIDIA, usually faster | `bin-win-cuda-<version>-x64.zip`. Extract the `cudart` zip with the same version into the same folder |
-| No supported graphics | `bin-win-cpu-x64.zip` |
+For CUDA, pick `bin-win-cuda-<version>-x64.zip` and extract the `cudart` zip with the same version into the same folder. The included build uses Vulkan, which suits most AMD, NVIDIA and Intel graphics, and falls back to the processor.
 
 llama.cpp is a free open source project that runs many kinds of model. Despite its name, it is not limited to Meta's Llama models. Hugging Face hosts models that anyone can upload, so check who published a file before you use it. The models in **Discover** come from Qwen's own account.
 
@@ -45,7 +42,7 @@ Logs stay on your computer. Treat them as private and check them before sharing.
 
 Open **Models**. If you already have a trusted chat GGUF, paste its full local path and choose **Import in place**. **Remove** forgets an imported path and leaves the original file alone. Change the launcher file in the desktop window.
 
-**Discover** lists five Qwen3 GGUF files. Check the model card and licence before downloading. Select **Check my hardware** to label each one **Fits your GPU**, **Will run slower** or **Too large**, and to suggest one. FoxMem asks llama-server for its GPUs and reads the amount of RAM. This happens only when you select the button, and the result stays on your computer.
+**Discover** lists five Qwen3 GGUF files. Check the model card and licence before downloading. Select **Check my hardware** to label each one **Fits your GPU**, **Will run slower** or **Too large**, and to suggest one. FoxMem asks llama-server for its GPUs and reads the amount of RAM. **Set up chat** in the browser does the same check when it opens. The result stays on your computer.
 
 The labels are estimates. They cover the weights and your context size, and leave some memory for other apps. They do not measure speed or the quality of replies. A CPU build of llama-server reports no GPU, even if you have one. Integrated graphics share system RAM, so FoxMem counts that memory once and never shows **Fits your GPU** for them.
 
@@ -67,7 +64,7 @@ The repository and its release permissions are the trust boundary. SHA-256 check
 
 The desktop project is built separately from the cross-platform solution. Open `src/FoxMem.Desktop/FoxMem.Desktop.csproj` directly in Rider. The policy tests run in the existing solution. The Windows installer workflow runs a Windows smoke test on the published application before packaging. It uses a temporary database and key, verifies authentication and web assets, and needs no models.
 
-For a local maintainer build use .NET 10, Python 3.11 or newer and an internet connection for NuGet. Make sure ports 5000 and 5001 are free. Run from a clean repository root.
+For a local maintainer build use .NET 10, Python 3.11 or newer and an internet connection for NuGet. Install the [GitHub CLI](https://cli.github.com/) and sign in with `gh auth login`, because the build uses it to check llama-server. Make sure ports 5000 and 5001 are free. Run from a clean repository root.
 
 ```powershell
 dotnet test FoxMem.slnx -c Release -p:EnableSourceLink=false
@@ -75,6 +72,22 @@ py -3 packaging/windows/build.py 0.0.1
 ```
 
 The build creates `artifacts/windows/0.0.1/`. Move an earlier output folder aside before reusing a local test version. The build matches the vpk tool version to the desktop project. It checks the package contents, produces SHA256SUMS.txt and includes runtime notices and package attribution. Review all notices and redistribution terms when changing dependencies.
+
+### Updating llama-server
+
+[llama.json](../packaging/windows/llama.json) pins the llama.cpp build that the installer includes. The build stops unless all of these pass:
+
+- The archive matches the pinned SHA-256.
+- GitHub's signed build record shows that llama.cpp's own release workflow built it from its main branch.
+- The build is at least 14 days old, so that others have had time to notice a problem.
+- Every expected file and licence is there. Other llama.cpp tools, such as its network RPC server, are left out.
+- It runs and accepts every option that FoxMem uses.
+
+To update it, choose a named [llama.cpp release](https://github.com/ggml-org/llama.cpp/releases), such as `v1.1.1`. Its `nightly-tag.txt` gives the build number. Copy the SHA-256 of `llama-<build>-bin-win-vulkan-x64.zip` from that build's page. Check [llama.cpp's security advisories](https://github.com/ggml-org/llama.cpp/security/advisories) before each FoxMem release, because users only get a fix when FoxMem ships one. An urgent fix may justify lowering `MINIMUM_AGE` in `engine.py`. Do that in a reviewed pull request and put it back afterwards.
+
+If a pinned build turns out to be unsafe, delete the affected FoxMem release so that it is no longer offered, then publish a new version with a safe build.
+
+### Making a release
 
 1. Pull requests compile the desktop launcher but do not build the installer. Before merging a change to the desktop launcher or packaging, go to **Actions > Windows installer > Run workflow** and select its branch. Download the **foxmem-win-x64** artifact and try the installer in a clean Windows VM.
 2. After review and merge, run the workflow again. Select main and a new three-part version, for example `0.1.0`. Leave the draft box clear for a test build.
@@ -85,6 +98,7 @@ The build creates `artifacts/windows/0.0.1/`. Move an earlier output folder asid
 
 - Install without an SDK, open the browser and confirm the dashboard and memory list load. Close FoxMem and verify the two ports are released. Reopen it, end `FoxMem.exe` in Task Manager and check they are released again.
 - Reopen under the same account. Confirm saved settings survive, a test memory is still visible and the local key remains valid. Confirm a second launcher cannot start duplicate services.
+- On a PC without the Visual C++ runtime, install FoxMem and select **Set up chat**. Pause and continue the download, choose a chat model and get a reply. Repeat on Windows 10, and on a PC without a dedicated graphics card.
 - Configure local models with spaces in their paths, start a chat and optionally approve a candidate. Close and reopen the launcher. Confirm an occupied model port leaves the existing process alone.
 - Disconnect the network. Confirm startup and local operations still work. Reconnect and check manually. Decline the update once, then accept it. Check the new version, chat history and approved test memory after restart.
 - Uninstall via Windows Settings. Confirm the database and external model files are intact. Keep a backup until the upgrade is verified.
