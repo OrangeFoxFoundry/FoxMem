@@ -56,6 +56,19 @@ else if (ViewModel.IsConnected)
         </span>
     </div>
 
+    @if (ViewModel.NeedsChatModel)
+    {
+        <section class="foxmem-panel">
+            <div class="section-heading">
+                <div>
+                    <h2>Chat isn't set up yet</h2>
+                    <p class="muted">Add an AI model that runs on this computer. FoxMem can then suggest memories from your chats.</p>
+                </div>
+                <a class="foxmem-button" href="/setup">Set up chat</a>
+            </div>
+        </section>
+    }
+
     <div class="stats-grid">
 
         <div class="stat-card">
@@ -226,8 +239,16 @@ else if (ViewModel.IsConnected)
 
 @code {
     protected override Task OnInitializedAsync()
-        => ViewModel.RefreshAsync();
+        => RefreshAsync();
 
-    private Task RefreshAsync()
-        => ViewModel.RefreshAsync();
+    private async Task RefreshAsync()
+    {
+        await ViewModel.RefreshAsync();
+        if (ViewModel.IsConnected)
+        {
+            // Show the memories first, because a stopped model server is slow to answer.
+            StateHasChanged();
+            await ViewModel.CheckChatAsync();
+        }
+    }
 }

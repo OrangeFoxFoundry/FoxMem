@@ -84,7 +84,7 @@
         }
         @if (ViewModel.ProviderError is { } providerError)
         {
-            <div class="chat-notice" role="status">@providerError <a href="/models">Manage models</a></div>
+            <div class="chat-notice" role="status">@providerError <a href="/setup">Set up chat</a></div>
         }
         @if (!ViewModel.IsBusy && ViewModel.HasModel && ViewModel.OtherServerModel is { } other)
         {

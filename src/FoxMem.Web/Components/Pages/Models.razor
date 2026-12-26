@@ -104,12 +104,7 @@
                             <a href="@model.Source" target="_blank" rel="noreferrer">Model card ↗</a>
                             @if (_hardware != null)
                             {
-                                var (label, style) = _hardware.Fit(model, state.Options.ContextSize) switch
-                                {
-                                    ModelFit.Gpu => ("Fits your GPU", "model-note"),
-                                    ModelFit.Slower => ("Will run slower", "muted"),
-                                    _ => ("Too large", "model-danger")
-                                };
+                                var (label, style) = Describe(_hardware.Fit(model, state.Options.ContextSize));
                                 <p class="@style">@label@(model == suggested ? " · Suggested" : "")</p>
                             }
                         </div>
@@ -223,7 +218,6 @@
     }
     else if (!Busy && _error == null)
     {
-        <p class="foxmem-panel">Local model management is off. Start FoxMem with local models enabled and choose
-            llama-server and the Nomic embedding file. You can leave the chat model blank.</p>
+        <p class="foxmem-panel">Chat isn't set up yet, so there are no models to manage. <a href="/setup">Set up chat</a></p>
     }
 </section>

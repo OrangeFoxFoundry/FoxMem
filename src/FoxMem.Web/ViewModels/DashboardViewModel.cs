@@ -8,15 +8,19 @@ namespace FoxMem.Web.ViewModels;
 public sealed class DashboardViewModel
 {
     private readonly FoxMemApiClient _api;
+    private readonly ChatApiClient _chat;
 
-    public DashboardViewModel(FoxMemApiClient api)
+    public DashboardViewModel(FoxMemApiClient api, ChatApiClient chat)
     {
         _api = api;
+        _chat = chat;
     }
 
     public bool IsLoading { get; private set; }
 
     public string? Error { get; private set; }
+
+    public bool NeedsChatModel { get; private set; }
 
     public DateTimeOffset? RetrievedAt { get; private set; }
 
@@ -105,6 +109,21 @@ public sealed class DashboardViewModel
         finally
         {
             IsLoading = false;
+        }
+    }
+
+    /// <summary>Asks for models the way chat does, so this also covers a separate model server.</summary>
+    public async Task CheckChatAsync()
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            NeedsChatModel = (await _chat.GetModelsAsync(timeout.Token)).Length == 0;
+        }
+        catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException
+            or JsonException or InvalidDataException)
+        {
+            NeedsChatModel = true;
         }
     }
 }
