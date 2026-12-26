@@ -7,10 +7,13 @@ namespace FoxMem.Web.ViewModels;
 public sealed class ChatViewModel
 {
     private readonly ChatApiClient _api;
+    private readonly ModelApiClient _modelApi;
+    private string? _serverModel;
 
-    public ChatViewModel(ChatApiClient api)
+    public ChatViewModel(ChatApiClient api, ModelApiClient modelApi)
     {
         _api = api;
+        _modelApi = modelApi;
     }
 
     public ChatSessionDto[] Sessions { get; private set; } = [];
@@ -31,6 +34,9 @@ public sealed class ChatViewModel
     public bool HasUnansweredPrompt => Messages.LastOrDefault()?.Role == "user";
     public string CurrentModel => ActiveSession?.Model ?? SelectedModel;
     public bool HasModel => Models.Any(m => m.Id == CurrentModel);
+    /// <summary>The model the server has loaded or is loading, when this chat would replace it.</summary>
+    public ChatProviderModel? OtherServerModel => _serverModel == CurrentModel
+        ? null : Models.FirstOrDefault(m => m.Id == _serverModel);
     public bool CanSend => HasModel && !IsBusy && !HasUnansweredPrompt &&
         !string.IsNullOrWhiteSpace(Draft);
 
@@ -74,6 +80,21 @@ public sealed class ChatViewModel
             ProviderError = "Chat provider unavailable. Start your configured provider, then refresh.";
             Models = [];
             SelectedModel = "";
+        }
+    }
+
+    private async Task RefreshServerModelAsync()
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            var status = await _modelApi.GetAsync(timeout.Token);
+            _serverModel = status?.Loading?.Id ?? status?.Active;
+        }
+        catch (Exception ex) when (IsExpected(ex))
+        {
+            // This only drives a hint, so chat carries on without it.
+            _serverModel = null;
         }
     }
 
@@ -276,9 +297,21 @@ public sealed class ChatViewModel
         Error = null;
         Status = null;
         try
-        { await action(); }
-        catch (Exception ex) when (IsExpected(ex)) { Error = Describe(ex); }
-        finally { IsBusy = false; }
+        {
+            try
+            {
+                await action();
+            }
+            catch (Exception ex) when (IsExpected(ex))
+            {
+                Error = Describe(ex);
+            }
+            await RefreshServerModelAsync();
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     private static bool IsExpected(Exception ex) =>
