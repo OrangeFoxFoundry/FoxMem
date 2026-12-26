@@ -15,7 +15,11 @@ Use the launcher on a trusted, single-user machine. Other processes on the machi
 
 ## Logs
 
-If a service fails to start or stops, select **Open logs** in the launcher. Each start writes the output of the API, web interface and Nomic server to a new folder in `%LOCALAPPDATA%\FoxMem\Launcher\logs`. The launcher keeps its last ten folders. The chat server's own output is not saved. Logs stay on your computer. Treat them as private and check them before sharing.
+If a service fails to start or stops, select **Open logs** in the launcher. Each start writes the output of the API, web interface and Nomic server to a new folder in `%LOCALAPPDATA%\FoxMem\Launcher\logs`. The launcher keeps its last ten folders.
+
+If a chat model fails to load, **Models** shows the reason. The chat server's startup output is in `chat-server.log` in `%LOCALAPPDATA%\FoxMem\Models`. FoxMem stops saving it once the model is ready, so it does not contain conversations, and leaves out the server's key. `chat-server.previous.log` holds the load before, or earlier output from a long one. Each file is limited to 1 MB.
+
+Logs stay on your computer. Treat them as private and check them before sharing.
 
 ## Choosing a chat model
 

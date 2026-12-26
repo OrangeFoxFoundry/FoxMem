@@ -3,14 +3,17 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
+using System.Text;
 
 namespace FoxMem.ModelManagement;
 
 internal sealed class LlamaServer : IDisposable
 {
     private readonly string _executable;
+    private readonly string _logFolder;
     private readonly HttpClient _client;
     private Process? _process;
+    private ServerLog? _log;
 
     public string ApiKey { get; } = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
     public bool Running => _process is { HasExited: false };
@@ -28,9 +31,10 @@ internal sealed class LlamaServer : IDisposable
         }
     }
 
-    public LlamaServer(string executable)
+    public LlamaServer(string executable, string logFolder)
     {
         _executable = Path.GetFullPath(executable);
+        _logFolder = logFolder;
         _client = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false })
         {
             BaseAddress = new Uri("http://127.0.0.1:8080/v1/"),
@@ -98,13 +102,24 @@ internal sealed class LlamaServer : IDisposable
             info.ArgumentList.Add(argument);
         }
         info.Environment["LLAMA_API_KEY"] = ApiKey;
+        info.RedirectStandardOutput = true;
+        info.RedirectStandardError = true;
+        info.StandardOutputEncoding = Encoding.UTF8;
+        info.StandardErrorEncoding = Encoding.UTF8;
 
-        _process = Process.Start(info);
+        _process = Process.Start(info)!;
+        var log = _log = new ServerLog(_logFolder, ApiKey);
+        var output = Task.WhenAll(log.CopyAsync(_process.StandardOutput), log.CopyAsync(_process.StandardError));
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromMinutes(3));
         while (Running)
         {
             await Task.Delay(350, timeout.Token);
+            if (!Running)
+            {
+                // Another server on this port could answer the checks below and hide the reason.
+                break;
+            }
             try
             {
                 using var health = await _client.GetAsync("/health", timeout.Token);
@@ -126,6 +141,8 @@ internal sealed class LlamaServer : IDisposable
                 }
                 if (Running)
                 {
+                    // Close the log before any conversation reaches the server.
+                    log.Dispose();
                     return;
                 }
             }
@@ -133,8 +150,11 @@ internal sealed class LlamaServer : IDisposable
             catch (TaskCanceledException) when (!timeout.IsCancellationRequested) { }
         }
 
-        throw new InvalidDataException($"llama-server exited with code {_process!.ExitCode}. " +
-            "Check model compatibility and available memory.");
+        // Let the last lines arrive. A child process could hold the output open, so do not wait for long.
+        await Task.WhenAny(output, Task.Delay(TimeSpan.FromSeconds(2), ct));
+        var reason = log.Reason ??
+            $"llama-server exited with code {_process.ExitCode}. Check model compatibility and available memory.";
+        throw new InvalidDataException($"{reason} See {ServerLog.FileName} for details.");
     }
 
     internal static bool Ready(HttpResponseMessage response)
@@ -161,6 +181,8 @@ internal sealed class LlamaServer : IDisposable
 
     public void Stop()
     {
+        _log?.Dispose();
+        _log = null;
         if (Running)
         {
             _process!.Kill(entireProcessTree: true);

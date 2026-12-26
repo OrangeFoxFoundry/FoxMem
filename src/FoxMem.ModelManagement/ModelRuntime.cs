@@ -40,7 +40,7 @@ public sealed class ModelRuntime : IDisposable
     public ModelRuntime(ModelLibrary library, string executable)
     {
         _library = library;
-        _server = new LlamaServer(executable);
+        _server = new LlamaServer(executable, library.Folder);
     }
 
     public Task<string[]> DevicesAsync(CancellationToken ct) => _server.DevicesAsync(ct);

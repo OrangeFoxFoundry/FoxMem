@@ -43,7 +43,7 @@ The API and the web interface run as separate processes. A change to an API resp
 | 8080 | Chat `llama-server`. The API starts it on demand, so nothing listens until a model loads |
 | 8081 | Embedding `llama-server` |
 
-`Start-FoxMem.ps1` writes each run's logs to a new folder in `%LOCALAPPDATA%\FoxMem\Launcher\logs`. The desktop launcher does the same in folders that start with `desktop-` and keeps the last ten. Treat them as private. The chat server's own output is not saved.
+`Start-FoxMem.ps1` writes each run's logs to a new folder in `%LOCALAPPDATA%\FoxMem\Launcher\logs`. The desktop launcher does the same in folders that start with `desktop-` and keeps the last ten. Treat them as private. The API saves the chat server's output to `chat-server.log` in `%LOCALAPPDATA%\FoxMem\Models`, only until the model is ready, so prompts and replies are never written. Keep it that way.
 
 ## Diagnosing model problems
 

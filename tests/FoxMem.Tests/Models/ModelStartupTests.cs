@@ -29,9 +29,45 @@ public sealed class ModelStartupTests
     [Fact]
     public void AvoidsMemoryMappingUnlessConfigured()
     {
-        using var server = new LlamaServer("llama-server.exe");
+        using var server = new LlamaServer("llama-server.exe", Path.GetTempPath());
         var expected = Environment.GetEnvironmentVariable("LLAMA_ARG_LOAD_MODE") ?? "none";
         Assert.Equal(expected, server.CreateStartInfo().Environment["LLAMA_ARG_LOAD_MODE"]);
+    }
+
+    [Fact]
+    public async Task ShowsWhyTheServerExitedAndSavesItsOutput()
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            const string error = "E llama_model_load: error loading model: unknown model architecture: 'demo'";
+            var server = Path.Combine(folder.FullName, "server.cmd");
+            if (OperatingSystem.IsWindows())
+            {
+                File.WriteAllText(server, $"@echo {error} 1>&2\r\n@exit /b 1\r\n");
+            }
+            else
+            {
+                File.WriteAllText(server, $"#!/bin/sh\necho \"{error}\" >&2\nexit 1\n");
+                File.SetUnixFileMode(server, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+            var path = Path.Combine(folder.FullName, "demo.gguf");
+            File.WriteAllBytes(path, [.. "GGUF"u8, .. new byte[32]]);
+            var library = new ModelLibrary(folder.FullName, path);
+            using var runtime = new ModelRuntime(library, server);
+            using var downloads = new ModelDownloads(library, new HttpClient());
+
+            var ct = TestContext.Current.CancellationToken;
+            await Assert.ThrowsAsync<InvalidDataException>(() => runtime.AcquireAsync(ModelLibrary.LauncherId, ct));
+
+            Assert.Contains("does not support the model", runtime.Status(downloads).LoadError);
+            var log = await File.ReadAllTextAsync(Path.Combine(folder.FullName, ServerLog.FileName), ct);
+            Assert.Contains(error, log);
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
     }
 
     [Fact]
