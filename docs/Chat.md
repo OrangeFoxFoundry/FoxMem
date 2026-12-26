@@ -1,0 +1,62 @@
+# Chat
+
+Open [Chat](http://127.0.0.1:5001/chat) in the web interface. Conversations are saved in the local FoxMem database, separately from your memories. Deleting a conversation does not delete approved memories.
+
+## Conversations
+
+- The first message sets the title. You can rename a conversation, search by title or delete it.
+- **Stop** ends a reply early and saves what has arrived as a partial response.
+- If a message has no saved reply, select **Retry response** before sending another.
+- Messages can be up to 16,000 characters.
+- Replies show bold text, inline code and code blocks. Other Markdown and HTML appear as plain text.
+
+## Changing the model
+
+Choose a model above the conversation, before or after it starts. The next message uses that model and sends the saved messages with it. With local models enabled, FoxMem loads the model when you send the message, which can take up to three minutes. Only one chat model runs at a time.
+
+Add models and set the default on **Models**. Set the context size and GPU layers in **Settings**. See [Choosing a chat model](Windows.md#choosing-a-chat-model).
+
+## Memory options
+
+- **Retrieve memories** adds up to five relevant approved memories to the request.
+- **Learn memories** lets FoxMem suggest memories from your message. Learning must also be enabled in the launcher. See [Reviewing candidates](Candidates.md).
+
+## Long conversations
+
+When a conversation outgrows the model's context, FoxMem leaves out the oldest questions and replies. They stay saved, and the chat shows how many were not sent. They are not summarised.
+
+This needs a `llama-server` that can count chat tokens. Without one, FoxMem sends the whole conversation and shows an error if it does not fit. Increase the context size in **Settings** or start a new chat.
+
+## Limitations
+
+There are no attachments or tools. You cannot edit messages, regenerate a completed reply, branch a conversation or search message text.
+
+## API
+
+The API listens on `http://127.0.0.1:5000`. Send the FoxMem API key as a bearer token or in the `X-Api-Key` header.
+
+### Chat completions
+
+`GET /v1/models` lists the available models. `POST /v1/chat/completions` accepts OpenAI-compatible requests and adds relevant memories. It does not save a conversation. With local models enabled, `model` must be an ID from the list, and FoxMem loads that model if needed.
+
+| Request header | Effect |
+| --- | --- |
+| `X-FoxMem-Retrieve: false` | Does not add memories |
+| `X-FoxMem-Learn: false` | Does not suggest memories from this message |
+| `X-FoxMem-Trim: true` | Leaves out the oldest messages if the conversation does not fit |
+
+With trimming on, the `X-FoxMem-Omitted-Messages` response header gives the number of messages left out, if any. A `413` response means the last message is too long by itself.
+
+### Saved conversations
+
+| Route | JSON body |
+| --- | --- |
+| `GET /api/chat-sessions` | |
+| `POST /api/chat-sessions` | `model` |
+| `GET /api/chat-sessions/{id}` | |
+| `PUT /api/chat-sessions/{id}` | `title` |
+| `PUT /api/chat-sessions/{id}/model` | `previous`, `model` |
+| `DELETE /api/chat-sessions/{id}` | |
+| `POST /api/chat-sessions/{id}/messages` | `expectedCount`, `role`, `content`, `isPartial` |
+
+These routes only store conversations. Adding a message does not generate a reply. Messages must alternate between `user` and `assistant`. `expectedCount` is the number of messages already saved, and `previous` is the current model. If either is out of date, the API returns `409` and changes nothing.

@@ -19,7 +19,7 @@
 
 This was just a fun little project I wanted to spin up in order to test the capabilities of AI, AI is heavily involved in this project and if that puts you off, I understand!
 
-I'm sure there are current solutions on the market, but I wanted local models to have persistant memory locally across different models.
+I'm sure there are current solutions on the market, but I wanted local models to have persistent memory locally across different models.
 
 FoxMem sits between your chat and a local language model. It picks out things you might want to remember, asks you to review them and brings relevant details into future conversations.
 
@@ -30,17 +30,15 @@ I used **Multiple Models** throughout development. They helped me design FoxMem,
 
 ## Try it on Windows
 
-The [Windows x64 preview](docs/Windows.md) includes the desktop launcher, web interface, API and .NET runtime. **You can browse memories without a model.** To chat using the launcher's local setup, you'll need to supply three files.
+The [Windows x64 preview](docs/Windows.md) includes the desktop launcher, web interface, API and .NET runtime. **You can browse memories without a model.** To chat using the launcher's local setup, you'll need these files.
 
 | File | What it does |
 | --- | --- |
-| `llama-server.exe` from [llama.cpp](https://github.com/ggml-org/llama.cpp/releases) | Runs the two models locally |
-| Qwen3 chat model in GGUF format | Answers messages and proposes memories |
-| [Nomic Embed Text v1.5](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF/tree/main) GGUF, 768 dimensions | Finds memories even when you phrase a question differently |
+| `llama-server.exe` from llama.cpp | Runs the two models locally |
+| Chat model in GGUF format, such as Qwen3 | Answers messages and proposes memories. You can leave this blank and download one later |
+| Nomic Embed Text v1.5 GGUF, 768 dimensions | Finds memories even when you phrase a question differently |
 
-The [Windows guide](docs/Windows.md#getting-the-files) explains which download suits your computer. You can leave the chat model blank and download one in FoxMem.
-
-In the launcher, select **Start local models with FoxMem**, choose the files and tick **Suggest new memories from chat**. Select **Save and restart services**.
+In the launcher, select **Start local models with FoxMem**, choose the files and tick **Suggest new memories from chat**. Select **Save and restart services**. If you left the chat model blank, open [Models](http://127.0.0.1:5001/models) and download one from **Discover**.
 
 1. Open [Chat](http://127.0.0.1:5001/chat) and tell the model something you'd like it to remember.
 2. Open [Candidates](http://127.0.0.1:5001/candidates) and select **Refresh** once the background worker has had a moment to process your message.
@@ -48,6 +46,8 @@ In the launcher, select **Start local models with FoxMem**, choose the files and
 4. Check [Memories](http://127.0.0.1:5001/memories), start a **New chat** and ask about it.
 
 You can switch **Learn memories** and **Retrieve memories** on or off independently in chat. Learning also needs to be enabled in the launcher. Suggestions and retrieval can both miss things.
+
+You can change a conversation's model between messages. See [Chat](docs/Chat.md) and [Reviewing candidates](docs/Candidates.md) for more.
 
 ## Try it from source
 
@@ -62,14 +62,14 @@ From the repository root, run the launcher without loading any models.
 Open [FoxMem](http://127.0.0.1:5001/) to browse stored memories and review candidates. A new database starts empty. Chat needs a running model. Press Ctrl+C in the launcher window to stop the services it started.
 
 <details>
-<summary><strong>Start both models and enable memory suggestions</strong></summary>
+<summary><strong>Start with local models and memory suggestions</strong></summary>
 
-Stop the previous launcher first. Run these commands and paste each full file path without surrounding quotes.
+Stop the previous launcher first. Run these commands and paste each full file path without surrounding quotes. Leave the chat model blank to choose or download one on the Models page.
 
 ```powershell
 $models = @{
     LlamaServer = Read-Host 'Path to llama-server.exe'
-    ChatModel = Read-Host 'Path to the Qwen3 GGUF file'
+    ChatModel = Read-Host 'Path to the chat GGUF file (optional)'
     EmbeddingModel = Read-Host 'Path to the Nomic GGUF file'
 }
 
@@ -82,20 +82,20 @@ Omit `-EnableLearning` to stop automatic suggestions. Existing memories can stil
 
 ## Using another chat client
 
-Point an OpenAI-compatible client at `http://127.0.0.1:5000/v1` and use your local FoxMem API key. FoxMem accepts a bearer token or the `X-Api-Key` header. Sending requests directly to the model on port 8080 bypasses memory retrieval.
+Point an OpenAI-compatible client at `http://127.0.0.1:5000/v1` and use your local FoxMem API key. FoxMem accepts a bearer token or the `X-Api-Key` header. Use a model ID from `/v1/models`. Do not connect to port 8080 directly, as that bypasses memory retrieval. See the [chat API](docs/Chat.md#api) for optional headers.
 
 | Local service | Default address |
 | --- | --- |
 | Web interface | `http://127.0.0.1:5001` |
 | Chat completions | `http://127.0.0.1:5000/v1/chat/completions` |
-| Chat model | `http://127.0.0.1:8080` |
+| Chat model, started when needed | `http://127.0.0.1:8080` |
 | Embedding model | `http://127.0.0.1:8081` |
 
 ### What stays on my machine?
 
-With the local setup, chats, approved memories and model inference stay on your computer. The Windows launcher checks GitHub for updates on startup unless you untick **Check GitHub when FoxMem starts**. You choose when to install an update.
+With the local setup, chats, approved memories and model inference stay on your computer. The Windows launcher checks GitHub for updates on startup unless you untick **Check GitHub when FoxMem starts**. You choose when to install an update. Downloading a model from **Discover** contacts Hugging Face.
 
-Keep the services on loopback. Any provider you configure can receive prompts and selected memories. Treat your database, conversation history, API key and launcher logs as private. Please [report security issues privately](SECURITY.md).
+Keep the services on loopback. FoxMem only connects to chat and embedding servers on this computer. They receive your prompts and selected memories, so only use servers you trust. Treat your database, conversation history, API key and launcher logs as private. Please [report security issues privately](SECURITY.md).
 
 ## Build and test
 
