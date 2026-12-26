@@ -27,8 +27,8 @@ public sealed class ModelApiClient
         return await response.Content.ReadFromJsonAsync<ModelStatus>(ct);
     }
 
-    public async Task<string[]> DevicesAsync(CancellationToken ct) =>
-        await _client.GetFromJsonAsync<string[]>($"{Route}/devices", ct) ?? [];
+    public Task<HardwareInfo?> HardwareAsync(CancellationToken ct) =>
+        _client.GetFromJsonAsync<HardwareInfo>($"{Route}/hardware", ct);
 
     public Task ImportAsync(string path, CancellationToken ct) =>
         SendAsync(HttpMethod.Post, "import", new ModelImport(path), ct);

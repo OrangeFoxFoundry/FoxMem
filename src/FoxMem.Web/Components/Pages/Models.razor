@@ -49,20 +49,34 @@
                 My models (@state.Library.Length)
             </button>
             <button aria-pressed="@(_discover ? "true" : "false")" @onclick="() => _discover = true">Discover</button>
-            <button disabled="@Busy" @onclick="DevicesAsync">Check VRAM</button>
+            <button disabled="@Busy" @onclick="HardwareAsync">Check my hardware</button>
             <input type="search" placeholder="Filter models" aria-label="Filter models" @bind="_filter" @bind:event="oninput" />
         </div>
-        @if (_devices is { } devices)
+        var suggested = _hardware?.Suggest(ModelCatalogue.Models, state.Options.ContextSize);
+        @if (_hardware != null)
         {
             <p class="model-note" role="status">
-                @(devices.Length == 0 ? "llama-server did not report GPU memory." : string.Join(" · ", devices))
+                @Describe(_hardware). @(suggested == null ? "No suggested model for this computer." : $"Suggested model: {suggested.Name}.")
             </p>
         }
         <fieldset disabled="@(Busy || changing)" class="model-list">
             @if (_discover)
             {
                 <p>Downloads come from Hugging Face. FoxMem checks the file size and SHA-256 before adding a model.</p>
-                <p class="muted">Allow at least the file size in combined RAM and VRAM for weights, plus extra memory for context.</p>
+                @if (_hardware == null)
+                {
+                    <p class="muted">Select Check my hardware to see which models suit this computer. The result stays on this computer.</p>
+                }
+                else
+                {
+                    <p class="muted">
+                        Labels are estimates for a context of @state.Options.ContextSize tokens. Other open apps also use memory.
+                        @if (state.Options.GpuLayers is { } layers)
+                        {
+                            <text>They assume automatic GPU layers, but yours are set to @layers. <a href="/settings">Change</a></text>
+                        }
+                    </p>
+                }
                 <p class="muted">Saving to @state.DownloadFolder <a href="/settings">Change folder</a></p>
                 var matches = ModelCatalogue.Models.Where(m => m.FileName.Contains(_filter, StringComparison.OrdinalIgnoreCase));
                 @if (!matches.Any())
@@ -81,6 +95,16 @@
                             <h2>@model.Name</h2>
                             <span class="muted">@model.Quantisation · @Size(model.Bytes) · @model.Licence</span>
                             <a href="@model.Source" target="_blank" rel="noreferrer">Model card ↗</a>
+                            @if (_hardware != null)
+                            {
+                                var (label, style) = _hardware.Fit(model, state.Options.ContextSize) switch
+                                {
+                                    ModelFit.Gpu => ("Fits your GPU", "model-note"),
+                                    ModelFit.Slower => ("Will run slower", "muted"),
+                                    _ => ("Too large", "model-danger")
+                                };
+                                <p class="@style">@label@(model == suggested ? " · Suggested" : "")</p>
+                            }
                         </div>
                         <div class="model-actions">
                             @if (installed)

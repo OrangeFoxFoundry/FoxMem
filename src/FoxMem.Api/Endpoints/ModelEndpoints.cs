@@ -9,7 +9,7 @@ public static class ModelEndpoints
         var group = app.MapGroup("/api/models").AddEndpointFilter(HandleErrorAsync);
         group.MapGet("", (ModelDownloads downloads, ModelRuntime runtime) => runtime.Status(downloads));
 
-        group.MapGet("/devices", (ModelRuntime runtime, CancellationToken ct) => runtime.DevicesAsync(ct));
+        group.MapGet("/hardware", (ModelRuntime runtime, CancellationToken ct) => runtime.HardwareAsync(ct));
         group.MapPost("/import", (ModelImport request, ModelLibrary library) => library.Import(request.Path));
         group.MapPut("/options", (ModelOptions options, ModelLibrary library) => library.Configure(options));
         group.MapPut("/folder", (ModelFolder request, ModelDownloads downloads) => downloads.SetFolder(request.Path));

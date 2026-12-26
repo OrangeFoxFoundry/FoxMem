@@ -61,10 +61,26 @@ internal sealed class LlamaServer : IDisposable
         return info;
     }
 
-    public async Task<string[]> DevicesAsync(CancellationToken ct)
+    public async Task<GpuDevice[]> DevicesAsync(CancellationToken ct) =>
+        HardwareInfo.ParseDevices(await QueryAsync("--list-devices", ct));
+
+    /// <summary>Checks whether this build can choose the GPU layers itself.</summary>
+    internal async Task<bool> CanFitAsync(CancellationToken ct)
+    {
+        try
+        {
+            return (await QueryAsync("--help", ct)).Contains("--fit ");
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
+    private async Task<string> QueryAsync(string argument, CancellationToken ct)
     {
         var info = CreateStartInfo();
-        info.ArgumentList.Add("--list-devices");
+        info.ArgumentList.Add(argument);
         info.RedirectStandardOutput = true;
         info.RedirectStandardError = true;
         using var process = Process.Start(info)!;
@@ -75,9 +91,7 @@ internal sealed class LlamaServer : IDisposable
         try
         {
             await process.WaitForExitAsync(timeout.Token);
-            return (await output + "\n" + await errors).Split('\n', StringSplitOptions.TrimEntries)
-                .Where(line => line.Contains("MiB free") && line.Contains('('))
-                .Distinct().ToArray();
+            return await output + "\n" + await errors;
         }
         finally
         {
@@ -88,16 +102,25 @@ internal sealed class LlamaServer : IDisposable
         }
     }
 
-    public async Task StartAsync(string path, string id, ModelOptions options, CancellationToken ct)
+    internal static string[] CreateArguments(string path, string id, int contextSize, int? gpuLayers)
     {
-        var info = CreateStartInfo();
         string[] arguments =
         [
             "--model", path, "--alias", id, "--host", "127.0.0.1", "--port", "8080", "--parallel", "1",
-            "--ctx-size", options.ContextSize.ToString(CultureInfo.InvariantCulture),
-            "--n-gpu-layers", options.GpuLayers.ToString(CultureInfo.InvariantCulture)
+            "--ctx-size", contextSize.ToString(CultureInfo.InvariantCulture)
         ];
-        foreach (var argument in arguments)
+        return gpuLayers is { } layers
+            ? [.. arguments, "--n-gpu-layers", layers.ToString(CultureInfo.InvariantCulture)]
+            : arguments;
+    }
+
+    public async Task StartAsync(string path, string id, ModelOptions options, CancellationToken ct)
+    {
+        // llama-server only fits a model to the GPU when no layer count is given. Builds that cannot do this
+        // may default to the CPU, so ask them for every layer.
+        var layers = options.GpuLayers ?? (await CanFitAsync(ct) ? null : 99);
+        var info = CreateStartInfo();
+        foreach (var argument in CreateArguments(path, id, options.ContextSize, layers))
         {
             info.ArgumentList.Add(argument);
         }

@@ -27,13 +27,16 @@
         <fieldset disabled="@Busy" class="model-list">
             <article class="settings-group">
                 <h2>Chat server</h2>
-                <p class="muted">These apply to all chat models on the next load or message. Use 0 GPU layers for CPU only.</p>
+                <p class="muted">These apply to all chat models on the next load or message.</p>
                 <div class="model-actions">
                     <label>Context tokens <input type="number" min="512" max="131072" @bind="_context" /></label>
-                    <label>GPU layers <input type="number" min="0" max="999" @bind="_layers" /></label>
+                    <label>GPU layers <input type="number" min="0" max="999" placeholder="Auto" @bind="_layers" /></label>
                     <button @onclick="SaveServerAsync">Save</button>
                 </div>
-                <p class="muted">A larger context fits longer chats but needs more memory.</p>
+                <p class="muted">
+                    A larger context fits longer chats but needs more memory. Leave GPU layers blank to let llama-server
+                    fit the model to your GPU, or use 0 for CPU only.
+                </p>
             </article>
             <article class="settings-group">
                 <h2>Download folder</h2>

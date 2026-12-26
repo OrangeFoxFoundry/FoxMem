@@ -20,7 +20,7 @@ From the repository root in Windows PowerShell:
 .\.claude\skills\check-model-load\scripts\Test-ModelLoad.ps1
 ```
 
-It reads `FOXMEM_LLAMA_SERVER` and `FOXMEM_CHAT_MODEL`. Override them with `-LlamaServer` and `-Model`. Match the context size and GPU layers shown on the Settings page with `-ContextSize` and `-GpuLayers`.
+It reads `FOXMEM_LLAMA_SERVER` and `FOXMEM_CHAT_MODEL`. Override them with `-LlamaServer` and `-Model`. Match the context size and GPU layers shown on the Settings page with `-ContextSize` and `-GpuLayers`. Leave out `-GpuLayers` when the setting is blank. FoxMem passes 99 for builds that do not list `--fit` in `llama-server --help`, so do the same.
 
 To compare loading modes, change only `-LoadMode`. FoxMem uses `none` unless `LLAMA_ARG_LOAD_MODE` is set. Older builds of `llama-server` ignore this setting, so check `llama-server --help` lists `--load-mode`. Windows caches files, so a second run can look faster than the first.
 
