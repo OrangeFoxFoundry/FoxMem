@@ -14,6 +14,7 @@ internal sealed class Launcher : Form
     private readonly Label _status = new() { AutoSize = true, MaximumSize = new Size(510, 0) };
     private readonly Label _news = new() { AutoSize = true, MaximumSize = new Size(510, 0) };
     private readonly Button _open = new() { Text = "Open FoxMem", AutoSize = true, Enabled = false };
+    private readonly Button _logs = new() { Text = "Open logs", AutoSize = true };
     private readonly Button _restart = new() { Text = "Save and restart services", AutoSize = true };
     private readonly Button _check = new() { Text = "Check for updates", AutoSize = true };
     private readonly Button _install = new() { Text = "Update and restart", AutoSize = true, Visible = false };
@@ -52,7 +53,9 @@ internal sealed class Launcher : Form
         var version = _updates.CurrentVersion?.ToString() ?? "development";
         layout.Controls.Add(Heading($"FoxMem   {version}"));
         layout.Controls.Add(_status);
-        layout.Controls.Add(_open);
+        var actions = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
+        actions.Controls.AddRange([_open, _logs]);
+        layout.Controls.Add(actions);
         layout.Controls.Add(Heading("Chat and memory"));
         layout.Controls.Add(_models);
         AddFile("llama-server", _server, _settings.Server, "llama-server.exe");
@@ -81,6 +84,7 @@ internal sealed class Launcher : Form
         _models.CheckedChanged += (_, _) => _files.Enabled = _learn.Enabled = _models.Checked;
         _automatic.CheckedChanged += SavePreference;
         _open.Click += (_, _) => OpenBrowser();
+        _logs.Click += (_, _) => OpenLogs();
         _restart.Click += async (_, _) => await StartAsync(true);
         _check.Click += async (_, _) => await CheckAsync();
         _install.Click += async (_, _) => await InstallAsync();
@@ -90,7 +94,7 @@ internal sealed class Launcher : Form
             {
                 _monitor.Stop();
                 _open.Enabled = false;
-                _status.Text = "A local service stopped. Check your settings and restart the services.";
+                _status.Text = "A local service stopped. Check the logs, then restart the services.";
                 StopServices();
             }
         };
@@ -157,6 +161,20 @@ internal sealed class Launcher : Form
         catch (Exception)
         {
             _status.Text = $"Open {LocalServices.Home} in your browser.";
+        }
+    }
+
+    private void OpenLogs()
+    {
+        var folder = _services.LogFolder ?? ServiceLogs.Root;
+        try
+        {
+            Directory.CreateDirectory(folder);
+            Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true })?.Dispose();
+        }
+        catch (Exception)
+        {
+            _status.Text = $"Open {folder} in File Explorer.";
         }
     }
 

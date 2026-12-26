@@ -46,7 +46,7 @@ internal static class Program
                 using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
                 var database = Path.Combine(folder.FullName, "test.db");
                 var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-                await services.StartAsync(new LauncherSettings(), key, _ => { }, timeout.Token, database);
+                await services.StartAsync(new LauncherSettings(), key, _ => { }, timeout.Token, folder.FullName);
                 using var client = new HttpClient(new HttpClientHandler { UseProxy = false });
                 using var css = await client.GetAsync(LocalServices.Home + "app.css", timeout.Token);
                 css.EnsureSuccessStatusCode();

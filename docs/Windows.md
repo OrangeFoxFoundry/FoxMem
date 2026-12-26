@@ -6,12 +6,16 @@ This x64 preview uses a desktop launcher to run FoxMem locally. The installer in
 
 1. Close the development launcher and any previous copy. Before trying a preview on existing data, stop all FoxMem services and back up the data folder, including any SQLite sidecar files.
 2. Use a reviewed installer from [FoxMem Releases](https://github.com/OrangeFoxFoundry/FoxMem/releases) when available. The preview is unsigned. Verify the source before running it and respect Windows security policy.
-3. Run `OrangeFoxFoundry.FoxMem-win-Setup.exe` under your usual Windows account. Open FoxMem from the Start menu if necessary. The launcher opens the memory browser at `http://127.0.0.1:5001/`. Minimise the launcher to keep it running. Closing it stops the services it started.
+3. Run `OrangeFoxFoundry.FoxMem-win-Setup.exe` under your usual Windows account. Open FoxMem from the Start menu if necessary. The launcher opens the memory browser at `http://127.0.0.1:5001/`. Minimise the launcher to keep it running. Closing it stops the services it started. If the launcher crashes, Windows stops them.
 4. To enable chat, select **Start local models with FoxMem**. Browse to a trusted copy of `llama-server.exe` and a 768-dimensional Nomic Embed Text v1.5 GGUF. Choose an existing chat GGUF or leave it blank to download one later. Select **Suggest new memories from chat** if wanted. Click **Save and restart services**. Stop any existing servers on ports 8080 and 8081 first.
 
 Only select executables you trust. The launcher runs the selected executable as your Windows user. The installer contains no inference binaries or model weights. The launcher can prefill paths from the three FOXMEM model environment variables used by Start-FoxMem.ps1. If a model fails to load, untick the models option and restart the services to return to the memory browser.
 
 Use the launcher on a trusted, single-user machine. Other processes on the machine can reach the local web interface. Keep ports 5000 and 5001 on loopback. The desktop app shares the PowerShell launcher's DPAPI key file and the API's database selection. It stores launcher preferences separately in `%LOCALAPPDATA%\FoxMem\Launcher\desktop.local.json`. Existing legacy Engram data and an explicit database path still take precedence according to the API. Do not put data or models in the application installation folder.
+
+## Logs
+
+If a service fails to start or stops, select **Open logs** in the launcher. Each start writes the output of the API, web interface and Nomic server to a new folder in `%LOCALAPPDATA%\FoxMem\Launcher\logs`. The launcher keeps its last ten folders. The chat server's own output is not saved. Logs stay on your computer. Treat them as private and check them before sharing.
 
 ## Choosing a chat model
 
@@ -53,7 +57,7 @@ The build creates `artifacts/windows/0.0.1/`. Move an earlier output folder asid
 
 ## Windows acceptance checks
 
-- Install without an SDK, open the browser and confirm the dashboard and memory list load. Close FoxMem and verify the two ports are released.
+- Install without an SDK, open the browser and confirm the dashboard and memory list load. Close FoxMem and verify the two ports are released. Reopen it, end `FoxMem.exe` in Task Manager and check they are released again.
 - Reopen under the same account. Confirm saved settings survive, a test memory is still visible and the local key remains valid. Confirm a second launcher cannot start duplicate services.
 - Configure local models with spaces in their paths, start a chat and optionally approve a candidate. Close and reopen the launcher. Confirm an occupied model port leaves the existing process alone.
 - Disconnect the network. Confirm startup and local operations still work. Reconnect and check manually. Decline the update once, then accept it. Check the new version, chat history and approved test memory after restart.

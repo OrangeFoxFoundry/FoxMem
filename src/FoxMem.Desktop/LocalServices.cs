@@ -9,6 +9,8 @@ internal sealed class LocalServices : IDisposable
     public const string Home = "http://127.0.0.1:5001/";
     private const string Api = "http://127.0.0.1:5000/";
     private readonly List<Process> _processes = [];
+    private readonly List<Task> _logs = [];
+    private readonly ProcessJob _job = new();
     private readonly HttpClient _client = new(new HttpClientHandler
     {
         AllowAutoRedirect = false,
@@ -17,10 +19,11 @@ internal sealed class LocalServices : IDisposable
     })
     { Timeout = TimeSpan.FromSeconds(5) };
 
+    public string? LogFolder { get; private set; }
     public bool HasExited => _processes.Any(process => process.HasExited);
 
     public async Task StartAsync(LauncherSettings settings, string key, Action<string> status,
-        CancellationToken token, string? testDatabase = null)
+        CancellationToken token, string? testFolder = null)
     {
         var models = settings.StartModels;
         var ports = models ? new[] { 5000, 5001, 8080, 8081 } : [5000, 5001];
@@ -32,6 +35,7 @@ internal sealed class LocalServices : IDisposable
             }
         }
 
+        LogFolder = ServiceLogs.CreateRun(testFolder ?? ServiceLogs.Root);
         if (models)
         {
             if (!File.Exists(settings.Server) || !File.Exists(settings.Embeddings))
@@ -40,8 +44,8 @@ internal sealed class LocalServices : IDisposable
             }
 
             status("Loading Nomic...");
-            var embeddings = Start(settings.Server, "--model", settings.Embeddings, "--alias", "nomic-embed-text-v1.5",
-                "--host", "127.0.0.1", "--port", "8081", "--embedding", "--pooling", "mean", "--device", "none",
+            var embeddings = Start("nomic", settings.Server, "--model", settings.Embeddings,
+                "--alias", "nomic-embed-text-v1.5", "--host", "127.0.0.1", "--port", "8081", "--embedding", "--pooling", "mean", "--device", "none",
                 "--n-gpu-layers", "0", "--ctx-size", "2048", "--batch-size", "2048", "--ubatch-size", "2048",
                 "--parallel", "1", "--threads", "4");
             await WaitAsync(embeddings, "Nomic", "http://127.0.0.1:8081/health", token);
@@ -69,13 +73,13 @@ internal sealed class LocalServices : IDisposable
             env["FoxMem__Models__Chat"] = settings.Chat;
         }
 
-        if (testDatabase != null)
+        if (testFolder != null)
         {
-            env["FoxMem__DatabasePath"] = testDatabase;
+            env["FoxMem__DatabasePath"] = Path.Combine(testFolder, "test.db");
         }
 
         token.ThrowIfCancellationRequested();
-        var service = Start(api);
+        var service = Start("api", api);
         await WaitAsync(service, "FoxMem API", Api + "health", token);
         foreach (var path in new[] { "api/memories", "api/memory-candidates?status=pending&limit=1" })
         {
@@ -91,7 +95,7 @@ internal sealed class LocalServices : IDisposable
         web.RedirectStandardInput = true;
         web.Environment["FOXMEM_DESKTOP_PIPE"] = "1";
         web.Environment["FoxMemWeb__ApiKey"] = key;
-        await WaitAsync(Start(web), "FoxMem Web", Home, token);
+        await WaitAsync(Start("web", web), "FoxMem Web", Home, token);
     }
 
     private static ProcessStartInfo CreateStartInfo(string path)
@@ -112,7 +116,7 @@ internal sealed class LocalServices : IDisposable
         return info;
     }
 
-    private Process Start(string file, params string[] arguments)
+    private Process Start(string name, string file, params string[] arguments)
     {
         var info = CreateStartInfo(file);
         foreach (var argument in arguments)
@@ -120,13 +124,20 @@ internal sealed class LocalServices : IDisposable
             info.ArgumentList.Add(argument);
         }
 
-        return Start(info);
+        return Start(name, info);
     }
 
-    private Process Start(ProcessStartInfo info)
+    private Process Start(string name, ProcessStartInfo info)
     {
+        info.RedirectStandardOutput = true;
+        info.RedirectStandardError = true;
         var process = Process.Start(info) ?? throw new InvalidOperationException("Could not start the local service.");
         _processes.Add(process);
+        // Stop still ends the process if Windows refuses, so this only matters after a crash.
+        _job.TryAdd(process);
+        var path = Path.Combine(LogFolder!, name);
+        _logs.Add(ServiceLogs.CopyAsync(process.StandardOutput.BaseStream, path + ".stdout.log"));
+        _logs.Add(ServiceLogs.CopyAsync(process.StandardError.BaseStream, path + ".stderr.log"));
         return process;
     }
 
@@ -138,7 +149,8 @@ internal sealed class LocalServices : IDisposable
             token.ThrowIfCancellationRequested();
             if (HasExited)
             {
-                throw new InvalidOperationException($"A local service stopped while starting {name}. Check your settings.");
+                throw new InvalidOperationException(
+                    $"A local service stopped while starting {name}. Check your settings and the logs.");
             }
 
             try
@@ -160,7 +172,7 @@ internal sealed class LocalServices : IDisposable
             await Task.Delay(400, token);
         }
 
-        throw new TimeoutException($"{name} did not start within three minutes.");
+        throw new TimeoutException($"{name} did not start within three minutes. Check the logs.");
     }
 
     public void Stop()
@@ -192,11 +204,22 @@ internal sealed class LocalServices : IDisposable
             _processes.Remove(process);
             process.Dispose();
         }
+
+        // Let the last lines reach the files.
+        Task.WaitAll([.. _logs], TimeSpan.FromSeconds(2));
+        _logs.Clear();
     }
 
     public void Dispose()
     {
-        Stop();
-        _client.Dispose();
+        try
+        {
+            Stop();
+        }
+        finally
+        {
+            _job.Dispose();
+            _client.Dispose();
+        }
     }
 }
