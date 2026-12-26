@@ -7,20 +7,19 @@ public static class ModelEndpoints
     public static void MapModelEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/models").AddEndpointFilter(HandleErrorAsync);
-        group.MapGet("", (ModelDownloads downloads, ModelRuntime runtime, CancellationToken ct) =>
-            runtime.StatusAsync(downloads, ct));
+        group.MapGet("", (ModelDownloads downloads, ModelRuntime runtime) => runtime.Status(downloads));
 
         group.MapGet("/devices", (ModelRuntime runtime, CancellationToken ct) => runtime.DevicesAsync(ct));
         group.MapPost("/import", (ModelImport request, ModelLibrary library) => library.Import(request.Path));
         group.MapPut("/options", (ModelOptions options, ModelLibrary library) => library.Configure(options));
 
-        group.MapPost("/load", async (ModelSelection request, ModelRuntime runtime, CancellationToken ct) =>
+        group.MapPost("/load", async (ModelSelection request, ModelRuntime runtime, IHostApplicationLifetime host) =>
         {
             if (string.IsNullOrWhiteSpace(request.Id))
             {
                 throw new InvalidDataException("Select a chat model.");
             }
-            using var lease = await runtime.AcquireAsync(request.Id, ct);
+            using var lease = await runtime.AcquireAsync(request.Id, host.ApplicationStopping);
         });
         group.MapPost("/unload", (ModelSelection request, ModelRuntime runtime, CancellationToken ct) =>
             runtime.UnloadAsync(request.Id, false, ct));

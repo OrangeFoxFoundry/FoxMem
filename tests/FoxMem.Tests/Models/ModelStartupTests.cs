@@ -1,0 +1,56 @@
+using System.ComponentModel;
+using System.Net;
+using FoxMem.ModelManagement;
+
+namespace FoxMem.Tests.Models;
+
+public sealed class ModelStartupTests
+{
+    [Theory]
+    [InlineData(HttpStatusCode.ServiceUnavailable, false)]
+    [InlineData(HttpStatusCode.OK, true)]
+    public void DistinguishesLoadingFromReady(HttpStatusCode code, bool ready)
+    {
+        using var response = new HttpResponseMessage(code);
+        Assert.Equal(ready, LlamaServer.Ready(response));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.NotFound)]
+    public void ReportsRejectedStartupChecksImmediately(HttpStatusCode code)
+    {
+        using var response = new HttpResponseMessage(code);
+        var error = Assert.Throws<InvalidDataException>(() => LlamaServer.Ready(response));
+        Assert.Contains($"HTTP {(int)code}", error.Message);
+    }
+
+    [Fact]
+    public async Task FailedStartupRemainsVisibleAfterRefresh()
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(folder.FullName, "demo.gguf");
+            File.WriteAllBytes(path, [.. "GGUF"u8, .. new byte[32]]);
+            var library = new ModelLibrary(folder.FullName, path);
+            using var runtime = new ModelRuntime(library, Path.Combine(folder.FullName, "missing.exe"));
+            using var downloads = new ModelDownloads(library, new HttpClient());
+            await Assert.ThrowsAsync<Win32Exception>(() =>
+                runtime.AcquireAsync(ModelLibrary.LauncherId, TestContext.Current.CancellationToken));
+
+            var status = runtime.Status(downloads);
+            Assert.False(status.Changing);
+            Assert.Null(status.Loading);
+            Assert.Null(status.Active);
+            Assert.NotNull(status.LoadError);
+            Assert.DoesNotContain(folder.FullName, status.LoadError);
+            Assert.Equal(status.LoadError, runtime.Status(downloads).LoadError);
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
+    }
+}

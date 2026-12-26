@@ -9,17 +9,26 @@ public sealed class ModelRuntime : IDisposable
     private int _requests;
     private ModelOptions? _loaded;
     private bool _unloaded;
+    private volatile ModelLoad? _loading;
+    private string? _loadError;
 
     public string ApiKey => _server.ApiKey;
     public string? Active => _server.Running ? _model : null;
 
-    public async Task<ModelStatus> StatusAsync(ModelDownloads downloads, CancellationToken ct)
+    public ModelStatus Status(ModelDownloads downloads)
     {
-        await _gate.WaitAsync(ct);
+        var models = _library.List();
+        var transfers = downloads.List();
+        var free = _library.DiskFree;
+        if (!_gate.Wait(0))
+        {
+            return new ModelStatus(models, null, _library.Options, transfers, free, 0, true, _loading, null);
+        }
+
         try
         {
-            return new ModelStatus(_library.List(), Active, _library.Options, downloads.List(),
-                _library.DiskFree, _server.WorkingSet);
+            return new ModelStatus(models, Active, _library.Options, transfers, free, _server.WorkingSet,
+                false, null, _loadError);
         }
         finally
         {
@@ -57,20 +66,7 @@ public sealed class ModelRuntime : IDisposable
                 if (id != Active || _loaded?.GpuLayers != options.GpuLayers || _loaded.ContextSize != options.ContextSize)
                 {
                     RequireIdle();
-                    var path = _library.Resolve(id);
-                    Stop();
-                    try
-                    {
-                        await _server.StartAsync(path, id, options, ct);
-                        _loaded = options;
-                        _unloaded = false;
-                        _model = id;
-                    }
-                    catch
-                    {
-                        Stop();
-                        throw;
-                    }
+                    await LoadAsync(id, options, ct);
                 }
             }
 
@@ -80,6 +76,37 @@ public sealed class ModelRuntime : IDisposable
         finally
         {
             _gate.Release();
+        }
+    }
+
+    private async Task LoadAsync(string id, ModelOptions options, CancellationToken ct)
+    {
+        var path = _library.Resolve(id);
+        _loading = new ModelLoad(id, DateTimeOffset.UtcNow);
+        _loadError = null;
+        try
+        {
+            Stop();
+            await _server.StartAsync(path, id, options, ct);
+            _loaded = options;
+            _unloaded = false;
+            _model = id;
+        }
+        catch (Exception ex)
+        {
+            _loadError = ex switch
+            {
+                OperationCanceledException when ct.IsCancellationRequested => null,
+                OperationCanceledException => "Loading timed out. Try a smaller model or reduce the context size.",
+                InvalidDataException => ex.Message,
+                _ => "Could not start the chat server. Check the model file and llama-server settings."
+            };
+            Stop();
+            throw;
+        }
+        finally
+        {
+            _loading = null;
         }
     }
 

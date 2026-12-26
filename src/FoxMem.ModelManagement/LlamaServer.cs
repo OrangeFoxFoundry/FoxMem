@@ -1,3 +1,4 @@
+using System.Net;
 using System.Diagnostics;
 using System.Globalization;
 using System.Net.Http.Json;
@@ -104,26 +105,48 @@ internal sealed class LlamaServer : IDisposable
             try
             {
                 using var health = await _client.GetAsync("/health", timeout.Token);
-                if (!health.IsSuccessStatusCode)
+                if (!Ready(health))
                 {
                     continue;
                 }
 
                 using var response = await _client.GetAsync("models", timeout.Token);
-                if (response.IsSuccessStatusCode && Running)
+                if (!Ready(response))
                 {
-                    var models = await response.Content.ReadFromJsonAsync<ModelList>(timeout.Token);
-                    if (models?.Data.Any(m => m.Id == id) == true)
-                    {
-                        return;
-                    }
+                    continue;
+                }
+
+                var models = await response.Content.ReadFromJsonAsync<ModelList>(timeout.Token);
+                if (models?.Data?.Any(m => m.Id == id) != true)
+                {
+                    throw new InvalidDataException("llama-server reported a different model. Check the alias and port 8080.");
+                }
+                if (Running)
+                {
+                    return;
                 }
             }
             catch (HttpRequestException) { }
             catch (TaskCanceledException) when (!timeout.IsCancellationRequested) { }
         }
 
-        throw new InvalidDataException("llama-server exited. Check model compatibility and available memory.");
+        throw new InvalidDataException($"llama-server exited with code {_process!.ExitCode}. " +
+            "Check model compatibility and available memory.");
+    }
+
+    internal static bool Ready(HttpResponseMessage response)
+    {
+        if (response.StatusCode == HttpStatusCode.ServiceUnavailable)
+        {
+            return false;
+        }
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new InvalidDataException($"llama-server returned HTTP {(int)response.StatusCode} during startup. " +
+                "Check the server configuration and port 8080.");
+        }
+
+        return true;
     }
 
     private sealed record ModelList(Model[] Data);

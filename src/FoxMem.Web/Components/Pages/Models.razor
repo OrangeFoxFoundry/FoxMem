@@ -18,16 +18,30 @@
     {
         <p class="error-panel" role="alert">@_error</p>
     }
-    @if (Busy)
+    @if (Busy && Loading == null)
     {
         <p class="model-note" role="status">@(_busy)…</p>
     }
     @if (_state is { } state)
     {
         var active = state.Library.FirstOrDefault(m => m.Id == state.Active);
+        var changing = state.Changing || Loading != null;
+        @if (Loading is { } load)
+        {
+            var name = state.Library.FirstOrDefault(m => m.Id == load.Id)?.FileName ?? load.Id;
+            var elapsed = DateTimeOffset.UtcNow - load.StartedAt;
+            <p class="model-note" role="status">
+                Loading @name · @elapsed.ToString(@"m\:ss") elapsed. Startup can take up to 3 minutes.
+            </p>
+            <progress aria-label="Starting chat model"></progress>
+        }
+        else if (state.LoadError != null && _error == null)
+        {
+            <p class="error-panel" role="alert">@state.LoadError</p>
+        }
         <div class="model-stats">
-            <div><span>Loaded model</span><strong>@(active?.FileName ?? "None loaded")</strong></div>
-            <div><span>Server RAM</span><strong>@Size(state.WorkingSet)</strong></div>
+            <div><span>Loaded model</span><strong>@(changing ? "Starting…" : active?.FileName ?? "None loaded")</strong></div>
+            <div><span>Server RAM</span><strong>@(changing ? "Pending" : Size(state.WorkingSet))</strong></div>
             <div><span>Free disk space</span><strong>@Size(state.DiskFree)</strong></div>
         </div>
         <div class="model-actions">
@@ -44,7 +58,7 @@
                 @(devices.Length == 0 ? "llama-server did not report GPU memory." : string.Join(" · ", devices))
             </p>
         }
-        <fieldset disabled="@Busy" class="model-list">
+        <fieldset disabled="@(Busy || changing)" class="model-list">
             @if (_discover)
             {
                 <p>Downloads come from Hugging Face. FoxMem checks the file size and SHA-256 before adding a model.</p>
@@ -128,7 +142,11 @@
                             }
                         </div>
                         <div class="model-actions">
-                            @if (loaded)
+                            @if (Loading?.Id == item.Id)
+                            {
+                                <button disabled>Loading…</button>
+                            }
+                            else if (loaded)
                             {
                                 <button @onclick="() => RunAsync(ModelAction.Unload, item.Id)">Unload</button>
                             }

@@ -9,6 +9,8 @@ public partial class Models : IDisposable
     private readonly CancellationTokenSource _stop = new();
     private ModelStatus? _state;
     private string[]? _devices;
+    private ModelLoad? _pending;
+    private ModelLoad? Loading => _state?.Loading ?? _pending;
     private string? _busy;
     private string? _error;
     private string? _confirm;
@@ -19,6 +21,7 @@ public partial class Models : IDisposable
     private bool _discover;
     private bool _pollFailed;
     private bool Busy => _busy != null;
+    private bool CanPoll => (!Busy || _pending != null) && !_pollFailed;
     private bool Downloading => _state?.Downloads.Any(d => d.Running) == true;
 
     protected override async Task OnInitializedAsync()
@@ -36,7 +39,7 @@ public partial class Models : IDisposable
         {
             while (await timer.WaitForNextTickAsync(ct))
             {
-                if (!Busy && Downloading && !_pollFailed)
+                if (CanPoll && (Downloading || _state?.Changing == true || Loading != null))
                 {
                     var current = _state;
                     ModelStatus? next;
@@ -51,7 +54,7 @@ public partial class Models : IDisposable
                         StateHasChanged();
                         continue;
                     }
-                    if (!Busy && _state == current)
+                    if (CanPoll && _state == current)
                     {
                         _state = next;
                         StateHasChanged();
@@ -77,7 +80,14 @@ public partial class Models : IDisposable
         var ct = _stop.Token;
         try
         {
-            await action(ct);
+            try
+            {
+                await action(ct);
+            }
+            catch (InvalidDataException ex)
+            {
+                _error = ex.Message;
+            }
             _state = await Api.GetAsync(ct);
             _pollFailed = false;
             if (_state != null)
@@ -86,7 +96,6 @@ public partial class Models : IDisposable
                 _layers = _state.Options.GpuLayers;
             }
         }
-        catch (InvalidDataException ex) { _error = ex.Message; }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException)
         {
             _error = "Could not reach the model service. Check FoxMem and refresh.";
@@ -94,11 +103,19 @@ public partial class Models : IDisposable
         finally
         {
             _busy = null;
+            _pending = null;
         }
     }
 
     private Task RunAsync(ModelAction action, string id) =>
-        UpdateAsync($"{action} · {id}", ct => Api.RunAsync(action, id, ct));
+        UpdateAsync($"{action} · {id}", ct =>
+        {
+            if (action == ModelAction.Load)
+            {
+                _pending = new ModelLoad(id, DateTimeOffset.UtcNow);
+            }
+            return Api.RunAsync(action, id, ct);
+        });
 
     private Task ConfigureAsync(ModelOptions options) =>
         UpdateAsync("Saving settings", ct => Api.ConfigureAsync(options, ct));
