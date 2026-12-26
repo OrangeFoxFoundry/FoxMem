@@ -58,9 +58,15 @@ internal sealed class Launcher : Form
         layout.Controls.Add(actions);
         layout.Controls.Add(Heading("Chat and memory"));
         layout.Controls.Add(_models);
-        AddFile("llama-server", _server, _settings.Server, "llama-server.exe");
-        AddFile("Chat GGUF (optional)", _chat, _settings.Chat, "*.gguf");
-        AddFile("Nomic embeddings", _embeddings, _settings.Embeddings, "*.gguf");
+        AddFile("llama-server", _server, _settings.Server, "llama-server.exe",
+            "Runs models on this computer. Part of llama.cpp, a free open source project. " +
+            "The win-vulkan-x64 file suits most graphics cards.",
+            "https://github.com/ggml-org/llama.cpp/releases");
+        AddFile("Chat GGUF (optional)", _chat, _settings.Chat, "*.gguf",
+            "The model you talk to. Leave this blank to download one later in FoxMem.");
+        AddFile("Nomic embeddings", _embeddings, _settings.Embeddings, "*.gguf",
+            "A small model that helps FoxMem find related memories. Choose the f16 file.",
+            "https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF/tree/main");
         layout.Controls.Add(_files);
         layout.Controls.Add(_learn);
         layout.Controls.Add(_restart);
@@ -115,7 +121,8 @@ internal sealed class Launcher : Form
         Margin = new Padding(3, 12, 3, 6)
     };
 
-    private void AddFile(string title, TextBox field, string value, string pattern)
+    private void AddFile(string title, TextBox field, string value, string pattern, string help,
+        string? source = null)
     {
         field.Width = 285;
         field.Text = value;
@@ -133,6 +140,33 @@ internal sealed class Launcher : Form
         _files.Controls.Add(new Label { Text = title, AutoSize = true, Anchor = AnchorStyles.Left });
         _files.Controls.Add(field);
         _files.Controls.Add(browse);
+
+        const string link = "Download page";
+        var note = new LinkLabel
+        {
+            Text = source == null ? help : $"{help} {link}",
+            LinkArea = source == null ? new LinkArea(0, 0) : new LinkArea(help.Length + 1, link.Length),
+            AutoSize = true,
+            MaximumSize = new Size(380, 0),
+            Margin = new Padding(3, 0, 3, 10)
+        };
+        note.LinkClicked += (_, _) => OpenSource(source!);
+        // An empty first cell lines the note up with the file box.
+        _files.Controls.Add(new Label { AutoSize = true });
+        _files.Controls.Add(note);
+        _files.SetColumnSpan(note, 2);
+    }
+
+    private void OpenSource(string url)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
+        }
+        catch (Exception)
+        {
+            _status.Text = $"Open {url} in your browser.";
+        }
     }
 
     private void SavePreference(object? sender, EventArgs args)

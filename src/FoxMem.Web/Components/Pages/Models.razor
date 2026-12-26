@@ -63,6 +63,13 @@
             @if (_discover)
             {
                 <p>Downloads come from Hugging Face. FoxMem checks the file size and SHA-256 before adding a model.</p>
+                <details class="model-sources">
+                    <summary>Where do these come from?</summary>
+                    <p>Alibaba's Qwen team makes the Qwen3 models and publishes them in its own Hugging Face account.
+                        Anyone can share models on Hugging Face, so check who published a file before you import one yourself.</p>
+                    <p>Models run on this computer using llama-server, part of the open source llama.cpp project.
+                        Despite its name, it is not limited to Meta's Llama models.</p>
+                </details>
                 @if (_hardware == null)
                 {
                     <p class="muted">Select Check my hardware to see which models suit this computer. The result stays on this computer.</p>

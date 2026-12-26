@@ -7,11 +7,31 @@ This x64 preview uses a desktop launcher to run FoxMem locally. The installer in
 1. Close the development launcher and any previous copy. Before trying a preview on existing data, stop all FoxMem services and back up the data folder, including any SQLite sidecar files.
 2. Use a reviewed installer from [FoxMem Releases](https://github.com/OrangeFoxFoundry/FoxMem/releases) when available. The preview is unsigned. Verify the source before running it and respect Windows security policy.
 3. Run `OrangeFoxFoundry.FoxMem-win-Setup.exe` under your usual Windows account. Open FoxMem from the Start menu if necessary. The launcher opens the memory browser at `http://127.0.0.1:5001/`. Minimise the launcher to keep it running. Closing it stops the services it started. If the launcher crashes, Windows stops them.
-4. To enable chat, select **Start local models with FoxMem**. Browse to a trusted copy of `llama-server.exe` and a 768-dimensional Nomic Embed Text v1.5 GGUF. Choose an existing chat GGUF or leave it blank to download one later. Select **Suggest new memories from chat** if wanted. Click **Save and restart services**. Stop any existing servers on ports 8080 and 8081 first.
+4. To enable chat, select **Start local models with FoxMem**. Browse to a trusted copy of `llama-server.exe` and a 768-dimensional Nomic Embed Text v1.5 GGUF. [Getting the files](#getting-the-files) explains where to find them. Choose an existing chat GGUF or leave it blank to download one later. Select **Suggest new memories from chat** if wanted. Click **Save and restart services**. Stop any existing servers on ports 8080 and 8081 first.
 
 Only select executables you trust. The launcher runs the selected executable as your Windows user. The installer contains no inference binaries or model weights. The launcher can prefill paths from the three FOXMEM model environment variables used by Start-FoxMem.ps1. If a model fails to load, untick the models option and restart the services to return to the memory browser.
 
 Use the launcher on a trusted, single-user machine. Other processes on the machine can reach the local web interface. Keep ports 5000 and 5001 on loopback. The desktop app shares the PowerShell launcher's DPAPI key file and the API's database selection. It stores launcher preferences separately in `%LOCALAPPDATA%\FoxMem\Launcher\desktop.local.json`. Existing legacy Engram data and an explicit database path still take precedence according to the API. Do not put data or models in the application installation folder.
+
+## Getting the files
+
+FoxMem does not include the program that runs models, or the models themselves. The launcher links to the llama.cpp and Nomic pages.
+
+| File | Where to get it |
+| --- | --- |
+| `llama-server.exe` | [llama.cpp releases](https://github.com/ggml-org/llama.cpp/releases). Pick a zip from the table below and extract all of it, because `llama-server.exe` needs the files beside it |
+| Chat model | **Discover** in FoxMem, or your own GGUF |
+| Nomic Embed Text v1.5 | [Nomic's Hugging Face page](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF/tree/main). Download `nomic-embed-text-v1.5.f16.gguf`, about 274 MB |
+
+Names of the llama.cpp files start with `llama-` and a build number.
+
+| Your computer | File name ends with |
+| --- | --- |
+| Most AMD, NVIDIA and Intel graphics | `bin-win-vulkan-x64.zip` |
+| NVIDIA, usually faster | `bin-win-cuda-<version>-x64.zip`. Extract the `cudart` zip with the same version into the same folder |
+| No supported graphics | `bin-win-cpu-x64.zip` |
+
+llama.cpp is a free open source project that runs many kinds of model. Despite its name, it is not limited to Meta's Llama models. Hugging Face hosts models that anyone can upload, so check who published a file before you use it. The models in **Discover** come from Qwen's own account.
 
 ## Logs
 

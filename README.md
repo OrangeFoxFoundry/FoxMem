@@ -34,9 +34,11 @@ The [Windows x64 preview](docs/Windows.md) includes the desktop launcher, web in
 
 | File | What it does |
 | --- | --- |
-| `llama-server.exe` from llama.cpp | Runs the two models locally |
+| `llama-server.exe` from [llama.cpp](https://github.com/ggml-org/llama.cpp/releases) | Runs the two models locally |
 | Qwen3 chat model in GGUF format | Answers messages and proposes memories |
-| Nomic Embed Text v1.5 GGUF, 768 dimensions | Finds memories even when you phrase a question differently |
+| [Nomic Embed Text v1.5](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF/tree/main) GGUF, 768 dimensions | Finds memories even when you phrase a question differently |
+
+The [Windows guide](docs/Windows.md#getting-the-files) explains which download suits your computer. You can leave the chat model blank and download one in FoxMem.
 
 In the launcher, select **Start local models with FoxMem**, choose the files and tick **Suggest new memories from chat**. Select **Save and restart services**.
 
