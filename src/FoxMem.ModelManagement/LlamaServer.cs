@@ -39,7 +39,7 @@ internal sealed class LlamaServer : IDisposable
         _client.DefaultRequestHeaders.Authorization = new("Bearer", ApiKey);
     }
 
-    private ProcessStartInfo CreateStartInfo()
+    internal ProcessStartInfo CreateStartInfo()
     {
         var info = new ProcessStartInfo(_executable)
         {
@@ -51,6 +51,9 @@ internal sealed class LlamaServer : IDisposable
         {
             info.Environment.Remove(key);
         }
+        // Memory-mapped loading slows to a crawl on hard disks once a large model fills the free RAM.
+        // Older builds ignore an unknown variable but reject an unknown argument.
+        info.Environment.TryAdd("LLAMA_ARG_LOAD_MODE", "none");
         return info;
     }
 

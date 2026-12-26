@@ -27,6 +27,14 @@ public sealed class ModelStartupTests
     }
 
     [Fact]
+    public void AvoidsMemoryMappingUnlessConfigured()
+    {
+        using var server = new LlamaServer("llama-server.exe");
+        var expected = Environment.GetEnvironmentVariable("LLAMA_ARG_LOAD_MODE") ?? "none";
+        Assert.Equal(expected, server.CreateStartInfo().Environment["LLAMA_ARG_LOAD_MODE"]);
+    }
+
+    [Fact]
     public async Task FailedStartupRemainsVisibleAfterRefresh()
     {
         var folder = Directory.CreateTempSubdirectory();
