@@ -141,8 +141,7 @@ public static class FoxMemServiceCollectionExtensions
         var server = configuration["FoxMem:Models:Server"];
         if (!string.IsNullOrWhiteSpace(server))
         {
-            var folder = configuration["FoxMem:Models:Folder"] ??
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FoxMem", "Models");
+            var folder = configuration["FoxMem:Models:Folder"] ?? ModelLibrary.DefaultFolder;
             services.AddSingleton(_ => new ModelLibrary(folder, configuration["FoxMem:Models:Chat"]));
             services.AddSingleton(sp => new ModelRuntime(sp.GetRequiredService<ModelLibrary>(), server));
             services.AddSingleton(sp => new ModelDownloads(sp.GetRequiredService<ModelLibrary>(),

@@ -12,6 +12,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\FoxMem.ModelManagement\FoxMem.ModelManagement.csproj" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
 </Project>

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using FoxMem.ModelManagement;
 using Velopack;
 using Velopack.Sources;
 
@@ -25,6 +26,20 @@ internal sealed class Launcher : Form
     private readonly TextBox _chat = new();
     private readonly TextBox _embeddings = new();
     private readonly TableLayoutPanel _files = new() { AutoSize = true, ColumnCount = 3 };
+    private readonly FlowLayoutPanel _setup = new()
+    {
+        AutoSize = true,
+        FlowDirection = FlowDirection.TopDown,
+        WrapContents = false,
+        Margin = new Padding(0)
+    };
+    private readonly ProgressBar _progress = new() { Width = 500, Visible = false, AccessibleName = "Download progress" };
+    private readonly Button _setUp = new() { Text = "Set up chat", AutoSize = true, Enabled = false };
+    private readonly Button _pause = new() { Text = "Pause download", AutoSize = true, Visible = false };
+    private readonly Button _browse = new() { Text = "Just browse memories", AutoSize = true, Enabled = false };
+    private readonly LinkLabel _manualLink = new() { AutoSize = true, Margin = new Padding(3, 6, 3, 6) };
+    private CancellationTokenSource? _download;
+    private bool _manual;
     private LauncherSettings _settings = LauncherSettings.Load();
     private UpdateInfo? _available;
     private bool _starting;
@@ -57,10 +72,26 @@ internal sealed class Launcher : Form
         actions.Controls.AddRange([_open, _logs]);
         layout.Controls.Add(actions);
         layout.Controls.Add(Heading("Chat and memory"));
+        _setup.Controls.Add(new Label
+        {
+            AutoSize = true,
+            MaximumSize = new Size(510, 0),
+            Text = "Chat with an AI model that runs on this computer. FoxMem will download a small search model " +
+                $"({EmbeddingModel.Download.Bytes / 1e6:N0} MB) from Hugging Face, then help you choose a chat model."
+        });
+        _setup.Controls.Add(_progress);
+        var choices = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
+        choices.Controls.AddRange([_setUp, _pause, _browse]);
+        _setup.Controls.Add(choices);
+        layout.Controls.Add(_setup);
         layout.Controls.Add(_models);
+        var included = File.Exists(LauncherSettings.IncludedServer);
+        _server.PlaceholderText = included ? "Included with FoxMem" : "";
+        _embeddings.PlaceholderText = included ? "Downloaded by Set up chat" : "";
         AddFile("llama-server", _server, _settings.Server, "llama-server.exe",
             "Runs models on this computer. Part of llama.cpp, a free open source project. " +
-            "The win-vulkan-x64 file suits most graphics cards.",
+            (included ? "Leave this blank unless you need a different build."
+                : "The win-vulkan-x64 file suits most graphics cards."),
             "https://github.com/ggml-org/llama.cpp/releases");
         AddFile("Chat GGUF (optional)", _chat, _settings.Chat, "*.gguf",
             "The model you talk to. Leave this blank to download one later in FoxMem.");
@@ -69,6 +100,7 @@ internal sealed class Launcher : Form
             "https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF/tree/main");
         layout.Controls.Add(_files);
         layout.Controls.Add(_learn);
+        layout.Controls.Add(_manualLink);
         layout.Controls.Add(_restart);
         layout.Controls.Add(Heading("Updates"));
         layout.Controls.Add(_automatic);
@@ -85,9 +117,20 @@ internal sealed class Launcher : Form
 
         _automatic.Checked = _settings.CheckOnStartup;
         _models.Checked = _settings.StartModels;
-        _learn.Checked = _settings.Learn;
-        _files.Enabled = _learn.Enabled = _models.Checked;
-        _models.CheckedChanged += (_, _) => _files.Enabled = _learn.Enabled = _models.Checked;
+        // Suggestions still need approval, so new users start with them on.
+        _learn.Checked = _settings.Learn || _settings.NeedsSetup;
+        ShowChatOptions();
+        _models.CheckedChanged += (_, _) => ShowChatOptions();
+        _manualLink.LinkClicked += (_, _) =>
+        {
+            _manual = !_manual;
+            // Someone with files to choose wants to use them, so do not greet them with disabled boxes.
+            _models.Checked |= _manual && _settings.NeedsSetup;
+            ShowChatOptions();
+        };
+        _setUp.Click += async (_, _) => await SetUpAsync();
+        _pause.Click += (_, _) => _download?.Cancel();
+        _browse.Click += (_, _) => BrowseOnly();
         _automatic.CheckedChanged += SavePreference;
         _open.Click += (_, _) => OpenBrowser();
         _logs.Click += (_, _) => OpenLogs();
@@ -169,6 +212,113 @@ internal sealed class Launcher : Form
         }
     }
 
+    /// <summary>Keeps file paths out of sight unless the user asks for them or FoxMem cannot set up chat itself.</summary>
+    private void ShowChatOptions()
+    {
+        var guided = _settings.NeedsSetup && !_manual;
+        _setup.Visible = guided;
+        _models.Visible = _restart.Visible = !guided;
+        _files.Visible = _manual || !File.Exists(LauncherSettings.IncludedServer);
+        _files.Enabled = _models.Checked;
+        _learn.Enabled = guided || _models.Checked;
+        _browse.Visible = _download == null && !_settings.BrowseOnly;
+        _progress.Visible = _pause.Visible = _download != null;
+        _setUp.Visible = _manualLink.Enabled = _download == null;
+        _manualLink.Visible = File.Exists(LauncherSettings.IncludedServer);
+        _manualLink.Text = _manual ? "Hide model files"
+            : _settings.NeedsSetup ? "I already have model files" : "Choose model files";
+    }
+
+    private void BrowseOnly()
+    {
+        try
+        {
+            var changed = _settings with { BrowseOnly = true };
+            changed.Save();
+            _settings = changed;
+        }
+        catch (Exception error)
+        {
+            _status.Text = error.Message;
+        }
+
+        ShowChatOptions();
+        OpenBrowser();
+    }
+
+    private async Task SetUpAsync()
+    {
+        if (_starting || _downloading || _download != null)
+        {
+            return;
+        }
+
+        using var download = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
+        _download = download;
+        _install.Enabled = false;
+        ShowChatOptions();
+        var ready = false;
+        try
+        {
+            if (!File.Exists(_settings.EmbeddingsPath) && !File.Exists(EmbeddingModel.DefaultPath))
+            {
+                await DownloadSearchModelAsync(download.Token);
+            }
+
+            ready = true;
+        }
+        catch (OperationCanceledException) when (download.IsCancellationRequested)
+        {
+            _status.Text = "Download paused. Select Set up chat to continue.";
+        }
+        catch (Exception error)
+        {
+            _status.Text = error is InvalidDataException ? "The download was damaged. Select Set up chat to try again."
+                : "Download interrupted. Check your connection and disk space, then select Set up chat to continue.";
+        }
+        finally
+        {
+            _download = null;
+        }
+
+        if (_closing.IsCancellationRequested)
+        {
+            return;
+        }
+
+        _install.Enabled = true;
+        if (ready)
+        {
+            // Keep any files the user already chose, and leave the rest blank to use the included ones.
+            _server.Text = File.Exists(_settings.Server) ? _settings.Server : "";
+            _embeddings.Text = File.Exists(_settings.Embeddings) ? _settings.Embeddings : "";
+            _models.Checked = true;
+            await StartAsync(true, "setup");
+        }
+
+        ShowChatOptions();
+    }
+
+    private async Task DownloadSearchModelAsync(CancellationToken token)
+    {
+        var path = EmbeddingModel.DefaultPath;
+        var partial = EmbeddingModel.Partial(path);
+        var total = EmbeddingModel.Download.Bytes;
+        using var client = new HttpClient(new HttpClientHandler { UseCookies = false });
+        var task = EmbeddingModel.DownloadAsync(client, path, token);
+        while (!task.IsCompleted)
+        {
+            var file = new FileInfo(partial);
+            var bytes = file.Exists ? file.Length : 0;
+            _progress.Value = (int)Math.Min(100, 100 * bytes / total);
+            _status.Text = bytes < total ? $"Downloading the search model: {bytes / 1e6:N0} of {total / 1e6:N0} MB"
+                : "Checking the download...";
+            await Task.WhenAny(task, Task.Delay(500, CancellationToken.None));
+        }
+
+        await task;
+    }
+
     private void SavePreference(object? sender, EventArgs args)
     {
         try
@@ -186,15 +336,15 @@ internal sealed class Launcher : Form
         }
     }
 
-    private void OpenBrowser()
+    private void OpenBrowser(string page = "")
     {
         try
         {
-            Process.Start(new ProcessStartInfo(LocalServices.Home) { UseShellExecute = true })?.Dispose();
+            Process.Start(new ProcessStartInfo(LocalServices.Home + page) { UseShellExecute = true })?.Dispose();
         }
         catch (Exception)
         {
-            _status.Text = $"Open {LocalServices.Home} in your browser.";
+            _status.Text = $"Open {LocalServices.Home + page} in your browser.";
         }
     }
 
@@ -226,11 +376,11 @@ internal sealed class Launcher : Form
         }
     }
 
-    private async Task StartAsync(bool save)
+    private async Task StartAsync(bool save, string page = "")
     {
         _starting = true;
         _monitor.Stop();
-        _install.Enabled = _restart.Enabled = _open.Enabled = false;
+        _install.Enabled = _restart.Enabled = _open.Enabled = _setUp.Enabled = _browse.Enabled = false;
         try
         {
             if (!StopServices())
@@ -259,9 +409,21 @@ internal sealed class Launcher : Form
             }
 
             _monitor.Start();
-            _open.Enabled = true;
-            _status.Text = _settings.StartModels ? "Ready. Choose your chat model in FoxMem." : "Memory browser ready. Local models are off.";
-            OpenBrowser();
+            _open.Enabled = _browse.Enabled = true;
+            var choosing = _settings.NeedsSetup && !_settings.BrowseOnly && !save;
+            _status.Text = _settings.StartModels ? "Ready. Choose your chat model in FoxMem."
+                : choosing ? "FoxMem is ready. Would you like to set up chat?"
+                : "Memory browser ready. Local models are off.";
+            // On first use, leave this window in front so its choices are not hidden behind the browser.
+            if (choosing)
+            {
+                _setUp.Enabled = true;
+                _setUp.Select();
+            }
+            else
+            {
+                OpenBrowser(page);
+            }
         }
         catch (Exception error)
         {
@@ -276,7 +438,8 @@ internal sealed class Launcher : Form
             _starting = false;
             if (!_closing.IsCancellationRequested)
             {
-                _install.Enabled = _restart.Enabled = true;
+                _install.Enabled = _restart.Enabled = _setUp.Enabled = true;
+                ShowChatOptions();
             }
         }
     }
@@ -332,7 +495,7 @@ internal sealed class Launcher : Form
     private async Task InstallAsync()
     {
         var update = _available;
-        if (update == null || _starting || _downloading)
+        if (update == null || _starting || _downloading || _download != null)
         {
             return;
         }
@@ -346,7 +509,7 @@ internal sealed class Launcher : Form
         }
 
         _downloading = true;
-        _restart.Enabled = _install.Enabled = _check.Enabled = false;
+        _restart.Enabled = _setUp.Enabled = _install.Enabled = _check.Enabled = false;
         try
         {
             _news.Text = "Downloading the update...";
@@ -376,7 +539,7 @@ internal sealed class Launcher : Form
             _downloading = false;
             if (!_closing.IsCancellationRequested)
             {
-                _restart.Enabled = _install.Enabled = _check.Enabled = true;
+                _restart.Enabled = _setUp.Enabled = _install.Enabled = _check.Enabled = true;
             }
         }
     }

@@ -31,7 +31,7 @@ public sealed class ModelTransferTests : IDisposable
             content.Headers.ContentRange = new ContentRangeHeaderValue(12, Data.Length - 1, Data.Length);
             return new HttpResponseMessage(HttpStatusCode.PartialContent) { Content = content };
         }));
-        await ModelTransfer.FetchAsync(client, Model, Partial, TestContext.Current.CancellationToken);
+        await ModelTransfer.FetchAsync(client, Model.File, Partial, TestContext.Current.CancellationToken);
         Assert.Equal(Data, File.ReadAllBytes(Partial));
     }
 
@@ -42,7 +42,7 @@ public sealed class ModelTransferTests : IDisposable
         bytes[^1]++;
         using var client = new HttpClient(new DownloadHandler(_ => new() { Content = new ByteArrayContent(bytes) }));
         await Assert.ThrowsAsync<InvalidDataException>(() =>
-            ModelTransfer.FetchAsync(client, Model, Partial, TestContext.Current.CancellationToken));
+            ModelTransfer.FetchAsync(client, Model.File, Partial, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -54,7 +54,7 @@ public sealed class ModelTransferTests : IDisposable
         using var client = new HttpClient(new DownloadHandler(_ =>
             new HttpResponseMessage(HttpStatusCode.PartialContent) { Content = content }));
         await Assert.ThrowsAsync<InvalidDataException>(() =>
-            ModelTransfer.FetchAsync(client, Model, Partial, TestContext.Current.CancellationToken));
+            ModelTransfer.FetchAsync(client, Model.File, Partial, TestContext.Current.CancellationToken));
         Assert.Equal(Data[..20], File.ReadAllBytes(Partial));
     }
 
@@ -96,6 +96,39 @@ public sealed class ModelTransferTests : IDisposable
         File.WriteAllBytes(Path.Combine(chosen, id), Data);
         Assert.Throws<InvalidDataException>(() => downloads.Start(id));
         Assert.Equal(Data, File.ReadAllBytes(Path.Combine(chosen, id)));
+    }
+
+    [Fact]
+    public async Task EmbeddingDownloadResumesAfterAnInterruption()
+    {
+        var path = Path.Combine(_root.FullName, "models", "embedding.gguf");
+        using var offline = new HttpClient(new DownloadHandler(_ => throw new HttpRequestException()));
+        await Assert.ThrowsAsync<HttpRequestException>(() =>
+            EmbeddingModel.DownloadAsync(offline, Model.File, path, TestContext.Current.CancellationToken));
+        Assert.False(File.Exists(path));
+
+        File.WriteAllBytes(EmbeddingModel.Partial(path), Data[..12]);
+        using var client = new HttpClient(new DownloadHandler(request =>
+        {
+            Assert.Equal(12, request.Headers.Range?.Ranges.Single().From);
+            return new HttpResponseMessage { Content = new ByteArrayContent(Data) };
+        }));
+        await EmbeddingModel.DownloadAsync(client, Model.File, path, TestContext.Current.CancellationToken);
+        Assert.Equal(Data, File.ReadAllBytes(path));
+        Assert.False(File.Exists(EmbeddingModel.Partial(path)));
+    }
+
+    [Fact]
+    public async Task EmbeddingDownloadDiscardsADamagedFile()
+    {
+        var path = Path.Combine(_root.FullName, "embedding.gguf");
+        var bytes = Data.ToArray();
+        bytes[^1]++;
+        using var client = new HttpClient(new DownloadHandler(_ => new() { Content = new ByteArrayContent(bytes) }));
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            EmbeddingModel.DownloadAsync(client, Model.File, path, TestContext.Current.CancellationToken));
+        Assert.False(File.Exists(path));
+        Assert.False(File.Exists(EmbeddingModel.Partial(path)));
     }
 
     private sealed class DownloadHandler(Func<HttpRequestMessage, HttpResponseMessage> send) : HttpMessageHandler
