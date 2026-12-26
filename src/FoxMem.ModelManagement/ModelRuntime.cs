@@ -43,7 +43,8 @@ public sealed class ModelRuntime : IDisposable
         _server = new LlamaServer(executable, library.Folder);
     }
 
-    public Task<string[]> DevicesAsync(CancellationToken ct) => _server.DevicesAsync(ct);
+    public async Task<HardwareInfo> HardwareAsync(CancellationToken ct) =>
+        new(await _server.DevicesAsync(ct), GC.GetGCMemoryInfo().TotalAvailableMemoryBytes);
 
     public async Task<IDisposable> AcquireAsync(string? id, CancellationToken ct)
     {
@@ -64,7 +65,8 @@ public sealed class ModelRuntime : IDisposable
             if (id != null)
             {
                 var options = _library.Options;
-                if (id != Active || _loaded?.GpuLayers != options.GpuLayers || _loaded.ContextSize != options.ContextSize)
+                if (id != Active || _loaded == null || _loaded.GpuLayers != options.GpuLayers ||
+                    _loaded.ContextSize != options.ContextSize)
                 {
                     RequireIdle();
                     await LoadAsync(id, options, ct);

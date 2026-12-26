@@ -8,7 +8,7 @@ public partial class Models : IDisposable
 {
     private readonly CancellationTokenSource _stop = new();
     private ModelStatus? _state;
-    private string[]? _devices;
+    private HardwareInfo? _hardware;
     private ModelLoad? _pending;
     private ModelLoad? Loading => _state?.Loading ?? _pending;
     private string? _busy;
@@ -113,7 +113,11 @@ public partial class Models : IDisposable
     private Task SetDefaultAsync(string? id) =>
         UpdateAsync("Saving default model", ct => Api.UpdateOptionsAsync(o => o with { DefaultModel = id }, ct));
 
-    private Task DevicesAsync() => UpdateAsync("Checking devices", async ct => _devices = await Api.DevicesAsync(ct));
+    private Task HardwareAsync() => UpdateAsync("Checking hardware", async ct =>
+    {
+        _hardware = await Api.HardwareAsync(ct);
+        _discover = true;
+    });
 
     private Task ImportAsync() => UpdateAsync("Importing model", async ct =>
     {
@@ -121,6 +125,15 @@ public partial class Models : IDisposable
         _path = "";
         _discover = false;
     });
+
+    private static string Describe(HardwareInfo hardware)
+    {
+        var gpus = hardware.Gpus.Select(gpu => $"{gpu.Name} ({(gpu.Shared ? "shares system RAM" : Memory(gpu.Bytes))})");
+        return string.Join(" · ", [.. gpus.DefaultIfEmpty("llama-server found no GPU"), $"{Memory(hardware.Ram)} RAM"]);
+    }
+
+    // Memory is sold in binary gigabytes, unlike the file sizes below.
+    private static string Memory(long bytes) => $"{bytes / (double)(1L << 30):0} GB";
 
     private static string Size(long bytes) => bytes >= 1_000_000_000
         ? $"{bytes / 1e9:0.00} GB" : $"{bytes / 1e6:0.#} MB";

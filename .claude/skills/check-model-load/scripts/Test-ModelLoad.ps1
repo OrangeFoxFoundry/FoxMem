@@ -4,7 +4,7 @@ param(
     [string]$LlamaServer = $env:FOXMEM_LLAMA_SERVER,
     [string]$Model = $env:FOXMEM_CHAT_MODEL,
     [ValidateRange(512, 131072)][int]$ContextSize = 8192,
-    [ValidateRange(0, 999)][int]$GpuLayers = 99,
+    [ValidateRange(-1, 999)][int]$GpuLayers = -1,
     [ValidateSet('none', 'mmap', 'auto', 'dio')][string]$LoadMode = 'none',
     [ValidateRange(1024, 65535)][int]$Port = 8090,
     [ValidateRange(10, 600)][int]$TimeoutSeconds = 180
@@ -47,7 +47,15 @@ function Get-LoadSample {
     }
 }
 
-Write-Host "Loading $(Split-Path -Leaf $Model) with load mode $LoadMode, context $ContextSize, GPU layers $GpuLayers"
+$arguments = @('--model', ('"' + $Model + '"'), '--alias', 'load-check',
+    '--host', '127.0.0.1', '--port', $Port, '--parallel', '1', '--ctx-size', $ContextSize)
+$layers = 'automatic'
+if ($GpuLayers -ge 0) {
+    $layers = $GpuLayers
+    $arguments += '--n-gpu-layers', $GpuLayers
+}
+
+Write-Host "Loading $(Split-Path -Leaf $Model) with load mode $LoadMode, context $ContextSize, GPU layers $layers"
 $previous = $env:LLAMA_ARG_LOAD_MODE
 $timer = [Diagnostics.Stopwatch]::StartNew()
 try {
@@ -55,9 +63,7 @@ try {
     try {
         $process = Start-Process -FilePath $LlamaServer -WorkingDirectory (Split-Path -Parent $LlamaServer) `
             -WindowStyle Hidden -PassThru -RedirectStandardError $log -RedirectStandardOutput "$log.out" `
-            -ArgumentList @('--model', ('"' + $Model + '"'), '--alias', 'load-check',
-                '--host', '127.0.0.1', '--port', $Port, '--parallel', '1',
-                '--ctx-size', $ContextSize, '--n-gpu-layers', $GpuLayers)
+            -ArgumentList $arguments
         # Reading Handle keeps ExitCode available after the process ends.
         $null = $process.Handle
     }

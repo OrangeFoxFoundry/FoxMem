@@ -9,7 +9,7 @@ public sealed class ModelTransferTests : IDisposable
 {
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory();
     private static readonly byte[] Data = [.. "GGUF"u8, .. Enumerable.Range(0, 128).Select(i => (byte)i)];
-    private static readonly ModelDownload Model = new("sample", "test", Data.Length, "revision",
+    private static readonly ModelDownload Model = new("sample", "test", Data.Length, 1, "revision",
         Convert.ToHexString(SHA256.HashData(Data)));
     private string Partial => Path.Combine(_root.FullName, "test.part");
 
