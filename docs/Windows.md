@@ -46,8 +46,8 @@ py -3 packaging/windows/build.py 0.0.1
 
 The build creates `artifacts/windows/0.0.1/`. Move an earlier output folder aside before reusing a local test version. The build matches the vpk tool version to the desktop project. It checks the package contents, produces SHA256SUMS.txt and includes runtime notices and package attribution. Review all notices and redistribution terms when changing dependencies.
 
-1. Test the pull request's **Windows installer** workflow. Download the **foxmem-win-x64** artifact and try the installer in a clean Windows VM. Pull requests have read-only access.
-2. After review and merge, go to **Actions > Windows installer > Run workflow**. Select main and a new three-part version, for example `0.1.0`. Leave the draft box clear for a test build.
+1. Pull requests compile the desktop launcher but do not build the installer. Before merging a change to the desktop launcher or packaging, go to **Actions > Windows installer > Run workflow** and select its branch. Download the **foxmem-win-x64** artifact and try the installer in a clean Windows VM.
+2. After review and merge, run the workflow again. Select main and a new three-part version, for example `0.1.0`. Leave the draft box clear for a test build.
 3. To prepare a release, run on main with **Create a draft GitHub Release from main** selected. Only the draft job gets write access. This job creates a draft with the installer, the full nupkg, releases.win.json and SHA256SUMS.txt. Check the target commit, verify the checksums and test the exact draft installer before publishing. Preserve all asset names. Never republish a version or point an existing tag elsewhere.
 4. Edit the release notes. Publish manually once the build has passed review. Drafts and prereleases are excluded from the normal client feed. The first live update test requires an older installation and a newer public stable release. Test in a VM first.
 
