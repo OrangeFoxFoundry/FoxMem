@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -61,7 +62,7 @@ public sealed class ChatApiClient
             .DistinctBy(m => m.Id, StringComparer.Ordinal).ToArray();
     }
 
-    public async IAsyncEnumerable<string> StreamAsync(string model, string modelName,
+    public async IAsyncEnumerable<ChatReplyChunk> StreamAsync(string model, string modelName,
         IReadOnlyList<ChatMessageDto> messages, bool retrieveMemory, bool learnMemory,
         [EnumeratorCancellation] CancellationToken ct = default)
     {
@@ -85,13 +86,31 @@ public sealed class ChatApiClient
         };
         request.Headers.Add("X-FoxMem-Retrieve", retrieveMemory ? "true" : "false");
         request.Headers.Add("X-FoxMem-Learn", learnMemory ? "true" : "false");
+        request.Headers.Add("X-FoxMem-Trim", "true");
         using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
         if (!response.IsSuccessStatusCode)
         {
+            if (response.StatusCode == HttpStatusCode.RequestEntityTooLarge)
+            {
+                throw new ChatContextException("The last message is too long for the model's context size. " +
+                    "Increase the context size on the Models page and retry, or start a new chat.");
+            }
+            if (response.StatusCode == HttpStatusCode.BadRequest && await IsContextErrorAsync(response, token))
+            {
+                throw new ChatContextException("This conversation is too long for the model's context size. " +
+                    "Increase the context size on the Models page and retry, or start a new chat.");
+            }
+
             // Do not expose arbitrary upstream error bodies in the UI.
             throw new HttpRequestException(
                 $"Chat provider returned HTTP {(int)response.StatusCode}. Check the model, context size and service logs.",
                 null, response.StatusCode);
+        }
+
+        if (response.Headers.TryGetValues("X-FoxMem-Omitted-Messages", out var values) &&
+            int.TryParse(values.FirstOrDefault(), out var omitted) && omitted > 0)
+        {
+            yield return new ChatReplyChunk("", OmittedMessages: omitted);
         }
 
         // Some compatible providers return a single JSON completion despite stream=true.
@@ -107,7 +126,7 @@ public sealed class ChatApiClient
                 message.TryGetProperty("content", out var content) &&
                 content.ValueKind == JsonValueKind.String)
             {
-                yield return content.GetString() ?? "";
+                yield return new ChatReplyChunk(content.GetString() ?? "", ReachedLimit: ReachedLimit(choices[0]));
                 yield break;
             }
             throw new InvalidDataException("The provider returned no text completion.");
@@ -159,7 +178,12 @@ public sealed class ChatApiClient
                 delta.TryGetProperty("content", out var content) &&
                 content.ValueKind == JsonValueKind.String)
             {
-                yield return content.GetString() ?? "";
+                yield return new ChatReplyChunk(content.GetString() ?? "");
+            }
+
+            if (ReachedLimit(choice))
+            {
+                yield return new ChatReplyChunk("", ReachedLimit: true);
             }
 
             if (choice.TryGetProperty("finish_reason", out var reason) && reason.ValueKind == JsonValueKind.String)
@@ -171,6 +195,26 @@ public sealed class ChatApiClient
         if (!finished)
         {
             throw new IOException("The response stream ended before completion.");
+        }
+    }
+
+    private static bool ReachedLimit(JsonElement choice) =>
+        choice.TryGetProperty("finish_reason", out var reason) && reason.ValueKind == JsonValueKind.String &&
+        reason.ValueEquals("length");
+
+    private static async Task<bool> IsContextErrorAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+            return json.RootElement.ValueKind == JsonValueKind.Object &&
+                json.RootElement.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.Object &&
+                error.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String &&
+                type.ValueEquals("exceed_context_size_error");
+        }
+        catch (JsonException)
+        {
+            return false;
         }
     }
 

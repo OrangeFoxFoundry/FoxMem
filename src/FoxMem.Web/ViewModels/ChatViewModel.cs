@@ -31,6 +31,8 @@ public sealed class ChatViewModel
     public string? ProviderError { get; private set; }
     public string? Status { get; private set; }
     public string CurrentResponse { get; private set; } = "";
+    /// <summary>How many of the oldest messages were not sent for the latest reply. This is not saved.</summary>
+    public int OmittedMessages { get; private set; }
     public bool HasUnansweredPrompt => Messages.LastOrDefault()?.Role == "user";
     public string CurrentModel => ActiveSession?.Model ?? SelectedModel;
     public bool HasModel => Models.Any(m => m.Id == CurrentModel);
@@ -108,6 +110,7 @@ public sealed class ChatViewModel
         ActiveSession = null;
         Messages.Clear();
         CurrentResponse = "";
+        OmittedMessages = 0;
         Draft = "";
         Error = null;
         Status = null;
@@ -123,6 +126,7 @@ public sealed class ChatViewModel
         Messages.AddRange(detail.Messages);
         Draft = "";
         CurrentResponse = "";
+        OmittedMessages = 0;
     }
 
     public Task ChangeModelAsync(string model) => RunAsync(async () =>
@@ -167,6 +171,7 @@ public sealed class ChatViewModel
         Messages.Clear();
         Draft = "";
         CurrentResponse = "";
+        OmittedMessages = 0;
         await RefreshSessionsAsync();
     });
 
@@ -216,7 +221,9 @@ public sealed class ChatViewModel
         var session = ActiveSession!;
         var response = new StringBuilder();
         bool partial = false;
+        bool reachedLimit = false;
         CurrentResponse = "";
+        OmittedMessages = 0;
         var name = Models.FirstOrDefault(m => m.Id == session.Model)?.Name ?? session.Model;
         if (name.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase))
         {
@@ -229,15 +236,20 @@ public sealed class ChatViewModel
         try
         {
             await render();
-            // No silent truncation: providers can return a context-limit error.
             await foreach (var chunk in _api.StreamAsync(session.Model, name, Messages.ToArray(),
                 RetrieveMemory, LearnMemory, cts.Token))
             {
-                if (response.Length + chunk.Length > 262144)
+                if (chunk.OmittedMessages > 0)
+                {
+                    OmittedMessages = chunk.OmittedMessages;
+                    await render();
+                }
+                reachedLimit |= chunk.ReachedLimit;
+                if (response.Length + chunk.Text.Length > 262144)
                 {
                     throw new InvalidDataException("The response exceeded the storage limit.");
                 }
-                response.Append(chunk);
+                response.Append(chunk.Text);
                 if (lastRender.ElapsedMilliseconds >= 60)
                 {
                     CurrentResponse = response.ToString();
@@ -267,13 +279,21 @@ public sealed class ChatViewModel
         {
             if (Error is null && Status is null)
             {
-                Error = "The model produced no visible text. Retry the last message.";
+                Error = reachedLimit
+                    ? "The model reached its length limit before writing a reply. Increase the context size or retry."
+                    : "The model produced no visible text. Retry the last message.";
             }
 
             CurrentResponse = "";
         }
         else
         {
+            if (reachedLimit)
+            {
+                partial = true;
+                Status ??= "The reply was cut off because it reached the length limit.";
+            }
+
             // Use a fresh timeout so that stopping the stream doesn't cancel persistence.
             using var saveTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             var saved = await _api.AppendAsync(session.Id, Messages.Count,
@@ -320,10 +340,12 @@ public sealed class ChatViewModel
     }
 
     private static bool IsExpected(Exception ex) =>
-        ex is HttpRequestException or IOException or InvalidDataException or System.Text.Json.JsonException or OperationCanceledException;
+        ex is HttpRequestException or IOException or InvalidDataException or System.Text.Json.JsonException
+            or OperationCanceledException or ChatContextException;
 
     private static string Describe(Exception ex) => ex switch
     {
+        ChatContextException => ex.Message,
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.Conflict } =>
             "This chat changed in another tab. Refresh before continuing.",
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.Unauthorized } =>

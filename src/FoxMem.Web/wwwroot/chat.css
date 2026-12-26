@@ -98,6 +98,8 @@
 .chat-empty p { max-width: 480px; color: var(--muted); }
 .chat-starters { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .chat-message { max-width: 840px; margin: 0 auto 24px; min-width: 0; }
+.chat-divider { max-width: 840px; margin: 0 auto 24px; display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 11px; }
+.chat-divider::before, .chat-divider::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
 .chat-user { max-width: min(80%, 660px); margin-right: 0; padding: 13px 16px; border-radius: 14px 14px 4px 14px; background: var(--surface-hover); border: 1px solid var(--border); }
 .chat-assistant { padding: 5px 0; }
 .chat-message-meta { display: flex; align-items: center; gap: 10px; font-size: 12px; margin-bottom: 8px; }
