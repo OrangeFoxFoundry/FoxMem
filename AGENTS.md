@@ -16,6 +16,7 @@ dotnet format whitespace --folder . --verify-no-changes
 - The Windows desktop launcher is not in `FoxMem.slnx`. After changing it, also run `dotnet build src/FoxMem.Desktop/FoxMem.Desktop.csproj --configuration Release -p:EnableSourceLink=false`.
 - `Start-FoxMem.ps1` builds and runs Debug. Use Release for checks so a running copy does not lock the output.
 - Tests must not need a model, a GPU or the network.
+- After changing `packaging/windows`, also run `python -m unittest discover packaging/windows`.
 
 ## Layout
 
@@ -28,7 +29,7 @@ dotnet format whitespace --folder . --verify-no-changes
 | `FoxMem.ModelManagement` | Model library, downloads and the managed chat `llama-server` |
 | `FoxMem.Api` | HTTP API, background workers and dependency injection |
 | `FoxMem.Web` | Blazor interface. Reaches data through the API |
-| `FoxMem.Desktop` | Windows launcher |
+| `FoxMem.Desktop` | Windows launcher. Downloads the embedding model during setup |
 
 The API and the web interface run as separate processes. A change to an API response usually needs a matching change in `FoxMem.Web`.
 
@@ -51,7 +52,7 @@ The API and the web interface run as separate processes. A change to an API resp
 - Check free RAM, disk read speed and free GPU memory before changing context size or GPU layers. A slow load is not always a GPU problem.
 - To separate a FoxMem fault from a `llama-server` fault, use the `check-model-load` skill in `.claude/skills`. It runs the same load on a spare port and records disk speed and free RAM.
 - FoxMem stops a load after three minutes. It turns off memory mapping unless `LLAMA_ARG_LOAD_MODE` is set, because mapping a large model from a hard disk can stall once free RAM runs out.
-- Check `llama-server --help` before adding an argument. Names change between builds and unknown arguments stop it starting.
+- Check `llama-server --help` before adding an argument. Names change between builds and unknown arguments stop it starting. Add new ones to `OPTIONS` in `packaging/windows/engine.py`, which checks the build that the installer includes.
 
 ## Boundaries
 

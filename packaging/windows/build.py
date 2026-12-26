@@ -12,6 +12,8 @@ import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
 
+from engine import add_engine
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 PACKAGE = "OrangeFoxFoundry.FoxMem"
@@ -70,6 +72,7 @@ def verify(releases, version):
         required = ["FoxMem.exe", "Velopack.dll", "Api/FoxMem.Api.exe", "Web/FoxMem.Web.exe",
                     "Api/FoxMem.ModelManagement.dll", "Web/FoxMem.ModelManagement.dll", "Web/wwwroot/models.css",
                     "Api/e_sqlite3.dll", "Web/wwwroot/app.css", "Web/wwwroot/_framework/blazor.web.js",
+                    "Engine/llama-server.exe", "Engine/ggml-vulkan.dll", "Notices/llama.cpp-LICENSES.txt",
                     "LICENSE.txt", "Notices/Dependencies.txt", "Notices/Velopack-LICENSE.txt"]
         for folder in ("", "Api/", "Web/"):
             required.extend(folder + file for file in ["coreclr.dll", "hostfxr.dll"])
@@ -106,13 +109,16 @@ def build(version):
                 "-m:1", "-p:EnableSourceLink=false", f"-p:Version={version}", "-p:NuGetAuditMode=all",
                 "-warnaserror:NU1903,NU1904", "-p:DebugType=None", "-o", stage / subdir)
         add_notices(stage)
+        add_engine(stage, work)
         if os.name == "nt":
             run(stage / "FoxMem.exe", "--smoke-test", timeout=180)
 
         command = [tools / "vpk.exe"] if os.name == "nt" else [tools / "vpk", "[win]"]
         run(*command, "pack", "--packId", PACKAGE, "--packTitle", "FoxMem", "--packAuthors", "Orange Fox Foundry",
             "--packVersion", version, "--packDir", stage, "--outputDir", releases, "--mainExe", "FoxMem.exe",
-            "--runtime", "win-x64", "--channel", "win", "--delta", "None", "--icon", DESKTOP / "FoxMem.ico")
+            "--runtime", "win-x64", "--channel", "win", "--delta", "None",
+            # llama-server needs this. Setup gets it from Microsoft if the computer does not have it.
+            "--framework", "vcredist145-x64", "--icon", DESKTOP / "FoxMem.ico")
 
         assets = verify(releases, version)
         final = work / "verified"

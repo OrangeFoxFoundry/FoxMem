@@ -43,7 +43,12 @@ jobs:
         run: >-
           dotnet test FoxMem.slnx -c Release -p:EnableSourceLink=false
           -- RunConfiguration.TreatNoTestsAsError=true
+      - name: Test the llama-server checks
+        run: python -m unittest discover packaging/windows
       - name: Publish, smoke test and package Windows x64
+        env:
+          # Lets gh read the public build record for llama-server.
+          GH_TOKEN: ${{ github.token }}
         run: python packaging/windows/build.py "$env:VERSION"
       - uses: actions/upload-artifact@v7
         id: upload
@@ -141,7 +146,8 @@ jobs:
               files = [f for f in archive.infolist() if not f.is_dir()]
               if not 1 <= len(files) <= 5000 or sum(f.file_size for f in files) > 1024**3:
                   raise ValueError("Unexpected payload size")
-              required = {"lib/app/FoxMem.exe", "lib/app/Api/FoxMem.Api.exe", "lib/app/Web/FoxMem.Web.exe"}
+              required = {"lib/app/FoxMem.exe", "lib/app/Api/FoxMem.Api.exe", "lib/app/Web/FoxMem.Web.exe",
+                          "lib/app/Engine/llama-server.exe"}
               if not required.issubset({f.filename for f in files}):
                   raise ValueError("Missing application binaries")
               for index, info in enumerate(files):

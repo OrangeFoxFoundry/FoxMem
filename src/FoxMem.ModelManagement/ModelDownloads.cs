@@ -84,7 +84,7 @@ public sealed class ModelDownloads : IDisposable
         string? error = null;
         try
         {
-            await ModelTransfer.FetchAsync(_client, model, Partial(name), token);
+            await ModelTransfer.FetchAsync(_client, model.File, Partial(name), token);
             lock (_sync)
             {
                 if (!token.IsCancellationRequested)

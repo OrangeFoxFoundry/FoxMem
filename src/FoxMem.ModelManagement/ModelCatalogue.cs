@@ -1,5 +1,8 @@
 namespace FoxMem.ModelManagement;
 
+/// <summary>A download pinned to an exact file.</summary>
+public sealed record ModelFile(Uri Url, long Bytes, string Sha256);
+
 public sealed record ModelDownload(string Name, string Quantisation, long Bytes, int Layers, string Revision,
     string Sha256)
 {
@@ -7,6 +10,7 @@ public sealed record ModelDownload(string Name, string Quantisation, long Bytes,
     public string Source => $"https://huggingface.co/Qwen/{Name}-GGUF";
     public string Licence => "Apache-2.0";
     public Uri Url => new($"{Source}/resolve/{Revision}/{FileName}");
+    public ModelFile File => new(Url, Bytes, Sha256);
 
     // Every Qwen3 model here stores 8 heads of 128 keys and values per layer, at 2 bytes each.
     public long ContextBytes(int tokens) => (long)tokens * Layers * 8 * 128 * 2 * 2;

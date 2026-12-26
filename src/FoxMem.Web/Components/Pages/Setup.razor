@@ -1,0 +1,117 @@
+@page "/setup"
+@namespace FoxMem.Web.Components.Pages
+@using FoxMem.ModelManagement
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject ModelApiClient Api
+@inject NavigationManager Navigation
+
+<PageTitle>FoxMem - Set up chat</PageTitle>
+
+<section class="model-page">
+    <header class="page-heading">
+        <div>
+            <h1>Set up chat</h1>
+            <p class="muted">Choose the AI model that writes replies. It runs on this computer.</p>
+        </div>
+        <button class="foxmem-button" disabled="@_busy" @onclick="RefreshAsync">Refresh</button>
+    </header>
+    @if (_error != null)
+    {
+        <p class="error-panel" role="alert">@_error</p>
+    }
+    @if (_state is not { } state)
+    {
+        @if (_busy)
+        {
+            <p class="model-note" role="status">Checking what suits this computer…</p>
+        }
+        else if (_error == null)
+        {
+            <div class="foxmem-panel">
+                <h2>Start in the FoxMem window</h2>
+                <p>Select <strong>Set up chat</strong> there. This page opens again when it is ready.</p>
+                <p class="muted">If you see <strong>Start local models with FoxMem</strong> instead, tick it, then select
+                    <strong>Save and restart services</strong>.</p>
+                <p class="muted">Running FoxMem from source? Start it with local models. If you use your own model
+                    server, start that and go to <a href="/chat">Chat</a>.</p>
+            </div>
+        }
+    }
+    else if (HasModel)
+    {
+        <div class="foxmem-panel">
+            <h2>You're ready to chat</h2>
+            <p>You can add or switch models at any time in <a href="/models">Models</a>.</p>
+            <a class="foxmem-button" href="/chat">Start chatting</a>
+        </div>
+    }
+    else
+    {
+        var featured = Featured(state);
+        var choices = ModelCatalogue.Models.OrderByDescending(m => m == featured);
+        <p class="muted">
+            @(_hardware == null ? "FoxMem could not check this computer. Smaller models need less memory and reply faster."
+                : featured == null ? "None of these models is a comfortable fit for this computer. The smallest is the most likely to work."
+                : "Larger models usually give better replies but need more memory. You can change this later.")
+        </p>
+        <fieldset disabled="@_busy" class="model-list">
+            @foreach (var (index, model) in choices.Index())
+            {
+                var id = model.FileName;
+                var transfer = state.Downloads.Single(d => d.FileName == id);
+                var started = transfer.Running || transfer.Bytes > 0 || transfer.Error != null;
+                var percent = 100.0 * transfer.Bytes / model.Bytes;
+                var full = model.Bytes - transfer.Bytes > state.DiskFree;
+                @if (index == (featured == null ? 0 : 1))
+                {
+                    <h2 @key="@("sizes")">@(featured == null ? "Choose a size" : "Other sizes")</h2>
+                }
+                <article @key="id">
+                    <div>
+                        <h2>@model.Name</h2>
+                        <span class="muted">@Models.Size(model.Bytes) download</span>
+                        @if (_hardware != null)
+                        {
+                            var (label, style) = Models.Describe(_hardware.Fit(model, state.Options.ContextSize));
+                            <p class="@style">@label@(model == Suggested(state) ? " · Recommended for this computer" : "")</p>
+                        }
+                    </div>
+                    <div class="model-actions">
+                        @if (transfer.Running)
+                        {
+                            <button @onclick="() => RunAsync(ModelAction.Pause, id)">Pause</button>
+                        }
+                        else
+                        {
+                            <button class="@(model == featured ? "model-primary" : null)" disabled="@(Downloading || full)"
+                                    @onclick="() => RunAsync(ModelAction.Download, id)">
+                                @(started ? "Resume" : model == featured ? "Download and start chatting" : "Download")
+                            </button>
+                        }
+                        @if (started)
+                        {
+                            <button @onclick="() => RunAsync(ModelAction.Cancel, id)">Cancel download</button>
+                        }
+                    </div>
+                    @if (started)
+                    {
+                        <div class="model-progress">
+                            <progress aria-label="Download progress" max="@model.Bytes" value="@transfer.Bytes"></progress>
+                            <span>@Models.Size(transfer.Bytes) of @Models.Size(model.Bytes) · @(!transfer.Running ? "Paused" : percent >= 100 ? "Checking the file" : "Chat opens when this finishes")</span>
+                            @if (transfer.Error != null)
+                            {
+                                <p class="model-danger" role="alert">@transfer.Error</p>
+                            }
+                        </div>
+                    }
+                    else if (full)
+                    {
+                        <p class="model-danger">Not enough disk space.</p>
+                    }
+                </article>
+            }
+        </fieldset>
+        <p class="muted">Models come from Qwen's Hugging Face account under the Apache 2.0 licence. FoxMem checks each file before
+            using it. Already have a GGUF file? <a href="/models">Import it in Models</a>.</p>
+    }
+</section>

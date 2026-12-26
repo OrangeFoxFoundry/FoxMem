@@ -75,11 +75,11 @@ public sealed class ChatViewModel
                 SelectedModel = Models.FirstOrDefault()?.Id ?? "";
             }
 
-            ProviderError = Models.Length == 0 ? "No chat models are available." : null;
+            ProviderError = Models.Length == 0 ? "You need a chat model before you can send messages." : null;
         }
         catch (Exception ex) when (IsExpected(ex))
         {
-            ProviderError = "Chat provider unavailable. Start your configured provider, then refresh.";
+            ProviderError = "No chat model is running. If you use your own model server, start it, then refresh.";
             Models = [];
             SelectedModel = "";
         }

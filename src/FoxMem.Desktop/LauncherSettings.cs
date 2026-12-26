@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using FoxMem.ModelManagement;
 
 namespace FoxMem.Desktop;
 
@@ -9,9 +11,21 @@ internal sealed record LauncherSettings
     public bool CheckOnStartup { get; init; } = true;
     public bool StartModels { get; init; }
     public bool Learn { get; init; }
+    /// <summary>The user chose to browse memories without setting up chat.</summary>
+    public bool BrowseOnly { get; init; }
     public string Server { get; init; } = Environment.GetEnvironmentVariable("FOXMEM_LLAMA_SERVER") ?? "";
     public string Chat { get; init; } = Environment.GetEnvironmentVariable("FOXMEM_CHAT_MODEL") ?? "";
     public string Embeddings { get; init; } = Environment.GetEnvironmentVariable("FOXMEM_EMBEDDING_MODEL") ?? "";
+
+    /// <summary>The build that the installer includes. It is missing when FoxMem runs from source.</summary>
+    public static string IncludedServer { get; } = Path.Combine(AppContext.BaseDirectory, "Engine", "llama-server.exe");
+    // The saved paths stay blank unless the user picks a file, so updates always use the build they include.
+    [JsonIgnore]
+    public string ServerPath => string.IsNullOrWhiteSpace(Server) ? IncludedServer : Server;
+    [JsonIgnore]
+    public string EmbeddingsPath => string.IsNullOrWhiteSpace(Embeddings) ? EmbeddingModel.DefaultPath : Embeddings;
+    [JsonIgnore]
+    public bool NeedsSetup => File.Exists(IncludedServer) && !(File.Exists(ServerPath) && File.Exists(EmbeddingsPath));
 
     private static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     private static readonly string Folder = Path.Combine(Local, "FoxMem", "Launcher");

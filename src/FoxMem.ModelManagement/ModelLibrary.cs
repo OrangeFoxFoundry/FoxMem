@@ -28,6 +28,9 @@ public sealed class ModelLibrary
     private readonly string? _launcher;
     private Registry _registry;
 
+    public static string DefaultFolder => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FoxMem", "Models");
+
     /// <summary>Holds the registry and, unless another folder is chosen, the downloads.</summary>
     public string Folder { get; }
     public string DownloadFolder => _registry.DownloadFolder ?? Folder;

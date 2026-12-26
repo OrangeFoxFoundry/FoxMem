@@ -30,15 +30,9 @@ I used **Multiple Models** throughout development. They helped me design FoxMem,
 
 ## Try it on Windows
 
-The [Windows x64 preview](docs/Windows.md) includes the desktop launcher, web interface, API and .NET runtime. **You can browse memories without a model.** To chat using the launcher's local setup, you'll need these files.
+The [Windows x64 preview](docs/Windows.md) includes everything needed to run FoxMem except the AI models, which it downloads for you. **You can browse memories without a model.**
 
-| File | What it does |
-| --- | --- |
-| `llama-server.exe` from llama.cpp | Runs the two models locally |
-| Chat model in GGUF format, such as Qwen3 | Answers messages and proposes memories. You can leave this blank and download one later |
-| Nomic Embed Text v1.5 GGUF, 768 dimensions | Finds memories even when you phrase a question differently |
-
-In the launcher, select **Start local models with FoxMem**, choose the files and tick **Suggest new memories from chat**. Select **Save and restart services**. If you left the chat model blank, open [Models](http://127.0.0.1:5001/models) and download one from **Discover**.
+To chat, select **Set up chat** in the FoxMem window. It downloads a 274 MB model for finding memories, then suggests a chat model that suits your computer. Chat opens when the download finishes. If you already have model files, select **I already have model files** instead.
 
 1. Open [Chat](http://127.0.0.1:5001/chat) and tell the model something you'd like it to remember.
 2. Open [Candidates](http://127.0.0.1:5001/candidates) and select **Refresh** once the background worker has had a moment to process your message.

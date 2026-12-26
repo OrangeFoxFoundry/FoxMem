@@ -126,6 +126,13 @@ public partial class Models : IDisposable
         _discover = false;
     });
 
+    internal static (string Label, string Style) Describe(ModelFit fit) => fit switch
+    {
+        ModelFit.Gpu => ("Fits your GPU", "model-note"),
+        ModelFit.Slower => ("Will run slower", "muted"),
+        _ => ("Too large", "model-danger")
+    };
+
     private static string Describe(HardwareInfo hardware)
     {
         var gpus = hardware.Gpus.Select(gpu => $"{gpu.Name} ({(gpu.Shared ? "shares system RAM" : Memory(gpu.Bytes))})");
@@ -135,7 +142,7 @@ public partial class Models : IDisposable
     // Memory is sold in binary gigabytes, unlike the file sizes below.
     private static string Memory(long bytes) => $"{bytes / (double)(1L << 30):0} GB";
 
-    private static string Size(long bytes) => bytes >= 1_000_000_000
+    internal static string Size(long bytes) => bytes >= 1_000_000_000
         ? $"{bytes / 1e9:0.00} GB" : $"{bytes / 1e6:0.#} MB";
 
     public void Dispose()

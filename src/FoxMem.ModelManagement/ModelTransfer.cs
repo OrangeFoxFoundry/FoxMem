@@ -6,7 +6,7 @@ namespace FoxMem.ModelManagement;
 
 internal static class ModelTransfer
 {
-    internal static async Task FetchAsync(HttpClient client, ModelDownload model, string path, CancellationToken ct)
+    internal static async Task FetchAsync(HttpClient client, ModelFile model, string path, CancellationToken ct)
     {
         var file = new FileInfo(path);
         var offset = file.Exists ? file.Length : 0;

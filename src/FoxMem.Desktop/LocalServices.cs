@@ -38,13 +38,13 @@ internal sealed class LocalServices : IDisposable
         LogFolder = ServiceLogs.CreateRun(testFolder ?? ServiceLogs.Root);
         if (models)
         {
-            if (!File.Exists(settings.Server) || !File.Exists(settings.Embeddings))
+            if (!File.Exists(settings.ServerPath) || !File.Exists(settings.EmbeddingsPath))
             {
-                throw new InvalidOperationException("Choose llama-server.exe and the Nomic embedding model before starting.");
+                throw new InvalidOperationException("The files for chat are missing. Set up chat, or choose llama-server.exe and the Nomic model.");
             }
 
             status("Loading Nomic...");
-            var embeddings = Start("nomic", settings.Server, "--model", settings.Embeddings,
+            var embeddings = Start("nomic", settings.ServerPath, "--model", settings.EmbeddingsPath,
                 "--alias", "nomic-embed-text-v1.5", "--host", "127.0.0.1", "--port", "8081", "--embedding", "--pooling", "mean", "--device", "none",
                 "--n-gpu-layers", "0", "--ctx-size", "2048", "--batch-size", "2048", "--ubatch-size", "2048",
                 "--parallel", "1", "--threads", "4");
@@ -69,7 +69,7 @@ internal sealed class LocalServices : IDisposable
         env["FoxMem__Learning__Enabled"] = (models && settings.Learn).ToString();
         if (models)
         {
-            env["FoxMem__Models__Server"] = Path.GetFullPath(settings.Server);
+            env["FoxMem__Models__Server"] = Path.GetFullPath(settings.ServerPath);
             env["FoxMem__Models__Chat"] = settings.Chat;
         }
 
