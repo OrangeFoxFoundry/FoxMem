@@ -71,6 +71,10 @@ jobs:
         if: runner.os == 'Linux'
         run: dotnet format whitespace --folder . --verify-no-changes
 
+      - name: Test the llama-server checks
+        if: runner.os == 'Linux'
+        run: python3 -m unittest discover packaging/windows
+
       - name: Run tests
         id: tests
         run: >-
