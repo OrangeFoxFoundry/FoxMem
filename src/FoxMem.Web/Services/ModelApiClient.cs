@@ -36,6 +36,9 @@ public sealed class ModelApiClient
     public Task ConfigureAsync(ModelOptions options, CancellationToken ct) =>
         SendAsync(HttpMethod.Put, "options", options, ct);
 
+    public Task SetFolderAsync(string? path, CancellationToken ct) =>
+        SendAsync(HttpMethod.Put, "folder", new ModelFolder(path), ct);
+
     public Task RunAsync(ModelAction action, string id, CancellationToken ct) =>
         SendAsync(HttpMethod.Post, action.ToString().ToLowerInvariant(), new ModelSelection(id), ct);
 

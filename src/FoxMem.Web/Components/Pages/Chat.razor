@@ -86,6 +86,17 @@
         {
             <div class="chat-notice" role="status">@providerError <a href="/models">Manage models</a></div>
         }
+        @if (!ViewModel.IsBusy && ViewModel.HasModel && ViewModel.OtherServerModel is { } other)
+        {
+            var current = ViewModel.Models.First(m => m.Id == ViewModel.CurrentModel);
+            <div class="chat-notice" role="status">
+                <span>@(other.Name ?? other.Id) is loaded or loading, but this chat uses @(current.Name ?? current.Id).
+                    Sending a message will switch models.</span>
+                <button type="button" class="foxmem-button" @onclick="() => ViewModel.ChangeModelAsync(other.Id)">
+                    Use @(other.Name ?? other.Id) here
+                </button>
+            </div>
+        }
         @if (ViewModel.Error is { } error)
         {
             <div class="chat-notice chat-error" role="alert">@error</div>

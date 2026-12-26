@@ -11,19 +11,22 @@ public sealed record ModelOptions(string? DefaultModel = null, int ContextSize =
 public sealed class ModelLibrary
 {
     public const string LauncherId = "engram-qwen";
-    private sealed record Registry(string[] Imports, string[] Downloads, ModelOptions Options);
+    private sealed record Registry(string[] Imports, string[] Downloads, ModelOptions Options,
+        string? DownloadFolder = null);
 
     private readonly Lock _sync = new();
     private readonly string _registryPath;
     private readonly string? _launcher;
     private Registry _registry;
 
+    /// <summary>Holds the registry and, unless another folder is chosen, the downloads.</summary>
     public string Folder { get; }
+    public string DownloadFolder => _registry.DownloadFolder ?? Folder;
     public ModelOptions Options => _registry.Options;
     public long DiskFree => DriveInfo.GetDrives()
-        .Where(d => Folder.StartsWith(d.Name, OperatingSystem.IsWindows()
+        .Where(d => d.IsReady && DownloadFolder.StartsWith(d.Name, OperatingSystem.IsWindows()
             ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
-        .MaxBy(d => d.Name.Length)!.AvailableFreeSpace;
+        .MaxBy(d => d.Name.Length)?.AvailableFreeSpace ?? 0;
 
     public ModelLibrary(string folder, string? launcher)
     {
@@ -55,9 +58,10 @@ public sealed class ModelLibrary
             yield return (file, ModelSource.Imported);
         }
 
-        foreach (var file in ModelCatalogue.Models.Where(m => _registry.Downloads.Contains(m.FileName)))
+        // Older registries hold bare filenames, which belong to the default folder.
+        foreach (var file in _registry.Downloads)
         {
-            yield return (Path.Combine(Folder, file.FileName), ModelSource.Downloaded);
+            yield return (Path.Combine(Folder, file), ModelSource.Downloaded);
         }
     }
 
@@ -102,9 +106,7 @@ public sealed class ModelLibrary
 
     public void Import(string path)
     {
-        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path) ||
-            path.StartsWith(@"\\") || path.StartsWith("//") ||
-            !path.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase))
+        if (!IsLocalPath(path) || !path.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidDataException("Enter the full path to a local .gguf file.");
         }
@@ -115,6 +117,41 @@ public sealed class ModelLibrary
         {
             CheckName(Path.GetFileName(path));
             Save(_registry with { Imports = [.. _registry.Imports, path] });
+        }
+    }
+
+    private static bool IsLocalPath(string path) => !string.IsNullOrWhiteSpace(path) &&
+        Path.IsPathFullyQualified(path) && !path.StartsWith(@"\\") && !path.StartsWith("//");
+
+    /// <summary>Sets where new downloads go. Existing models stay where they are.</summary>
+    internal void SetDownloadFolder(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            path = null;
+        }
+        else if (!IsLocalPath(path))
+        {
+            throw new InvalidDataException("Enter the full path to a local folder.");
+        }
+        else
+        {
+            try
+            {
+                path = Directory.CreateDirectory(Path.GetFullPath(path)).FullName;
+                var probe = Path.Combine(path, Path.GetRandomFileName());
+                using var file = new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1,
+                    FileOptions.DeleteOnClose);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                throw new InvalidDataException("FoxMem cannot write to this folder. Check the path and permissions.");
+            }
+        }
+
+        lock (_sync)
+        {
+            Save(_registry with { DownloadFolder = path });
         }
     }
 
@@ -149,11 +186,11 @@ public sealed class ModelLibrary
         lock (_sync)
         {
             CheckName(name);
-            var path = Path.Combine(Folder, name);
+            var path = Path.Combine(DownloadFolder, name);
             File.Move(temp, path);
             try
             {
-                Save(_registry with { Downloads = [.. _registry.Downloads, name] });
+                Save(_registry with { Downloads = [.. _registry.Downloads, path] });
             }
             catch
             {
@@ -175,8 +212,9 @@ public sealed class ModelLibrary
 
             if (item.Source == ModelSource.Downloaded)
             {
-                File.Delete(Path.Combine(Folder, item.FileName));
-                Save(_registry with { Downloads = _registry.Downloads.Except([item.FileName]).ToArray() });
+                var file = _registry.Downloads.Single(p => Path.GetFileName(p) == item.FileName);
+                File.Delete(Path.Combine(Folder, file));
+                Save(_registry with { Downloads = _registry.Downloads.Except([file]).ToArray() });
             }
             else
             {

@@ -12,6 +12,7 @@ public static class ModelEndpoints
         group.MapGet("/devices", (ModelRuntime runtime, CancellationToken ct) => runtime.DevicesAsync(ct));
         group.MapPost("/import", (ModelImport request, ModelLibrary library) => library.Import(request.Path));
         group.MapPut("/options", (ModelOptions options, ModelLibrary library) => library.Configure(options));
+        group.MapPut("/folder", (ModelFolder request, ModelDownloads downloads) => downloads.SetFolder(request.Path));
 
         group.MapPost("/load", async (ModelSelection request, ModelRuntime runtime, IHostApplicationLifetime host) =>
         {

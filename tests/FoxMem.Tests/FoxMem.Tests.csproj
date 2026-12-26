@@ -22,6 +22,11 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <Compile Include="../../src/FoxMem.Desktop/UpdatePolicy.cs" Link="Desktop/UpdatePolicy.cs" />
+    <Using Include="System.Net.Http.Json" />
+    <Compile Include="../../src/FoxMem.Web/Contracts/ChatContracts.cs" Link="Web/ChatContracts.cs" />
+    <Compile Include="../../src/FoxMem.Web/Services/ChatApiClient.cs" Link="Web/ChatApiClient.cs" />
+    <Compile Include="../../src/FoxMem.Web/Services/ModelApiClient.cs" Link="Web/ModelApiClient.cs" />
+    <Compile Include="../../src/FoxMem.Web/ViewModels/ChatViewModel.cs" Link="Web/ChatViewModel.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -63,6 +63,22 @@
             {
                 <p>Downloads come from Hugging Face. FoxMem checks the file size and SHA-256 before adding a model.</p>
                 <p class="muted">Allow at least the file size in combined RAM and VRAM for weights, plus extra memory for context.</p>
+                var pending = state.Downloads.Any(d => d.Running || d.Bytes > 0);
+                <details>
+                    <summary>Download folder</summary>
+                    <p class="muted">Saving to @state.DownloadFolder</p>
+                    <div class="model-actions">
+                        <input type="text" @bind="_folder" @bind:event="oninput" aria-label="Download folder"
+                               placeholder="Full path to a local folder" />
+                        <button @onclick="() => SetFolderAsync(_folder)"
+                                disabled="@(pending || string.IsNullOrWhiteSpace(_folder))">Save</button>
+                        <button @onclick="() => SetFolderAsync(null)" disabled="@pending">Use default</button>
+                    </div>
+                    <p class="muted">
+                        @(pending ? "Finish or cancel your downloads before changing the folder."
+                            : "Applies to new downloads. Models you already have stay where they are.")
+                    </p>
+                </details>
                 var matches = ModelCatalogue.Models.Where(m => m.FileName.Contains(_filter, StringComparison.OrdinalIgnoreCase));
                 @if (!matches.Any())
                 {

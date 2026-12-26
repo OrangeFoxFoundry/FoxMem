@@ -66,6 +66,48 @@ public sealed class ModelLibraryTests : IDisposable
         Assert.Throws<InvalidDataException>(() => library.Resolve("model.gguf"));
     }
 
+    [Fact]
+    public void ChangingTheDownloadFolderKeepsExistingModels()
+    {
+        var first = ModelCatalogue.Models[0].FileName;
+        var second = ModelCatalogue.Models[1].FileName;
+        var chosen = Path.Combine(_root.FullName, "other drive");
+        Directory.CreateDirectory(Folder);
+        File.Move(CreateFile("old"), Path.Combine(Folder, first));
+        File.WriteAllText(Path.Combine(Folder, "library.json"),
+            $$$"""{"Imports":[],"Downloads":["{{{first}}}"],"Options":{"ContextSize":4096,"GpuLayers":0}}""");
+
+        var library = new ModelLibrary(Folder, null);
+        Assert.Equal(Folder, library.DownloadFolder);
+        library.SetDownloadFolder(chosen);
+        library.Install(second, CreateFile("partial"));
+        Assert.Equal([Path.Combine(chosen, second)], Directory.GetFiles(chosen));
+
+        var reopened = new ModelLibrary(Folder, null);
+        Assert.Equal(chosen, reopened.DownloadFolder);
+        Assert.Equal(4096, reopened.Options.ContextSize);
+        Assert.Equal(Path.Combine(Folder, first), reopened.Resolve(first));
+        Assert.Equal(Path.Combine(chosen, second), reopened.Resolve(second));
+
+        reopened.SetDownloadFolder(null);
+        Assert.Equal(Folder, reopened.DownloadFolder);
+        reopened.Remove(second);
+        reopened.Remove(first);
+        Assert.False(File.Exists(Path.Combine(chosen, second)));
+        Assert.False(File.Exists(Path.Combine(Folder, first)));
+        Assert.Empty(new ModelLibrary(Folder, null).List());
+    }
+
+    [Fact]
+    public void RejectsUnusableDownloadFolders()
+    {
+        var library = new ModelLibrary(Folder, null);
+        Assert.Throws<InvalidDataException>(() => library.SetDownloadFolder("models"));
+        Assert.Throws<InvalidDataException>(() => library.SetDownloadFolder(@"\\server\share"));
+        Assert.Throws<InvalidDataException>(() => library.SetDownloadFolder(CreateFile("file")));
+        Assert.Equal(Folder, library.DownloadFolder);
+    }
+
     [Theory]
     [InlineData(128, 1)]
     [InlineData(4096, -1)]

@@ -22,13 +22,14 @@ public sealed class ModelRuntime : IDisposable
         var free = _library.DiskFree;
         if (!_gate.Wait(0))
         {
-            return new ModelStatus(models, null, _library.Options, transfers, free, 0, true, _loading, null);
+            return new ModelStatus(models, null, _library.Options, transfers, free, 0, true, _loading, null,
+                _library.DownloadFolder);
         }
 
         try
         {
             return new ModelStatus(models, Active, _library.Options, transfers, free, _server.WorkingSet,
-                false, null, _loadError);
+                false, null, _loadError, _library.DownloadFolder);
         }
         finally
         {

@@ -17,6 +17,26 @@ public sealed class ModelApiTests
     }
 
     [Fact]
+    public async Task DownloadFolderCanBeChangedAndReset()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var factory = new FoxMemApiFactory(managed: true);
+        using var client = factory.CreateAuthenticatedClient();
+        var original = (await client.GetFromJsonAsync<ModelStatus>("/api/models", ct))!.DownloadFolder;
+        var chosen = Path.Combine(Path.GetDirectoryName(factory.DatabasePath)!, "downloads");
+
+        using var changed = await client.PutAsJsonAsync("/api/models/folder", new ModelFolder(chosen), ct);
+        changed.EnsureSuccessStatusCode();
+        Assert.Equal(chosen, (await client.GetFromJsonAsync<ModelStatus>("/api/models", ct))!.DownloadFolder);
+
+        using var invalid = await client.PutAsJsonAsync("/api/models/folder", new ModelFolder("relative"), ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, invalid.StatusCode);
+        using var reset = await client.PutAsJsonAsync("/api/models/folder", new ModelFolder(null), ct);
+        reset.EnsureSuccessStatusCode();
+        Assert.Equal(original, (await client.GetFromJsonAsync<ModelStatus>("/api/models", ct))!.DownloadFolder);
+    }
+
+    [Fact]
     public async Task ImportRequiresAuthenticationAndOnlyExposesTheFilename()
     {
         var ct = TestContext.Current.CancellationToken;
