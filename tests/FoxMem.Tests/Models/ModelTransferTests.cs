@@ -76,6 +76,28 @@ public sealed class ModelTransferTests : IDisposable
         Assert.False(File.Exists(path));
     }
 
+    [Fact]
+    public async Task FolderChangesWaitForDownloadsAndNeverOverwriteFiles()
+    {
+        var library = new ModelLibrary(Path.Combine(_root.FullName, "models"), null);
+        var id = ModelCatalogue.Models[0].FileName;
+        var chosen = Path.Combine(_root.FullName, "chosen");
+        using var downloads = new ModelDownloads(library, new HttpClient(new WaitingHandler()));
+        File.WriteAllBytes(Path.Combine(library.Folder, id + ".part"), Data);
+        Assert.Throws<InvalidDataException>(() => downloads.SetFolder(chosen));
+        await downloads.StopAsync(id, true);
+
+        downloads.Start(id);
+        Assert.Throws<InvalidDataException>(() => downloads.SetFolder(chosen));
+        await downloads.StopAsync(id, true);
+
+        downloads.SetFolder(chosen);
+        Assert.Equal(chosen, library.DownloadFolder);
+        File.WriteAllBytes(Path.Combine(chosen, id), Data);
+        Assert.Throws<InvalidDataException>(() => downloads.Start(id));
+        Assert.Equal(Data, File.ReadAllBytes(Path.Combine(chosen, id)));
+    }
+
     private sealed class DownloadHandler(Func<HttpRequestMessage, HttpResponseMessage> send) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>

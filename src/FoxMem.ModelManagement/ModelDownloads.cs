@@ -18,7 +18,7 @@ public sealed class ModelDownloads : IDisposable
         _client = client;
     }
 
-    private string Partial(string name) => Path.Combine(_library.Folder, name + ".part");
+    private string Partial(string name) => Path.Combine(_library.DownloadFolder, name + ".part");
 
     public DownloadState[] List()
     {
@@ -33,6 +33,20 @@ public sealed class ModelDownloads : IDisposable
         }
     }
 
+    public void SetFolder(string? path)
+    {
+        lock (_sync)
+        {
+            // Partial files stay in the folder they started in, so moving on would strand them.
+            if (_current != null || ModelCatalogue.Models.Any(m => File.Exists(Partial(m.FileName))))
+            {
+                throw new InvalidDataException("Finish or cancel your downloads before changing the folder.");
+            }
+
+            _library.SetDownloadFolder(path);
+        }
+    }
+
     public void Start(string name)
     {
         var model = ModelCatalogue.Models.SingleOrDefault(m => m.FileName == name)
@@ -44,6 +58,11 @@ public sealed class ModelDownloads : IDisposable
                 throw new InvalidDataException("Finish the current download or choose a model you do not have.");
             }
 
+            if (File.Exists(Path.Combine(_library.DownloadFolder, name)))
+            {
+                throw new InvalidDataException("The download folder already has this file. Import it instead.");
+            }
+
             var partial = new FileInfo(Partial(name));
             var remaining = model.Bytes - (partial.Exists ? partial.Length : 0);
             if (remaining > _library.DiskFree)
@@ -51,6 +70,7 @@ public sealed class ModelDownloads : IDisposable
                 throw new InvalidDataException("There is not enough free disk space.");
             }
 
+            Directory.CreateDirectory(_library.DownloadFolder);
             _current = name;
             _errors.Remove(name);
             _stop = new CancellationTokenSource();
