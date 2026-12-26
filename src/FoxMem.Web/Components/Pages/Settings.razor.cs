@@ -12,7 +12,7 @@ public partial class Settings : IDisposable
     private string? _error;
     private string _folder = "";
     private int _context;
-    private int _layers;
+    private int? _layers;
     private bool Busy => _busy != null;
 
     protected override Task OnInitializedAsync() => RefreshAsync();

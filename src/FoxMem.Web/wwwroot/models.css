@@ -54,6 +54,8 @@
 .model-list .settings-group { display: block; }
 .settings-group p { margin-block: 14px; }
 .settings-group p:last-child { margin-bottom: 0; }
+.model-sources summary { cursor: pointer; width: fit-content; color: var(--accent); }
+.model-sources p { max-width: 75ch; margin: 10px 0 0; color: var(--muted); }
 .model-note, .model-list a { color: var(--accent); }
 .model-list a { margin-left: 12px; }
 .model-list a:hover { text-decoration: underline; }

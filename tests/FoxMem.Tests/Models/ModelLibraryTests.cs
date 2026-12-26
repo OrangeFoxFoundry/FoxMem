@@ -99,6 +99,23 @@ public sealed class ModelLibraryTests : IDisposable
     }
 
     [Fact]
+    public void TheOldGpuLayerDefaultBecomesAutomaticOnce()
+    {
+        Directory.CreateDirectory(Folder);
+        var registry = Path.Combine(Folder, "library.json");
+        File.WriteAllText(registry,
+            """{"Imports":[],"Downloads":[],"Options":{"DefaultModel":null,"ContextSize":4096,"GpuLayers":99}}""");
+
+        var library = new ModelLibrary(Folder, null);
+        Assert.Equal(new ModelOptions(null, 4096), library.Options);
+        library.Configure(library.Options);
+        Assert.DoesNotContain("GpuLayers", File.ReadAllText(registry));
+
+        library.Configure(library.Options with { GpuLayers = 99 });
+        Assert.Equal(99, new ModelLibrary(Folder, null).Options.GpuLayers);
+    }
+
+    [Fact]
     public void RejectsUnusableDownloadFolders()
     {
         var library = new ModelLibrary(Folder, null);

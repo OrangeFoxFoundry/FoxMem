@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace FoxMem.ModelManagement;
 
@@ -6,13 +7,21 @@ public enum ModelSource { Launcher, Imported, Downloaded }
 
 public sealed record LocalModel(string Id, string FileName, long Bytes, ModelSource Source, bool Available);
 
-public sealed record ModelOptions(string? DefaultModel = null, int ContextSize = 8192, int GpuLayers = 99);
+/// <param name="GpuLayers">Null lets llama-server choose how much of the model fits on the GPU.</param>
+public sealed record ModelOptions(string? DefaultModel = null, int ContextSize = 8192, int? GpuLayers = null);
 
 public sealed class ModelLibrary
 {
     public const string LauncherId = "engram-qwen";
     private sealed record Registry(string[] Imports, string[] Downloads, ModelOptions Options,
-        string? DownloadFolder = null);
+        string? DownloadFolder = null, int Version = 0);
+
+    private const int CurrentVersion = 1;
+    // Leaving nulls out lets an earlier FoxMem read the file after a downgrade.
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+    };
 
     private readonly Lock _sync = new();
     private readonly string _registryPath;
@@ -34,14 +43,21 @@ public sealed class ModelLibrary
         _registryPath = Path.Combine(Folder, "library.json");
         _launcher = string.IsNullOrWhiteSpace(launcher) ? null : Path.GetFullPath(launcher);
         _registry = File.Exists(_registryPath)
-            ? JsonSerializer.Deserialize<Registry>(File.ReadAllText(_registryPath))!
-            : new Registry([], [], new ModelOptions());
+            ? Upgrade(JsonSerializer.Deserialize<Registry>(File.ReadAllText(_registryPath))!)
+            : new Registry([], [], new ModelOptions(), Version: CurrentVersion);
     }
+
+    // Before version 1, 99 GPU layers was the default and was saved along with any other setting.
+    private static Registry Upgrade(Registry registry) => registry.Version >= CurrentVersion ? registry : registry with
+    {
+        Version = CurrentVersion,
+        Options = registry.Options.GpuLayers == 99 ? registry.Options with { GpuLayers = null } : registry.Options
+    };
 
     private void Save(Registry registry)
     {
         var temp = _registryPath + ".tmp";
-        File.WriteAllText(temp, JsonSerializer.Serialize(registry));
+        File.WriteAllText(temp, JsonSerializer.Serialize(registry, Json));
         File.Move(temp, _registryPath, true);
         _registry = registry;
     }
