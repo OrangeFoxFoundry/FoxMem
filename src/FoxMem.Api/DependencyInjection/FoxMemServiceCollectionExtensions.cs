@@ -1,3 +1,4 @@
+using FoxMem.ModelManagement;
 using System.Net.Http.Headers;
 using FoxMem.Api.BackgroundServices;
 using FoxMem.Application.Memory;
@@ -137,6 +138,23 @@ public static class FoxMemServiceCollectionExtensions
 
     private static void RegisterChatProvider(IServiceCollection services, IConfiguration configuration)
     {
+        var server = configuration["FoxMem:Models:Server"];
+        if (!string.IsNullOrWhiteSpace(server))
+        {
+            var folder = configuration["FoxMem:Models:Folder"] ??
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FoxMem", "Models");
+            services.AddSingleton(_ => new ModelLibrary(folder, configuration["FoxMem:Models:Chat"]));
+            services.AddSingleton(sp => new ModelRuntime(sp.GetRequiredService<ModelLibrary>(), server));
+            services.AddSingleton(sp => new ModelDownloads(sp.GetRequiredService<ModelLibrary>(),
+                new HttpClient(new HttpClientHandler { UseCookies = false })));
+            services.AddHttpClient<ILlmProvider, LocalChatProvider>(client =>
+            {
+                client.BaseAddress = new Uri("http://127.0.0.1:8080/v1/");
+                client.Timeout = Timeout.InfiniteTimeSpan;
+            }).ConfigurePrimaryHttpMessageHandler(CreateLocalHttpHandler);
+            return;
+        }
+
         var baseUrl = configuration["FoxMem:Provider:BaseUrl"] ?? "http://127.0.0.1:8080/v1/";
 
         var baseUri = GetLocalProviderUri(baseUrl);

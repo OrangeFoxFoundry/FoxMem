@@ -7,11 +7,23 @@ This x64 preview uses a desktop launcher to run FoxMem locally. The installer in
 1. Close the development launcher and any previous copy. Before trying a preview on existing data, stop all FoxMem services and back up the data folder, including any SQLite sidecar files.
 2. Use a reviewed installer from [FoxMem Releases](https://github.com/OrangeFoxFoundry/FoxMem/releases) when available. The preview is unsigned. Verify the source before running it and respect Windows security policy.
 3. Run `OrangeFoxFoundry.FoxMem-win-Setup.exe` under your usual Windows account. Open FoxMem from the Start menu if necessary. The launcher opens the memory browser at `http://127.0.0.1:5001/`. Minimise the launcher to keep it running. Closing it stops the services it started.
-4. To enable chat, select **Start local models with FoxMem**. Browse to a trusted copy of `llama-server.exe`, the Qwen3 chat GGUF and a 768-dimensional Nomic Embed Text v1.5 GGUF. Select **Suggest new memories from chat** if wanted. Click **Save and restart services**. Stop any existing servers on ports 8080 and 8081 first.
+4. To enable chat, select **Start local models with FoxMem**. Browse to a trusted copy of `llama-server.exe` and a 768-dimensional Nomic Embed Text v1.5 GGUF. Choose an existing chat GGUF or leave it blank to download one later. Select **Suggest new memories from chat** if wanted. Click **Save and restart services**. Stop any existing servers on ports 8080 and 8081 first.
 
-Only select executables you trust. The launcher runs the selected executable as your Windows user. Model downloads, inference binaries and weights are outside this release. The launcher can prefill paths from the three FOXMEM model environment variables used by Start-FoxMem.ps1. If a model fails to load, untick the models option and restart the services to return to the memory browser.
+Only select executables you trust. The launcher runs the selected executable as your Windows user. The installer contains no inference binaries or model weights. The launcher can prefill paths from the three FOXMEM model environment variables used by Start-FoxMem.ps1. If a model fails to load, untick the models option and restart the services to return to the memory browser.
 
 Use the launcher on a trusted, single-user machine. Other processes on the machine can reach the local web interface. Keep ports 5000 and 5001 on loopback. The desktop app shares the PowerShell launcher's DPAPI key file and the API's database selection. It stores launcher preferences separately in `%LOCALAPPDATA%\FoxMem\Launcher\desktop.local.json`. Existing legacy Engram data and an explicit database path still take precedence according to the API. Do not put data or models in the application installation folder.
+
+## Choosing a chat model
+
+Open **Models**. If you already have a trusted chat GGUF, paste its full local path and choose **Import in place**. **Remove** forgets an imported path and leaves the original file alone. Change the launcher file in the desktop window.
+
+**Discover** lists five Qwen3 GGUF files. Check the model card and licence before downloading. Choose a smaller file if memory is tight. The file size covers weights only. Context and other buffers also need memory. **Check VRAM** asks llama-server for its device list. This may be empty for CPU builds.
+
+Downloads contact Hugging Face and its file hosts, disclosing the requested model and normal connection information. They use a separate client without the FoxMem key. Files are verified against the sizes and SHA-256 digests pinned in the catalogue. FoxMem keeps downloads, partial files and the local path registry under `%LOCALAPPDATA%\FoxMem\Models`. Pause retains the partial file across restarts. Resume can start from the beginning if the host ignores range requests. Cancel discards the partial file.
+
+**Load** starts a single chat server. **Set default** chooses the first model offered for new chats. Choose a different model above an existing conversation and send a message. FoxMem loads that model on demand and sends the saved transcript, subject to the new model’s context limit. Nomic and the approved memories stay in place. When a model is busy, wait for its reply or memory processing to finish before switching.
+
+**Unload** frees the chat server. To delete a download, unload it, clear its default if set and confirm **Delete**. This leaves your conversations intact. Pick an available model to continue any chat that used it. External clients should use `http://127.0.0.1:5000/v1` with the FoxMem key. The managed process on port 8080 uses a separate temporary key.
 
 ## Updates
 

@@ -500,6 +500,7 @@ $RECYCLE.BIN/
 *.sqlite3-shm
 *.sqlite3-journal
 *.gguf
+*.gguf.part
 *.dpapi
 *.local.json
 *.local.ps1

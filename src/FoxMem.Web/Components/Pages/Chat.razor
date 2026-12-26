@@ -38,26 +38,22 @@
         <header class="chat-header">
             <div class="chat-heading">
                 <h1>@(ViewModel.ActiveSession?.Title ?? "New chat")</h1>
-                @if (ViewModel.ActiveSession is { } active)
-                {
-                    <span class="chat-model-label" title="@active.Model">@DisplayModelName(active.Model)</span>
-                }
-                else
-                {
-                    <label class="chat-model-label">
-                        <span>Model</span>
-                        <select class="chat-input" aria-label="Chat model" @bind="ViewModel.SelectedModel" disabled="@ViewModel.IsBusy">
-                            @if (ViewModel.Models.Length == 0)
-                            {
-                                <option value="">No models available</option>
-                            }
-                            @foreach (var model in ViewModel.Models)
-                            {
-                                <option value="@model">@DisplayModelName(model)</option>
-                            }
-                        </select>
-                    </label>
-                }
+                <label class="chat-model-label">
+                    <span>Model</span>
+                    <select class="chat-input" aria-label="Chat model" disabled="@ViewModel.IsBusy"
+                            @bind:get="ViewModel.CurrentModel" @bind:set="ViewModel.ChangeModelAsync">
+                        @if (!ViewModel.HasModel)
+                        {
+                            <option value="@ViewModel.CurrentModel" disabled>
+                                @(ViewModel.CurrentModel.Length == 0 ? "No models available" : $"{ViewModel.CurrentModel} unavailable")
+                            </option>
+                        }
+                        @foreach (var model in ViewModel.Models)
+                        {
+                            <option value="@model.Id">@(model.Name ?? model.Id)</option>
+                        }
+                    </select>
+                </label>
             </div>
             @if (ViewModel.ActiveSession is not null)
             {
@@ -88,7 +84,7 @@
         }
         @if (ViewModel.ProviderError is { } providerError)
         {
-            <div class="chat-notice" role="status">@providerError</div>
+            <div class="chat-notice" role="status">@providerError <a href="/models">Manage models</a></div>
         }
         @if (ViewModel.Error is { } error)
         {
@@ -190,9 +186,6 @@
 </div>
 
 @code {
-    private static string DisplayModelName(string model) =>
-        model == "engram-qwen" ? "FoxMem Qwen" : model;
-
     private bool _rename;
     private bool _delete;
     private bool _disposed;
