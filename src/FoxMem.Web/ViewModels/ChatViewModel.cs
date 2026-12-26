@@ -217,6 +217,11 @@ public sealed class ChatViewModel
         var response = new StringBuilder();
         bool partial = false;
         CurrentResponse = "";
+        var name = Models.FirstOrDefault(m => m.Id == session.Model)?.Name ?? session.Model;
+        if (name.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase))
+        {
+            name = name[..^5];
+        }
         using var cts = new CancellationTokenSource();
         _generation = cts;
         IsGenerating = true;
@@ -225,7 +230,7 @@ public sealed class ChatViewModel
         {
             await render();
             // No silent truncation: providers can return a context-limit error.
-            await foreach (var chunk in _api.StreamAsync(session.Model, Messages.ToArray(),
+            await foreach (var chunk in _api.StreamAsync(session.Model, name, Messages.ToArray(),
                 RetrieveMemory, LearnMemory, cts.Token))
             {
                 if (response.Length + chunk.Length > 262144)

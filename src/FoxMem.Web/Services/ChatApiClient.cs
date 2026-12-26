@@ -61,19 +61,24 @@ public sealed class ChatApiClient
             .DistinctBy(m => m.Id, StringComparer.Ordinal).ToArray();
     }
 
-    public async IAsyncEnumerable<string> StreamAsync(string model,
+    public async IAsyncEnumerable<string> StreamAsync(string model, string modelName,
         IReadOnlyList<ChatMessageDto> messages, bool retrieveMemory, bool learnMemory,
         [EnumeratorCancellation] CancellationToken ct = default)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromMinutes(10));
         var token = timeout.Token;
+        // Models do not reliably know their own name, and earlier replies may come from a different one.
+        var identity = $"You are {modelName}, a language model used through FoxMem. " +
+            "If the user asks which model you are, give this exact name, even if earlier replies gave another. " +
+            "Otherwise do not mention it.";
         using var request = new HttpRequestMessage(HttpMethod.Post, "v1/chat/completions")
         {
             Content = JsonContent.Create(new
             {
                 model,
-                messages = messages.Select(m => new { role = m.Role, content = m.Content }),
+                messages = messages.Select(m => new { role = m.Role, content = m.Content })
+                    .Prepend(new { role = "system", content = identity }),
                 stream = true,
                 max_tokens = 2048
             })
