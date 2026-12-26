@@ -25,6 +25,7 @@ dotnet format whitespace --folder . --verify-no-changes
 | `FoxMem.Application` | Memory extraction, retrieval, reranking and resolution |
 | `FoxMem.Providers` | OpenAI-compatible chat and embedding clients |
 | `FoxMem.Storage.Sqlite` | Memories, chat sessions, full-text search and vectors |
+| `FoxMem.ModelManagement` | Model library, downloads and the managed chat `llama-server` |
 | `FoxMem.Api` | HTTP API, background workers and dependency injection |
 | `FoxMem.Web` | Blazor interface. Reaches data through the API |
 | `FoxMem.Desktop` | Windows launcher |
@@ -39,16 +40,17 @@ The API and the web interface run as separate processes. A change to an API resp
 | --- | --- |
 | 5000 | API. `/health` needs no key |
 | 5001 | Web interface. Use `127.0.0.1`, as `localhost` is rejected |
-| 8080 | Chat `llama-server` |
+| 8080 | Chat `llama-server`. The API starts it on demand, so nothing listens until a model loads |
 | 8081 | Embedding `llama-server` |
 
-`Start-FoxMem.ps1` writes each run's logs to a new folder in `%LOCALAPPDATA%\FoxMem\Launcher\logs`. Treat them as private.
+`Start-FoxMem.ps1` writes each run's logs to a new folder in `%LOCALAPPDATA%\FoxMem\Launcher\logs`. Treat them as private. The chat server's own output is not saved.
 
 ## Diagnosing model problems
 
 - A `503` from `/health` on 8080 means the model is still loading.
 - Check free RAM, disk read speed and free GPU memory before changing context size or GPU layers. A slow load is not always a GPU problem.
-- To separate a FoxMem fault from a `llama-server` fault, run `llama-server` directly on a spare port with the same arguments, then stop it.
+- To separate a FoxMem fault from a `llama-server` fault, use the `check-model-load` skill in `.claude/skills`. It runs the same load on a spare port and records disk speed and free RAM.
+- FoxMem stops a load after three minutes. It turns off memory mapping unless `LLAMA_ARG_LOAD_MODE` is set, because mapping a large model from a hard disk can stall once free RAM runs out.
 - Check `llama-server --help` before adding an argument. Names change between builds and unknown arguments stop it starting.
 
 ## Boundaries
