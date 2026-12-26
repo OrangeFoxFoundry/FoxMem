@@ -81,6 +81,10 @@ app.MapGet("/health", () => Results.Ok(new
 
 app.MapMemoryEndpoints();
 app.MapGatewayEndpoints();
+if (app.Services.GetService<FoxMem.ModelManagement.ModelRuntime>() != null)
+{
+    app.MapModelEndpoints();
+}
 app.MapChatSessionEndpoints();
 app.MapMemoryExtractionEndpoints();
 app.MapMemoryCandidateEndpoints();

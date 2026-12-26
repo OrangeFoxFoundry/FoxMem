@@ -56,7 +56,7 @@ internal sealed class Launcher : Form
         layout.Controls.Add(Heading("Chat and memory"));
         layout.Controls.Add(_models);
         AddFile("llama-server", _server, _settings.Server, "llama-server.exe");
-        AddFile("Qwen chat", _chat, _settings.Chat, "*.gguf");
+        AddFile("Chat GGUF (optional)", _chat, _settings.Chat, "*.gguf");
         AddFile("Nomic embeddings", _embeddings, _settings.Embeddings, "*.gguf");
         layout.Controls.Add(_files);
         layout.Controls.Add(_learn);
@@ -208,7 +208,7 @@ internal sealed class Launcher : Form
 
             _monitor.Start();
             _open.Enabled = true;
-            _status.Text = _settings.StartModels ? "Chat and memory are ready." : "Memory browser ready. Local models are off.";
+            _status.Text = _settings.StartModels ? "Ready. Choose your chat model in FoxMem." : "Memory browser ready. Local models are off.";
             OpenBrowser();
         }
         catch (Exception error)

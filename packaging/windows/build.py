@@ -68,6 +68,7 @@ def verify(releases, version):
         raise ValueError("The release feed does not match the package.")
     with zipfile.ZipFile(package) as archive:
         required = ["FoxMem.exe", "Velopack.dll", "Api/FoxMem.Api.exe", "Web/FoxMem.Web.exe",
+                    "Api/FoxMem.ModelManagement.dll", "Web/FoxMem.ModelManagement.dll", "Web/wwwroot/models.css",
                     "Api/e_sqlite3.dll", "Web/wwwroot/app.css", "Web/wwwroot/_framework/blazor.web.js",
                     "LICENSE.txt", "Notices/Dependencies.txt", "Notices/Velopack-LICENSE.txt"]
         for folder in ("", "Api/", "Web/"):
@@ -75,7 +76,7 @@ def verify(releases, version):
         for file in required:
             archive.getinfo("lib/app/" + file)
         for name in archive.namelist():
-            if name.lower().endswith((".pdb", ".dpapi", ".gguf", ".db", ".sqlite", ".local.json", ".pfx", ".key")):
+            if name.lower().endswith((".pdb", ".dpapi", ".gguf", ".gguf.part", ".db", ".sqlite", ".local.json", ".pfx", ".key")):
                 raise ValueError("Unexpected file in the installer package.")
         if archive.testzip() is not None:
             raise ValueError("The Windows package is corrupt.")

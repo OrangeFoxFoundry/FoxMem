@@ -1,0 +1,205 @@
+@page "/models"
+@namespace FoxMem.Web.Components.Pages
+@using FoxMem.ModelManagement
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject ModelApiClient Api
+
+<PageTitle>FoxMem - Models</PageTitle>
+
+<section class="model-page">
+    <header class="page-heading">
+        <div>
+            <h1>Models</h1>
+            <p class="muted">Switch chat models without changing your memories or embeddings.</p>
+        </div>
+        <button class="foxmem-button" disabled="@Busy" @onclick="RefreshAsync">Refresh</button>
+    </header>
+    @if (_error != null)
+    {
+        <p class="error-panel" role="alert">@_error</p>
+    }
+    @if (Busy && Loading == null)
+    {
+        <p class="model-note" role="status">@(_busy)…</p>
+    }
+    @if (_state is { } state)
+    {
+        var active = state.Library.FirstOrDefault(m => m.Id == state.Active);
+        var changing = state.Changing || Loading != null;
+        @if (Loading is { } load)
+        {
+            var name = state.Library.FirstOrDefault(m => m.Id == load.Id)?.FileName ?? load.Id;
+            var elapsed = DateTimeOffset.UtcNow - load.StartedAt;
+            <p class="model-note" role="status">
+                Loading @name · @elapsed.ToString(@"m\:ss") elapsed. Startup can take up to 3 minutes.
+            </p>
+            <progress aria-label="Starting chat model"></progress>
+        }
+        else if (state.LoadError != null && _error == null)
+        {
+            <p class="error-panel" role="alert">@state.LoadError</p>
+        }
+        <div class="model-stats">
+            <div><span>Loaded model</span><strong>@(changing ? "Starting…" : active?.FileName ?? "None loaded")</strong></div>
+            <div><span>Server RAM</span><strong>@(changing ? "Pending" : Size(state.WorkingSet))</strong></div>
+            <div><span>Free disk space</span><strong>@Size(state.DiskFree)</strong></div>
+        </div>
+        <div class="model-actions">
+            <button aria-pressed="@(!_discover ? "true" : "false")" @onclick="() => _discover = false">
+                My models (@state.Library.Length)
+            </button>
+            <button aria-pressed="@(_discover ? "true" : "false")" @onclick="() => _discover = true">Discover</button>
+            <button disabled="@Busy" @onclick="DevicesAsync">Check VRAM</button>
+            <input type="search" placeholder="Filter models" aria-label="Filter models" @bind="_filter" @bind:event="oninput" />
+        </div>
+        @if (_devices is { } devices)
+        {
+            <p class="model-note" role="status">
+                @(devices.Length == 0 ? "llama-server did not report GPU memory." : string.Join(" · ", devices))
+            </p>
+        }
+        <fieldset disabled="@(Busy || changing)" class="model-list">
+            @if (_discover)
+            {
+                <p>Downloads come from Hugging Face. FoxMem checks the file size and SHA-256 before adding a model.</p>
+                <p class="muted">Allow at least the file size in combined RAM and VRAM for weights, plus extra memory for context.</p>
+                var matches = ModelCatalogue.Models.Where(m => m.FileName.Contains(_filter, StringComparison.OrdinalIgnoreCase));
+                @if (!matches.Any())
+                {
+                    <p class="muted">No catalogue models match your filter.</p>
+                }
+                @foreach (var model in matches)
+                {
+                    var id = model.FileName;
+                    var transfer = state.Downloads.Single(d => d.FileName == id);
+                    var installed = state.Library.Any(m => m.FileName.Equals(id, StringComparison.OrdinalIgnoreCase));
+                    var hasPartial = transfer.Bytes > 0 || transfer.Error != null;
+                    var percent = 100.0 * transfer.Bytes / model.Bytes;
+                    <article @key="id">
+                        <div>
+                            <h2>@model.Name</h2>
+                            <span class="muted">@model.Quantisation · @Size(model.Bytes) · @model.Licence</span>
+                            <a href="@model.Source" target="_blank" rel="noreferrer">Model card ↗</a>
+                        </div>
+                        <div class="model-actions">
+                            @if (installed)
+                            {
+                                <span class="model-note">In library</span>
+                            }
+                            else if (transfer.Running)
+                            {
+                                <button @onclick="() => RunAsync(ModelAction.Pause, id)">Pause</button>
+                            }
+                            else
+                            {
+                                <button class="model-primary" @onclick="() => RunAsync(ModelAction.Download, id)"
+                                        disabled="@(Downloading || model.Bytes - transfer.Bytes > state.DiskFree)">
+                                    @(hasPartial ? "Resume" : "Download")
+                                </button>
+                            }
+                            @if (transfer.Running || hasPartial)
+                            {
+                                <button @onclick="() => RunAsync(ModelAction.Cancel, id)">Cancel download</button>
+                            }
+                        </div>
+                        @if (transfer.Running || hasPartial)
+                        {
+                            <div class="model-progress">
+                                <progress aria-label="Download progress" max="@model.Bytes" value="@transfer.Bytes"></progress>
+                                <span>@Size(transfer.Bytes) · @percent.ToString("0.0")% · @(transfer.Running ? percent >= 100 ? "Verifying" : "Downloading" : "Paused")</span>
+                                @if (transfer.Error != null)
+                                {
+                                    <p class="model-danger" role="alert">@transfer.Error</p>
+                                }
+                            </div>
+                        }
+                        else if (!installed && model.Bytes > state.DiskFree)
+                        {
+                            <p class="model-danger">Not enough disk space.</p>
+                        }
+                    </article>
+                }
+            }
+            else
+            {
+                <p>Load one chat model at a time. Sending a message loads the model selected in that conversation.</p>
+                var matches = state.Library.Where(m => m.FileName.Contains(_filter, StringComparison.OrdinalIgnoreCase));
+                @if (!matches.Any())
+                {
+                    <p class="muted">No models found. Try Discover or import a local file below.</p>
+                }
+                @foreach (var item in matches)
+                {
+                    var isDefault = item.Id == state.Options.DefaultModel;
+                    var loaded = item.Id == state.Active;
+                    <article @key="item.Id">
+                        <div>
+                            <h2>@item.FileName</h2>
+                            <p class="muted">@item.Source · @(item.Available ? Size(item.Bytes) : "File missing")</p>
+                            @if (isDefault)
+                            {
+                                <span class="model-note">Default for new chats</span>
+                            }
+                        </div>
+                        <div class="model-actions">
+                            @if (Loading?.Id == item.Id)
+                            {
+                                <button disabled>Loading…</button>
+                            }
+                            else if (loaded)
+                            {
+                                <button @onclick="() => RunAsync(ModelAction.Unload, item.Id)">Unload</button>
+                            }
+                            else if (item.Available)
+                            {
+                                <button class="model-primary" @onclick="() => RunAsync(ModelAction.Load, item.Id)">Load</button>
+                            }
+                            @if (isDefault)
+                            {
+                                <button @onclick="() => ConfigureAsync(state.Options with { DefaultModel = null })">Clear default</button>
+                            }
+                            else if (item.Available)
+                            {
+                                <button @onclick="() => ConfigureAsync(state.Options with { DefaultModel = item.Id })">Set default</button>
+                            }
+                            @if (!loaded && !isDefault && item.Source != ModelSource.Launcher)
+                            {
+                                var downloaded = item.Source == ModelSource.Downloaded;
+                                @if (_confirm == item.Id)
+                                {
+                                    <span>@(downloaded ? "Delete this file from disk?" : "Forget this path and keep the file?")</span>
+                                    <button class="model-danger" @onclick="() => RunAsync(ModelAction.Remove, item.Id)">Confirm</button>
+                                    <button @onclick="() => _confirm = null">Cancel</button>
+                                }
+                                else
+                                {
+                                    <button @onclick="() => _confirm = item.Id">@(downloaded ? "Delete" : "Remove")</button>
+                                }
+                            }
+                        </div>
+                    </article>
+                }
+                <details>
+                    <summary>Chat server settings</summary>
+                    <p class="muted">These apply to all chat models on the next load or message. Use 0 GPU layers for CPU only.</p>
+                    <div class="model-actions">
+                        <label>Context tokens <input type="number" min="512" max="131072" @bind="_context" /></label>
+                        <label>GPU layers <input type="number" min="0" max="999" @bind="_layers" /></label>
+                        <button @onclick="() => ConfigureAsync(new ModelOptions(state.Options.DefaultModel, _context, _layers))">Save</button>
+                    </div>
+                </details>
+                <div class="model-actions">
+                    <input type="text" @bind="_path" @bind:event="oninput" aria-label="Full path to a local GGUF file"
+                           placeholder="Paste the full path to a trusted .gguf file" />
+                    <button @onclick="ImportAsync" disabled="@string.IsNullOrWhiteSpace(_path)">Import in place</button>
+                </div>
+                <p class="muted">Imported files stay in their current folder. Only import models you trust.</p>
+            }
+        </fieldset>
+    }
+    else if (!Busy && _error == null)
+    {
+        <p class="foxmem-panel">Local model management is off. Start FoxMem with local models enabled and choose
+            llama-server and the Nomic embedding file. You can leave the chat model blank.</p>
+    }
+</section>

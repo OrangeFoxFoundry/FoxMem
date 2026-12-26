@@ -16,8 +16,8 @@ public sealed class ChatViewModel
     public ChatSessionDto[] Sessions { get; private set; } = [];
     public ChatSessionDto? ActiveSession { get; private set; }
     public List<ChatMessageDto> Messages { get; } = [];
-    public string[] Models { get; private set; } = [];
-    public string SelectedModel { get; set; } = "";
+    public ChatProviderModel[] Models { get; private set; } = [];
+    public string SelectedModel { get; private set; } = "";
     public string Search { get; set; } = "";
     public string Draft { get; set; } = "";
     public bool RetrieveMemory { get; set; } = true;
@@ -29,8 +29,10 @@ public sealed class ChatViewModel
     public string? Status { get; private set; }
     public string CurrentResponse { get; private set; } = "";
     public bool HasUnansweredPrompt => Messages.LastOrDefault()?.Role == "user";
-    public bool CanSend => !IsBusy && !HasUnansweredPrompt &&
-        !string.IsNullOrWhiteSpace(Draft) && !string.IsNullOrWhiteSpace(ActiveSession?.Model ?? SelectedModel);
+    public string CurrentModel => ActiveSession?.Model ?? SelectedModel;
+    public bool HasModel => Models.Any(m => m.Id == CurrentModel);
+    public bool CanSend => HasModel && !IsBusy && !HasUnansweredPrompt &&
+        !string.IsNullOrWhiteSpace(Draft);
 
     public IEnumerable<ChatSessionDto> VisibleSessions => Sessions.Where(s =>
         string.IsNullOrWhiteSpace(Search) || s.Title.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -60,16 +62,16 @@ public sealed class ChatViewModel
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             Models = await _api.GetModelsAsync(timeout.Token);
-            if (!Models.Contains(SelectedModel, StringComparer.Ordinal))
+            if (!Models.Any(m => m.Id == SelectedModel))
             {
-                SelectedModel = Models.FirstOrDefault() ?? "";
+                SelectedModel = Models.FirstOrDefault()?.Id ?? "";
             }
 
             ProviderError = Models.Length == 0 ? "No chat models are available." : null;
         }
         catch (Exception ex) when (IsExpected(ex))
         {
-            ProviderError = "Chat provider unavailable. Start Qwen or your configured provider, then refresh.";
+            ProviderError = "Chat provider unavailable. Start your configured provider, then refresh.";
             Models = [];
             SelectedModel = "";
         }
@@ -101,6 +103,24 @@ public sealed class ChatViewModel
         Draft = "";
         CurrentResponse = "";
     }
+
+    public Task ChangeModelAsync(string model) => RunAsync(async () =>
+    {
+        if (!Models.Any(m => m.Id == model) || CurrentModel == model)
+        {
+            return;
+        }
+
+        if (ActiveSession is null)
+        {
+            SelectedModel = model;
+            return;
+        }
+
+        await _api.ChangeModelAsync(ActiveSession.Id, ActiveSession.Model, model);
+        ActiveSession = ActiveSession with { Model = model };
+        await RefreshSessionsAsync();
+    });
 
     public Task RenameAsync(string title) => RunAsync(async () =>
     {
@@ -270,6 +290,8 @@ public sealed class ChatViewModel
             "This chat changed in another tab. Refresh before continuing.",
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.Unauthorized } =>
             "FoxMem rejected the API key. Check the launcher configuration.",
+        HttpRequestException { StatusCode: System.Net.HttpStatusCode.UnprocessableEntity } =>
+            "Model busy or unavailable. Check Models and retry once the server is idle.",
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.BadRequest } =>
             "Request rejected. Check the model's context size and the API logs.",
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound } =>
