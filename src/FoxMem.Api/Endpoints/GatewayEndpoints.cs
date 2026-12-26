@@ -141,6 +141,24 @@ public static class GatewayEndpoints
                 .LogInformation("Injected {CharacterCount} characters of memory context.", memoryContext.Length);
         }
 
+        // Trimming is opt-in so that other API clients never lose messages without knowing.
+        if (string.Equals(context.Request.Headers["X-FoxMem-Trim"].ToString(), "true",
+            StringComparison.OrdinalIgnoreCase))
+        {
+            if (await ChatContextTrimmer.TrimAsync(request, provider, cancellationToken) is not { } omitted)
+            {
+                await WriteErrorAsync(context, 413, "The last message is too long for the model's context size.");
+
+                return;
+            }
+
+            if (omitted > 0)
+            {
+                context.Response.Headers["X-FoxMem-Omitted-Messages"] =
+                    omitted.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+
         var forwarded = await ForwardAsync(context, ct => provider.ChatAsync(request, ct));
 
         if (forwarded && learnMemory && learningQueue.Enabled && !string.IsNullOrWhiteSpace(model) &&

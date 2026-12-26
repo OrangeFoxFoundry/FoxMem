@@ -105,6 +105,12 @@
         {
             <div class="chat-notice" role="status">@status</div>
         }
+        @if (ViewModel.OmittedMessages > 0)
+        {
+            <div class="chat-notice" role="status">
+                The @ViewModel.OmittedMessages oldest messages weren't sent with this reply. They're still saved here.
+            </div>
+        }
 
         <div class="chat-transcript" @ref="_transcript">
             @if (ViewModel.IsBusy && ViewModel.ActiveSession is null && !ViewModel.IsGenerating)
@@ -122,8 +128,12 @@
                     </div>
                 </div>
             }
-            @foreach (var message in ViewModel.Messages)
+            @foreach (var (index, message) in ViewModel.Messages.Index())
             {
+                @if (index > 0 && index == ViewModel.OmittedMessages)
+                {
+                    <div class="chat-divider" role="separator">Messages above weren't sent with the latest reply</div>
+                }
                 <article @key="message.Sequence" class="chat-message @(message.Role == "user" ? "chat-user" : "chat-assistant")">
                     <div class="chat-message-meta">
                         <strong>@(message.Role == "user" ? "You" : "Assistant")</strong>

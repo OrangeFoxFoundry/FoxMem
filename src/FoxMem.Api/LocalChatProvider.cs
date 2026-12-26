@@ -49,4 +49,11 @@ internal sealed class LocalChatProvider : ILlmProvider
         }
         return response;
     }
+
+    // The gateway already holds a lease, so the model cannot change between counting and sending.
+    public Task<int?> GetContextSizeAsync(CancellationToken cancellationToken = default) =>
+        _provider.GetContextSizeAsync(cancellationToken);
+
+    public Task<int?> CountTokensAsync(JsonObject request, CancellationToken cancellationToken = default) =>
+        _provider.CountTokensAsync(request, cancellationToken);
 }

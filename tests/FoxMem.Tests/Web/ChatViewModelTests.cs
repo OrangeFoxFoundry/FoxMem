@@ -74,6 +74,62 @@ public sealed class ChatViewModelTests
         Assert.Equal(["user", "assistant", "user", "assistant"], api.SavedRoles);
     }
 
+    [Fact]
+    public async Task ReportsOmittedMessagesUntilTheChatIsReopened()
+    {
+        var api = new StubApi { Omitted = 4 };
+        var chat = await SendAsync(api);
+        Assert.Null(chat.Error);
+        Assert.Equal(4, chat.OmittedMessages);
+        await chat.OpenAsync(Session.Id);
+        Assert.Equal(0, chat.OmittedMessages);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MarksAReplyThatReachedTheLimitAsPartial(bool stream)
+    {
+        var api = new StubApi { FinishReason = "length", Stream = stream };
+        var chat = await SendAsync(api);
+        Assert.Null(chat.Error);
+        Assert.Contains("length limit", chat.Status);
+        Assert.Equal([false, true], api.SavedPartial);
+    }
+
+    [Fact]
+    public async Task LeavesACompleteReplyUnmarked()
+    {
+        var api = new StubApi { Stream = true };
+        var chat = await SendAsync(api);
+        Assert.Null(chat.Status);
+        Assert.Equal(0, chat.OmittedMessages);
+        Assert.Equal([false, false], api.SavedPartial);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.RequestEntityTooLarge, "foxmem_gateway_error", "The last message is too long")]
+    [InlineData(HttpStatusCode.BadRequest, "exceed_context_size_error", "This conversation is too long")]
+    [InlineData(HttpStatusCode.BadRequest, "invalid_request_error", "Request rejected")]
+    public async Task ExplainsWhyARequestDoesNotFit(HttpStatusCode code, string type, string expected)
+    {
+        var api = new StubApi { ChatStatus = code, ErrorType = type };
+        var chat = await SendAsync(api);
+        Assert.StartsWith(expected, chat.Error);
+        Assert.DoesNotContain("upstream detail", chat.Error);
+        Assert.Equal(["user"], api.SavedRoles);
+    }
+
+    private static async Task<ChatViewModel> SendAsync(StubApi api)
+    {
+        var chat = Create(api);
+        await chat.InitializeAsync();
+        await chat.OpenAsync(Session.Id);
+        chat.Draft = "Hello";
+        await chat.SendAsync(() => Task.CompletedTask);
+        return chat;
+    }
+
     private static void AssertRequest(JsonNode request, string model, string identity, string text)
     {
         var messages = request["messages"]!.AsArray();
@@ -95,6 +151,12 @@ public sealed class ChatViewModelTests
         public string? Active { get; init; }
         public string? Loading { get; init; }
         public HttpStatusCode StatusCode { get; init; } = HttpStatusCode.OK;
+        public HttpStatusCode ChatStatus { get; init; } = HttpStatusCode.OK;
+        public string ErrorType { get; init; } = "";
+        public string FinishReason { get; init; } = "stop";
+        public bool Stream { get; init; }
+        public int Omitted { get; init; }
+        public List<bool> SavedPartial { get; } = [];
         public int ModelChanges { get; private set; }
         public List<JsonNode> Requests { get; } = [];
         public List<string> SavedRoles { get; } = [];
@@ -113,12 +175,12 @@ public sealed class ChatViewModelTests
                 if (request.RequestUri!.AbsolutePath == "/v1/chat/completions")
                 {
                     Requests.Add(sent);
-                    var reply = new { choices = new[] { new { message = new { content = "Reply" } } } };
-                    return new HttpResponseMessage { Content = JsonContent.Create(reply) };
+                    return CreateReply();
                 }
 
                 var role = sent["role"]!.GetValue<string>();
                 SavedRoles.Add(role);
+                SavedPartial.Add(sent["isPartial"]!.GetValue<bool>());
                 return new HttpResponseMessage
                 {
                     Content = JsonContent.Create(new ChatMessageDto(SavedRoles.Count, role,
@@ -136,6 +198,33 @@ public sealed class ChatViewModelTests
             };
             var code = request.RequestUri.AbsolutePath == "/api/models" ? StatusCode : HttpStatusCode.OK;
             return new HttpResponseMessage(code) { Content = JsonContent.Create(body, body.GetType()) };
+        }
+
+        private HttpResponseMessage CreateReply()
+        {
+            if (ChatStatus != HttpStatusCode.OK)
+            {
+                var error = new { error = new { type = ErrorType, message = "upstream detail" } };
+                return new HttpResponseMessage(ChatStatus) { Content = JsonContent.Create(error) };
+            }
+
+            var reply = new
+            {
+                choices = new[] { new { message = new { content = "Reply" }, finish_reason = FinishReason } }
+            };
+            var response = new HttpResponseMessage { Content = JsonContent.Create(reply) };
+            if (Stream)
+            {
+                response.Content = new StringContent(
+                    "data: {\"choices\":[{\"delta\":{\"content\":\"Reply\"}}]}\n\n" +
+                    "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"" + FinishReason + "\"}]}\n\n" +
+                    "data: [DONE]\n\n", System.Text.Encoding.UTF8, "text/event-stream");
+            }
+            if (Omitted > 0)
+            {
+                response.Headers.Add("X-FoxMem-Omitted-Messages", Omitted.ToString());
+            }
+            return response;
         }
     }
 }

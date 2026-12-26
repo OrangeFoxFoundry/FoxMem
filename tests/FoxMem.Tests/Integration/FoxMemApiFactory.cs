@@ -113,6 +113,8 @@ public sealed class FoxMemApiFactory : WebApplicationFactory<Program>
     public sealed class StubLlmProvider : ILlmProvider
     {
         public int ChatCalls { get; private set; }
+        public int? ContextSize { get; set; }
+        public JsonObject? LastRequest { get; private set; }
         public static string StreamResponse =>
             "data: {\"choices\":[{\"delta\":{\"content\":\"" + new string('x', 18000) + "\"}}]}\n\n" +
             "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n" +
@@ -140,6 +142,7 @@ public sealed class FoxMemApiFactory : WebApplicationFactory<Program>
             cancellationToken.ThrowIfCancellationRequested();
 
             ChatCalls++;
+            LastRequest = request.DeepClone().AsObject();
             if (request["stream"]?.GetValue<bool>() == true)
             {
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
@@ -161,6 +164,13 @@ public sealed class FoxMemApiFactory : WebApplicationFactory<Program>
                 }
                 """);
         }
+
+        public Task<int?> GetContextSizeAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(ContextSize);
+
+        // One token per character keeps the arithmetic in tests obvious.
+        public Task<int?> CountTokensAsync(JsonObject request, CancellationToken cancellationToken = default) =>
+            Task.FromResult<int?>(request["messages"]!.AsArray().Sum(m => m!["content"]!.GetValue<string>().Length));
 
         private static Task<HttpResponseMessage> Respond(string json)
         {

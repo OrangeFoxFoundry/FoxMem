@@ -57,8 +57,14 @@ OpenAI-compatible clients can still call /v1/chat/completions directly.
 ## Known limitations / next work
 
 - This is an additive alpha; no public rebrand or launcher changes.
-- The full transcript is sent to the provider. Long chats may exceed its context
-  window; no automatic truncation/summarisation has been added.
+- When a chat outgrows the model's context, the oldest questions and replies are
+  not sent. The transcript stays saved in full, and the chat shows how many
+  messages were left out of the latest reply. Older messages are not summarised.
+  This needs a llama-server that can count chat tokens. Without one, the whole
+  chat is sent and an error is shown if it does not fit.
+- Other API clients can opt in with the X-FoxMem-Trim: true request header. The
+  X-FoxMem-Omitted-Messages response header gives the number left out. A 413
+  response means that the last message is too long by itself.
 - Chat completion is client-orchestrated by Blazor Server, so a hard process
   crash can leave a saved user prompt without a reply.
 - Model choice is fixed after a session starts.
