@@ -15,10 +15,7 @@ public partial class Models : IDisposable
     private string? _error;
     private string? _confirm;
     private string _path = "";
-    private string _folder = "";
     private string _filter = "";
-    private int _context;
-    private int _layers;
     private bool _discover;
     private bool _pollFailed;
     private bool Busy => _busy != null;
@@ -89,18 +86,8 @@ public partial class Models : IDisposable
             {
                 _error = ex.Message;
             }
-            var previous = _state?.DownloadFolder;
             _state = await Api.GetAsync(ct);
             _pollFailed = false;
-            if (_state != null)
-            {
-                _context = _state.Options.ContextSize;
-                _layers = _state.Options.GpuLayers;
-                if (_state.DownloadFolder != previous)
-                {
-                    _folder = _state.DownloadFolder;
-                }
-            }
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException)
         {
@@ -123,11 +110,8 @@ public partial class Models : IDisposable
             return Api.RunAsync(action, id, ct);
         });
 
-    private Task ConfigureAsync(ModelOptions options) =>
-        UpdateAsync("Saving settings", ct => Api.ConfigureAsync(options, ct));
-
-    private Task SetFolderAsync(string? path) =>
-        UpdateAsync("Saving download folder", ct => Api.SetFolderAsync(path?.Trim().Trim('"'), ct));
+    private Task SetDefaultAsync(string? id) =>
+        UpdateAsync("Saving default model", ct => Api.UpdateOptionsAsync(o => o with { DefaultModel = id }, ct));
 
     private Task DevicesAsync() => UpdateAsync("Checking devices", async ct => _devices = await Api.DevicesAsync(ct));
 

@@ -60,6 +60,13 @@ jobs:
       - name: Build solution
         run: dotnet build FoxMem.slnx --configuration Release --no-restore -p:EnableSourceLink=false
 
+      # The launcher is not in FoxMem.slnx, and pull requests do not build the installer.
+      - name: Build Windows launcher
+        if: runner.os == 'Windows'
+        run: >-
+          dotnet build src/FoxMem.Desktop/FoxMem.Desktop.csproj
+          --configuration Release -p:EnableSourceLink=false
+
       - name: Check C# formatting
         if: runner.os == 'Linux'
         run: dotnet format whitespace --folder . --verify-no-changes

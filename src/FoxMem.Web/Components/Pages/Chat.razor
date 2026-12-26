@@ -175,7 +175,8 @@
                 </div>
             }
             <textarea class="chat-draft" rows="3" maxlength="16000" aria-label="Message"
-                      placeholder="Message FoxMem..." @bind="ViewModel.Draft" @bind:event="oninput"
+                      placeholder="Message FoxMem... (Shift+Enter for a new line)"
+                      @ref="_draft" @bind="ViewModel.Draft" @bind:event="oninput" @onkeydown="OnDraftKeyAsync"
                       disabled="@(ViewModel.IsBusy || ViewModel.HasUnansweredPrompt)"></textarea>
             <div class="chat-composer-actions">
                 <div class="chat-memory-options">
@@ -213,6 +214,7 @@
     private string _title = "";
     private string? _copyStatus;
     private ElementReference _transcript;
+    private ElementReference _draft;
     private IJSObjectReference? _module;
     private bool _scrollRequested;
     private bool _forceScroll;
@@ -255,17 +257,24 @@
         if (ViewModel.Error is null) _delete = false;
     }
 
-    private Task SendAsync()
+    private async Task SendAsync()
     {
         CancelActions();
         RequestScroll(force: true);
-        return ViewModel.SendAsync(RenderStreamAsync);
+        await ViewModel.SendAsync(RenderStreamAsync);
+        // The last lines can arrive after the final streamed render.
+        RequestScroll();
     }
 
-    private Task RetryAsync()
+    private Task OnDraftKeyAsync(KeyboardEventArgs e) =>
+        e is { Key: "Enter", ShiftKey: false, IsComposing: false } && ViewModel.CanSend
+            ? SendAsync() : Task.CompletedTask;
+
+    private async Task RetryAsync()
     {
         RequestScroll(force: true);
-        return ViewModel.RetryAsync(RenderStreamAsync);
+        await ViewModel.RetryAsync(RenderStreamAsync);
+        RequestScroll();
     }
 
     private Task RenderStreamAsync()
@@ -286,7 +295,10 @@
         try
         {
             if (firstRender)
+            {
                 _module = await JS.InvokeAsync<IJSObjectReference>("import", "./chat.js");
+                await _module.InvokeVoidAsync("suppressEnter", _draft);
+            }
             if (_scrollRequested && _module is not null)
             {
                 var force = _forceScroll;

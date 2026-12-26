@@ -33,8 +33,12 @@ public sealed class ModelApiClient
     public Task ImportAsync(string path, CancellationToken ct) =>
         SendAsync(HttpMethod.Post, "import", new ModelImport(path), ct);
 
-    public Task ConfigureAsync(ModelOptions options, CancellationToken ct) =>
-        SendAsync(HttpMethod.Put, "options", options, ct);
+    /// <summary>Changes the latest saved options, so a page left open does not restore old values.</summary>
+    public async Task UpdateOptionsAsync(Func<ModelOptions, ModelOptions> change, CancellationToken ct)
+    {
+        var status = await GetAsync(ct) ?? throw new InvalidDataException("Local model management is off.");
+        await SendAsync(HttpMethod.Put, "options", change(status.Options), ct);
+    }
 
     public Task SetFolderAsync(string? path, CancellationToken ct) =>
         SendAsync(HttpMethod.Put, "folder", new ModelFolder(path), ct);

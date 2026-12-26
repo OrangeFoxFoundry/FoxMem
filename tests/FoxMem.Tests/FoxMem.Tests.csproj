@@ -21,6 +21,8 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Compile Include="../../src/FoxMem.Desktop/ProcessJob.cs" Link="Desktop/ProcessJob.cs" />
+    <Compile Include="../../src/FoxMem.Desktop/ServiceLogs.cs" Link="Desktop/ServiceLogs.cs" />
     <Compile Include="../../src/FoxMem.Desktop/UpdatePolicy.cs" Link="Desktop/UpdatePolicy.cs" />
     <Using Include="System.Net.Http.Json" />
     <Compile Include="../../src/FoxMem.Web/Contracts/ChatContracts.cs" Link="Web/ChatContracts.cs" />

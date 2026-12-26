@@ -1,13 +1,6 @@
 name: Windows installer
 
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - 'src/**'
-      - 'packaging/windows/**'
-      - 'tests/FoxMem.Tests/Desktop/**'
-      - '.github/workflows/windows-installer.yml'
   workflow_dispatch:
     inputs:
       version:
@@ -31,7 +24,7 @@ jobs:
       archive_id: ${{ steps.upload.outputs.artifact-id }}
       archive_hash: ${{ steps.upload.outputs.artifact-digest }}
     env:
-      VERSION: ${{ inputs.version || '0.0.1' }}
+      VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -69,7 +62,7 @@ jobs:
     permissions:
       actions: read
     env:
-      VERSION: ${{ inputs.version || '0.0.1' }}
+      VERSION: ${{ inputs.version }}
       EXPECTED_HASH: ${{ needs.build.outputs.archive_hash }}
     steps:
       - name: Download this build as a ZIP

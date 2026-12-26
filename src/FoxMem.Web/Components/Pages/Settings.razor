@@ -1,0 +1,59 @@
+@page "/settings"
+@namespace FoxMem.Web.Components.Pages
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject ModelApiClient Api
+
+<PageTitle>FoxMem - Settings</PageTitle>
+
+<section class="model-page">
+    <header class="page-heading">
+        <div>
+            <h1>Settings</h1>
+            <p class="muted">Choose how chat models run and where downloads are saved.</p>
+        </div>
+        <button class="foxmem-button" disabled="@Busy" @onclick="RefreshAsync">Refresh</button>
+    </header>
+    @if (_error != null)
+    {
+        <p class="error-panel" role="alert">@_error</p>
+    }
+    @if ((_busy ?? _saved) is { } status)
+    {
+        <p class="model-note" role="status">@status</p>
+    }
+    @if (_state is { } state)
+    {
+        var pending = state.Downloads.Any(d => d.Running || d.Bytes > 0);
+        <fieldset disabled="@Busy" class="model-list">
+            <article class="settings-group">
+                <h2>Chat server</h2>
+                <p class="muted">These apply to all chat models on the next load or message. Use 0 GPU layers for CPU only.</p>
+                <div class="model-actions">
+                    <label>Context tokens <input type="number" min="512" max="131072" @bind="_context" /></label>
+                    <label>GPU layers <input type="number" min="0" max="999" @bind="_layers" /></label>
+                    <button @onclick="SaveServerAsync">Save</button>
+                </div>
+                <p class="muted">A larger context fits longer chats but needs more memory.</p>
+            </article>
+            <article class="settings-group">
+                <h2>Download folder</h2>
+                <p class="muted">Saving to @state.DownloadFolder</p>
+                <div class="model-actions">
+                    <input type="text" @bind="_folder" @bind:event="oninput" aria-label="Download folder"
+                           placeholder="Full path to a local folder" />
+                    <button @onclick="() => SetFolderAsync(_folder)"
+                            disabled="@(pending || string.IsNullOrWhiteSpace(_folder))">Save</button>
+                    <button @onclick="() => SetFolderAsync(null)" disabled="@pending">Use default</button>
+                </div>
+                <p class="muted">
+                    @(pending ? "Finish or cancel your downloads on the Models page, then refresh."
+                        : "Applies to new downloads. Models you already have stay where they are.")
+                </p>
+            </article>
+        </fieldset>
+    }
+    else if (!Busy && _error == null)
+    {
+        <p class="foxmem-panel">Local model management is off, so there are no settings to change here.</p>
+    }
+</section>

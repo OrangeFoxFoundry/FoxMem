@@ -63,22 +63,7 @@
             {
                 <p>Downloads come from Hugging Face. FoxMem checks the file size and SHA-256 before adding a model.</p>
                 <p class="muted">Allow at least the file size in combined RAM and VRAM for weights, plus extra memory for context.</p>
-                var pending = state.Downloads.Any(d => d.Running || d.Bytes > 0);
-                <details>
-                    <summary>Download folder</summary>
-                    <p class="muted">Saving to @state.DownloadFolder</p>
-                    <div class="model-actions">
-                        <input type="text" @bind="_folder" @bind:event="oninput" aria-label="Download folder"
-                               placeholder="Full path to a local folder" />
-                        <button @onclick="() => SetFolderAsync(_folder)"
-                                disabled="@(pending || string.IsNullOrWhiteSpace(_folder))">Save</button>
-                        <button @onclick="() => SetFolderAsync(null)" disabled="@pending">Use default</button>
-                    </div>
-                    <p class="muted">
-                        @(pending ? "Finish or cancel your downloads before changing the folder."
-                            : "Applies to new downloads. Models you already have stay where they are.")
-                    </p>
-                </details>
+                <p class="muted">Saving to @state.DownloadFolder <a href="/settings">Change folder</a></p>
                 var matches = ModelCatalogue.Models.Where(m => m.FileName.Contains(_filter, StringComparison.OrdinalIgnoreCase));
                 @if (!matches.Any())
                 {
@@ -138,7 +123,8 @@
             }
             else
             {
-                <p>Load one chat model at a time. Sending a message loads the model selected in that conversation.</p>
+                <p>Load one chat model at a time. Sending a message loads the model selected in that conversation.
+                    <a href="/settings">Context size and GPU layers</a></p>
                 var matches = state.Library.Where(m => m.FileName.Contains(_filter, StringComparison.OrdinalIgnoreCase));
                 @if (!matches.Any())
                 {
@@ -172,11 +158,11 @@
                             }
                             @if (isDefault)
                             {
-                                <button @onclick="() => ConfigureAsync(state.Options with { DefaultModel = null })">Clear default</button>
+                                <button @onclick="() => SetDefaultAsync(null)">Clear default</button>
                             }
                             else if (item.Available)
                             {
-                                <button @onclick="() => ConfigureAsync(state.Options with { DefaultModel = item.Id })">Set default</button>
+                                <button @onclick="() => SetDefaultAsync(item.Id)">Set default</button>
                             }
                             @if (!loaded && !isDefault && item.Source != ModelSource.Launcher)
                             {
@@ -195,15 +181,6 @@
                         </div>
                     </article>
                 }
-                <details>
-                    <summary>Chat server settings</summary>
-                    <p class="muted">These apply to all chat models on the next load or message. Use 0 GPU layers for CPU only.</p>
-                    <div class="model-actions">
-                        <label>Context tokens <input type="number" min="512" max="131072" @bind="_context" /></label>
-                        <label>GPU layers <input type="number" min="0" max="999" @bind="_layers" /></label>
-                        <button @onclick="() => ConfigureAsync(new ModelOptions(state.Options.DefaultModel, _context, _layers))">Save</button>
-                    </div>
-                </details>
                 <div class="model-actions">
                     <input type="text" @bind="_path" @bind:event="oninput" aria-label="Full path to a local GGUF file"
                            placeholder="Paste the full path to a trusted .gguf file" />

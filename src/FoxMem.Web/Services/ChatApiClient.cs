@@ -93,12 +93,12 @@ public sealed class ChatApiClient
             if (response.StatusCode == HttpStatusCode.RequestEntityTooLarge)
             {
                 throw new ChatContextException("The last message is too long for the model's context size. " +
-                    "Increase the context size on the Models page and retry, or start a new chat.");
+                    "Increase the context size on the Settings page and retry, or start a new chat.");
             }
             if (response.StatusCode == HttpStatusCode.BadRequest && await IsContextErrorAsync(response, token))
             {
                 throw new ChatContextException("This conversation is too long for the model's context size. " +
-                    "Increase the context size on the Models page and retry, or start a new chat.");
+                    "Increase the context size on the Settings page and retry, or start a new chat.");
             }
 
             // Do not expose arbitrary upstream error bodies in the UI.

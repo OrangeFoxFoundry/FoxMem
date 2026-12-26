@@ -36,7 +36,7 @@
 .model-actions input[type=text] { flex: 1 1 280px; min-width: 0; }
 .model-actions input[type=number] { width: 110px; margin-left: 6px; }
 .model-list { min-width: 0; margin: 20px 0; padding: 0; border: 0; display: grid; gap: 14px; }
-.model-list article, .model-list details {
+.model-list article {
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 12px;
@@ -51,8 +51,9 @@
     align-items: center;
     gap: 16px;
 }
-.model-list summary { cursor: pointer; font-weight: 600; }
-.model-list details p { margin-block: 14px; }
+.model-list .settings-group { display: block; }
+.settings-group p { margin-block: 14px; }
+.settings-group p:last-child { margin-bottom: 0; }
 .model-note, .model-list a { color: var(--accent); }
 .model-list a { margin-left: 12px; }
 .model-list a:hover { text-decoration: underline; }
