@@ -508,3 +508,7 @@ $RECYCLE.BIN/
 !.env.example
 *.key
 *.p12
+
+# Personal agent settings
+CLAUDE.local.md
+.claude/settings.local.json
