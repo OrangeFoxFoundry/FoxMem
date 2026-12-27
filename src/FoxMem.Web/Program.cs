@@ -6,7 +6,9 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services
     .AddRazorComponents()
-    .AddInteractiveServerComponents();
+    .AddInteractiveServerComponents()
+    // The 32 KB default drops the connection when a long memory uses a non-Latin script.
+    .AddHubOptions(options => options.MaximumReceiveMessageSize = 128 * 1024);
 
 var apiKey = builder.Configuration["FoxMemWeb:ApiKey"] ?? builder.Configuration["EngramWeb:ApiKey"];
 

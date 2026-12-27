@@ -1,5 +1,6 @@
 @page "/memories"
 @namespace FoxMem.Web.Components.Pages
+@using FoxMem.Core.Models
 @using FoxMem.Web.Services
 @using FoxMem.Web.ViewModels
 @using Microsoft.AspNetCore.Components.Web
@@ -12,7 +13,7 @@
     <div>
         <h1>Memories</h1>
     </div>
-    <button type="button" class="foxmem-button" @onclick="RefreshAsync" disabled="@ViewModel.IsLoading">
+    <button type="button" class="foxmem-button" @onclick="RefreshAsync" disabled="@(ViewModel.IsLoading || ViewModel.IsSaving)">
         @(ViewModel.IsLoading ? "Refreshing..." : "↻ Refresh")
     </button>
 </div>
@@ -138,7 +139,7 @@ else
                                 <td>@(memory.Importance.ToString("P0"))</td>
                                 <td>@(memory.Confidence.ToString("P0"))</td>
                                 <td>@(memory.UpdatedAt.ToLocalTime().ToString("dd MMM yyyy"))</td>
-                                <td><button type="button" class="foxmem-button" @onclick="() => ViewModel.Select(memory.Id)">Details</button></td>
+                                <td><button type="button" class="foxmem-button" disabled="@(ViewModel.IsSaving || ViewModel.Draft is not null)" @onclick="() => ViewModel.Select(memory.Id)">Details</button></td>
                             </tr>
                         }
                     </tbody>
@@ -147,32 +148,99 @@ else
         }
     </section>
 
+    @if (ViewModel.Notice is { } notice)
+    {
+        <div class="candidate-alert candidate-success" role="status">@notice</div>
+    }
     @if (ViewModel.SelectedMemory is { } selected)
     {
         <section class="foxmem-panel memory-detail" aria-labelledby="memory-detail-title">
             <div class="section-heading">
                 <div>
-                    <h2 id="memory-detail-title">Memory details</h2>
+                    <h2 id="memory-detail-title">@(ViewModel.Draft is null ? "Memory details" : "Edit memory")</h2>
                     <p class="memory-subject">@(selected.Subject ?? "Uncategorised")</p>
                 </div>
-                <button type="button" class="foxmem-button" @onclick="CloseDetails">Close</button>
+                @if (ViewModel.Draft is null)
+                {
+                    <button type="button" class="foxmem-button" disabled="@ViewModel.IsSaving" @onclick="CloseDetails">Close</button>
+                }
             </div>
-            <p class="memory-detail-content">@selected.Content</p>
-            <dl class="memory-detail-grid">
-                <div><dt>Type</dt><dd>@selected.Type</dd></div>
-                <div><dt>Status</dt><dd>@(MemoriesViewModel.IsExpired(selected) ? "Expired" : "Active")</dd></div>
-                <div><dt>Importance</dt><dd>@(selected.Importance.ToString("P0"))</dd></div>
-                <div><dt>Confidence</dt><dd>@(selected.Confidence.ToString("P0"))</dd></div>
-                <div><dt>Pinned</dt><dd>@(selected.IsPinned ? "Yes" : "No")</dd></div>
-                <div><dt>Created</dt><dd>@(selected.CreatedAt?.ToLocalTime().ToString("dd MMM yyyy, HH:mm") ?? "Not supplied")</dd></div>
-                <div><dt>Updated</dt><dd>@(selected.UpdatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm"))</dd></div>
-                <div><dt>Expires</dt><dd>@(selected.ExpiresAt?.ToLocalTime().ToString("dd MMM yyyy, HH:mm") ?? "Never")</dd></div>
-                <div><dt>Source conversation</dt><dd>@(selected.SourceConversationId ?? "Not supplied")</dd></div>
-                <div><dt>Memory ID</dt><dd class="memory-id">@selected.Id</dd></div>
-            </dl>
-            <div class="memory-tags">
-                @foreach (var tag in selected.Tags ?? []) { <span class="foxmem-tag">@tag</span> }
-            </div>
+            @if (ViewModel.ActionError is { } actionError)
+            {
+                <div class="candidate-alert candidate-error" role="alert">@actionError</div>
+            }
+            @if (ViewModel.Draft is { } draft)
+            {
+                <fieldset class="memory-edit" disabled="@ViewModel.IsSaving">
+                    <label class="memory-field memory-edit-wide">
+                        <span>Memory</span>
+                        <textarea rows="5" maxlength="16000" @bind="draft.Content"></textarea>
+                    </label>
+                    <label class="memory-field">
+                        <span>Subject</span>
+                        <input type="text" maxlength="256" @bind="draft.Subject" />
+                    </label>
+                    <label class="memory-field">
+                        <span>Type</span>
+                        <select @bind="draft.Type">
+                            @foreach (var type in Enum.GetNames<MemoryType>())
+                            {
+                                <option value="@type.ToLowerInvariant()">@type</option>
+                            }
+                        </select>
+                    </label>
+                    <label class="memory-field memory-edit-wide">
+                        <span>Tags, one per line</span>
+                        <textarea rows="3" maxlength="3300" @bind="draft.Tags"></textarea>
+                    </label>
+                    <label class="memory-check"><input type="checkbox" @bind="draft.IsPinned" /> Pinned</label>
+                </fieldset>
+                <div class="candidate-review-actions">
+                    <button type="button" class="foxmem-button" disabled="@ViewModel.IsSaving" @onclick="ViewModel.CancelAction">Cancel</button>
+                    <button type="button" class="candidate-primary" disabled="@ViewModel.IsSaving" @onclick="ViewModel.SaveAsync">
+                        @(ViewModel.IsSaving ? "Saving..." : "Save changes")
+                    </button>
+                </div>
+            }
+            else
+            {
+                <p class="memory-detail-content">@selected.Content</p>
+                <dl class="memory-detail-grid">
+                    <div><dt>Type</dt><dd>@selected.Type</dd></div>
+                    <div><dt>Status</dt><dd>@(MemoriesViewModel.IsExpired(selected) ? "Expired" : "Active")</dd></div>
+                    <div><dt>Importance</dt><dd>@(selected.Importance.ToString("P0"))</dd></div>
+                    <div><dt>Confidence</dt><dd>@(selected.Confidence.ToString("P0"))</dd></div>
+                    <div><dt>Pinned</dt><dd>@(selected.IsPinned ? "Yes" : "No")</dd></div>
+                    <div><dt>Created</dt><dd>@(selected.CreatedAt?.ToLocalTime().ToString("dd MMM yyyy, HH:mm") ?? "Not supplied")</dd></div>
+                    <div><dt>Updated</dt><dd>@(selected.UpdatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm"))</dd></div>
+                    <div><dt>Expires</dt><dd>@(selected.ExpiresAt?.ToLocalTime().ToString("dd MMM yyyy, HH:mm") ?? "Never")</dd></div>
+                    <div><dt>Source conversation</dt><dd>@(selected.SourceConversationId ?? "Not supplied")</dd></div>
+                    <div><dt>Memory ID</dt><dd class="memory-id">@selected.Id</dd></div>
+                </dl>
+                <div class="memory-tags">
+                    @foreach (var tag in selected.Tags ?? []) { <span class="foxmem-tag">@tag</span> }
+                </div>
+                <div class="candidate-review-actions">
+                    @if (ViewModel.ConfirmDelete)
+                    {
+                        <div class="candidate-confirm">
+                            <strong>Delete this memory?</strong>
+                            <p>This cannot be undone. Your chats and candidate review history stay as they are.</p>
+                            <div class="candidate-buttons">
+                                <button type="button" class="candidate-reject" disabled="@ViewModel.IsSaving" @onclick="ViewModel.DeleteAsync">
+                                    @(ViewModel.IsSaving ? "Deleting..." : "Confirm deletion")
+                                </button>
+                                <button type="button" class="foxmem-button" disabled="@ViewModel.IsSaving" @onclick="ViewModel.CancelAction">Cancel</button>
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <button type="button" class="candidate-reject" @onclick="ViewModel.BeginDelete">Delete</button>
+                        <button type="button" class="foxmem-button" @onclick="ViewModel.BeginEdit">Edit</button>
+                    }
+                </div>
+            }
         </section>
     }
 }

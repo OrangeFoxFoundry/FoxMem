@@ -25,6 +25,12 @@ public sealed class MemoriesViewModel
     public bool PinnedOnly { get; set; }
     public Guid? SelectedId { get; private set; }
 
+    public MemoryDraft? Draft { get; private set; }
+    public bool ConfirmDelete { get; private set; }
+    public bool IsSaving { get; private set; }
+    public string? ActionError { get; private set; }
+    public string? Notice { get; private set; }
+
     public MemoryDto? SelectedMemory => Memories.FirstOrDefault(m => m.Id == SelectedId);
 
     public int ActiveCount => Memories.Count(m => !IsExpired(m));
@@ -93,8 +99,138 @@ public sealed class MemoriesViewModel
         }
     }
 
-    public void Select(Guid id) => SelectedId = id;
-    public void CloseDetails() => SelectedId = null;
+    public void Select(Guid id)
+    {
+        // Keep unsaved changes until they are saved or cancelled.
+        if (IsSaving || Draft is not null)
+        {
+            return;
+        }
+
+        SelectedId = id;
+        ClearAction();
+    }
+
+    public void CloseDetails()
+    {
+        if (IsSaving)
+        {
+            return;
+        }
+
+        SelectedId = null;
+        ClearAction();
+    }
+
+    public void BeginEdit()
+    {
+        if (IsSaving || SelectedMemory is not { } memory)
+        {
+            return;
+        }
+
+        ClearAction();
+        Draft = new MemoryDraft(memory);
+    }
+
+    public void BeginDelete()
+    {
+        if (IsSaving || SelectedMemory is null)
+        {
+            return;
+        }
+
+        ClearAction();
+        ConfirmDelete = true;
+    }
+
+    public void CancelAction()
+    {
+        if (!IsSaving)
+        {
+            ClearAction();
+        }
+    }
+
+    public Task SaveAsync() => RunActionAsync(async () =>
+    {
+        if (SelectedMemory is not { } memory || Draft is not { } draft)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(draft.Content))
+        {
+            ActionError = "Enter the text of the memory.";
+            return;
+        }
+
+        var updated = await _api.UpdateMemoryAsync(draft.ApplyTo(memory));
+        Memories = Memories.Select(m => m.Id == updated.Id ? updated : m).ToArray();
+        ClearMissingFilters();
+        ClearAction();
+        Notice = "Memory saved.";
+    });
+
+    public Task DeleteAsync() => RunActionAsync(async () =>
+    {
+        if (SelectedMemory is not { } memory || !ConfirmDelete)
+        {
+            return;
+        }
+
+        await _api.DeleteMemoryAsync(memory.Id);
+        Memories = Memories.Where(m => m.Id != memory.Id).ToArray();
+        SelectedId = null;
+        ClearMissingFilters();
+        ClearAction();
+        Notice = "Memory deleted.";
+    });
+
+    private async Task RunActionAsync(Func<Task> action)
+    {
+        if (IsSaving || IsLoading)
+        {
+            return;
+        }
+
+        IsSaving = true;
+        ActionError = null;
+
+        try
+        {
+            await action();
+        }
+        catch (HttpRequestException exception) when (exception.StatusCode == HttpStatusCode.BadRequest)
+        {
+            ActionError = "The API rejected the changes. Use up to 32 tags of 100 characters each, " +
+                "and check the length of the text and subject.";
+        }
+        catch (HttpRequestException exception) when (exception.StatusCode == HttpStatusCode.NotFound)
+        {
+            ActionError = "This memory no longer exists. Copy any text you need, then cancel and refresh.";
+        }
+        catch (OperationCanceledException)
+        {
+            ActionError = "The API request timed out. Refresh to check whether the change was made.";
+        }
+        catch (Exception exception) when (IsExpected(exception))
+        {
+            ActionError = Describe(exception);
+        }
+        finally
+        {
+            IsSaving = false;
+        }
+    }
+
+    private void ClearAction()
+    {
+        Draft = null;
+        ConfirmDelete = false;
+        ActionError = null;
+        Notice = null;
+    }
 
     public void ClearFilters()
     {
@@ -116,13 +252,15 @@ public sealed class MemoriesViewModel
 
     public async Task RefreshAsync(CancellationToken cancellationToken = default)
     {
-        if (IsLoading)
+        if (IsLoading || IsSaving)
         {
             return;
         }
 
         IsLoading = true;
         Error = null;
+        ActionError = null;
+        Notice = null;
 
         try
         {
@@ -131,45 +269,79 @@ public sealed class MemoriesViewModel
             if (SelectedMemory is null)
             {
                 SelectedId = null;
+                ClearAction();
             }
 
-            if (!string.IsNullOrEmpty(SubjectFilter) &&
-                !Subjects.Contains(SubjectFilter, StringComparer.OrdinalIgnoreCase))
-            {
-                SubjectFilter = "";
-            }
-
-            if (!string.IsNullOrEmpty(TypeFilter) && !Types.Contains(TypeFilter, StringComparer.OrdinalIgnoreCase))
-            {
-                TypeFilter = "";
-            }
+            ClearMissingFilters();
         }
-        catch (HttpRequestException exception)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            Error = exception.StatusCode switch
-            {
-                HttpStatusCode.Unauthorized => "The API key is missing or invalid.",
-                HttpStatusCode.Forbidden => "The API denied access.",
-                _ when exception.StatusCode is not null =>
-                    $"API returned HTTP {(int)exception.StatusCode.Value}.",
-                _ => "The FoxMem API could not be reached."
-            };
+            throw;
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when (IsExpected(exception))
         {
-            Error = "The API request timed out.";
-        }
-        catch (JsonException)
-        {
-            Error = "The API returned an unexpected response format.";
-        }
-        catch (InvalidDataException)
-        {
-            Error = "The API returned an empty or invalid response.";
+            Error = Describe(exception);
         }
         finally
         {
             IsLoading = false;
         }
     }
+
+    private void ClearMissingFilters()
+    {
+        if (!string.IsNullOrEmpty(SubjectFilter) &&
+            !Subjects.Contains(SubjectFilter, StringComparer.OrdinalIgnoreCase))
+        {
+            SubjectFilter = "";
+        }
+
+        if (!string.IsNullOrEmpty(TypeFilter) && !Types.Contains(TypeFilter, StringComparer.OrdinalIgnoreCase))
+        {
+            TypeFilter = "";
+        }
+    }
+
+    private static bool IsExpected(Exception exception) =>
+        exception is HttpRequestException or OperationCanceledException or JsonException or InvalidDataException;
+
+    private static string Describe(Exception exception) => exception switch
+    {
+        HttpRequestException { StatusCode: HttpStatusCode.Unauthorized } => "The API key is missing or invalid.",
+        HttpRequestException { StatusCode: HttpStatusCode.Forbidden } => "The API denied access.",
+        HttpRequestException { StatusCode: { } status } => $"API returned HTTP {(int)status}.",
+        HttpRequestException => "The FoxMem API could not be reached.",
+        OperationCanceledException => "The API request timed out.",
+        JsonException => "The API returned an unexpected response format.",
+        _ => "The API returned an empty or invalid response."
+    };
+}
+
+/// <summary>The fields that can be edited on the Memories page.</summary>
+public sealed class MemoryDraft
+{
+    public MemoryDraft(MemoryDto memory)
+    {
+        Content = memory.Content;
+        Subject = memory.Subject ?? "";
+        Type = memory.Type;
+        // One tag per line, as a tag can contain a comma.
+        Tags = string.Join('\n', memory.Tags ?? []);
+        IsPinned = memory.IsPinned;
+    }
+
+    public string Content { get; set; }
+    public string Subject { get; set; }
+    public string Type { get; set; }
+    public string Tags { get; set; }
+    public bool IsPinned { get; set; }
+
+    public MemoryDto ApplyTo(MemoryDto memory) => memory with
+    {
+        Content = Content.Trim(),
+        Subject = string.IsNullOrWhiteSpace(Subject) ? null : Subject.Trim(),
+        Type = Type,
+        Tags = Tags.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+        IsPinned = IsPinned
+    };
 }
