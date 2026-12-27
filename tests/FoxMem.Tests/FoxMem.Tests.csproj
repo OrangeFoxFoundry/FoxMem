@@ -9,6 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Markdig" Version="1.8.0" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.2" />
     <PackageReference Include="xunit.v3" Version="3.2.2" />
@@ -25,6 +26,7 @@
     <Compile Include="../../src/FoxMem.Desktop/ServiceLogs.cs" Link="Desktop/ServiceLogs.cs" />
     <Compile Include="../../src/FoxMem.Desktop/UpdatePolicy.cs" Link="Desktop/UpdatePolicy.cs" />
     <Using Include="System.Net.Http.Json" />
+    <Compile Include="../../src/FoxMem.Web/Components/ChatMarkdown.cs" Link="Web/ChatMarkdown.cs" />
     <Compile Include="../../src/FoxMem.Web/Contracts/ChatContracts.cs" Link="Web/ChatContracts.cs" />
     <Compile Include="../../src/FoxMem.Web/Services/ChatApiClient.cs" Link="Web/ChatApiClient.cs" />
     <Compile Include="../../src/FoxMem.Web/Services/ModelApiClient.cs" Link="Web/ModelApiClient.cs" />
