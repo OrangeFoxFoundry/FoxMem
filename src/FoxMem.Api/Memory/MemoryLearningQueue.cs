@@ -2,7 +2,11 @@ using System.Threading.Channels;
 
 namespace FoxMem.Api.BackgroundServices;
 
-public sealed record MemoryLearningJob(string UserId, string Model, string UserMessage);
+public sealed record MemoryLearningJob(string UserId, string Model, string UserMessage)
+{
+    /// <summary>Cancelled when a restore replaces the chat that this job came from.</summary>
+    public CancellationToken Discarded { get; init; }
+}
 
 public sealed class MemoryLearningQueue
 {
@@ -14,6 +18,8 @@ public sealed class MemoryLearningQueue
                 SingleWriter = false,
                 FullMode = BoundedChannelFullMode.Wait
             });
+
+    private CancellationTokenSource _discard = new();
 
     public bool Enabled { get; }
 
@@ -29,7 +35,13 @@ public sealed class MemoryLearningQueue
             return false;
         }
 
-        return _channel.Writer.TryWrite(job);
+        return _channel.Writer.TryWrite(job with { Discarded = _discard.Token });
+    }
+
+    /// <summary>Drops the jobs that are waiting or running, so that they do not add to restored data.</summary>
+    public void DiscardJobs()
+    {
+        Interlocked.Exchange(ref _discard, new CancellationTokenSource()).Cancel();
     }
 
     public IAsyncEnumerable<MemoryLearningJob> ReadAllAsync(CancellationToken cancellationToken = default)

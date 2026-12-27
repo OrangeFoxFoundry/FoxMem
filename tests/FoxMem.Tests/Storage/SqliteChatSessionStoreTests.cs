@@ -118,5 +118,7 @@ public sealed class SqliteChatSessionStoreTests : IDisposable
                 File.Delete(_path + suffix);
             }
         }
+
+        File.Delete(Path.ChangeExtension(_path, "before-update.foxmem"));
     }
 }

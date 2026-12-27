@@ -491,6 +491,7 @@ $RECYCLE.BIN/
 *.db-wal
 *.db-shm
 *.db-journal
+*.foxmem
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm

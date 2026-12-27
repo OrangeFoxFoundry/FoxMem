@@ -41,7 +41,7 @@ To chat, select **Set up chat** in the FoxMem window. It downloads a 274 MB mode
 
 You can switch **Learn memories** and **Retrieve memories** on or off independently in chat. Learning also needs to be enabled in the launcher. Suggestions and retrieval can both miss things.
 
-You can change a conversation's model between messages. See [Chat](docs/Chat.md) and [Reviewing candidates](docs/Candidates.md) for more.
+You can change a conversation's model between messages. See [Chat](docs/Chat.md), [Reviewing candidates](docs/Candidates.md) and [Backing up and restoring](docs/Backup.md) for more.
 
 ## Try it from source
 
@@ -89,7 +89,7 @@ Point an OpenAI-compatible client at `http://127.0.0.1:5000/v1` and use your loc
 
 With the local setup, chats, approved memories and model inference stay on your computer. The Windows launcher checks GitHub for updates on startup unless you untick **Check GitHub when FoxMem starts**. You choose when to install an update. Downloading a model from **Discover** contacts Hugging Face.
 
-Keep the services on loopback. FoxMem only connects to chat and embedding servers on this computer. They receive your prompts and selected memories, so only use servers you trust. Treat your database, conversation history, API key and launcher logs as private. Please [report security issues privately](SECURITY.md).
+Keep the services on loopback. FoxMem only connects to chat and embedding servers on this computer. They receive your prompts and selected memories, so only use servers you trust. Treat your database, backups, conversation history, API key and launcher logs as private. Please [report security issues privately](SECURITY.md).
 
 ## Build and test
 
