@@ -8,7 +8,8 @@ Open [Chat](http://127.0.0.1:5001/chat) in the web interface. Conversations are 
 - **Stop** ends a reply early and saves what has arrived as a partial response.
 - If a message has no saved reply, select **Retry response** before sending another.
 - Messages can be up to 16,000 characters.
-- Replies show Markdown headings, lists, quotes, tables, dividers, bold, italic, inline code and code blocks. Links, images and HTML appear as plain text.
+- Replies show Markdown headings, lists, quotes, tables, dividers, bold, italic, inline code, code blocks and links. Images and HTML appear as plain text.
+- Only `http` and `https` links can be selected. They open in a new tab. Check the address first, as a link's text can differ from where it goes.
 - Your own messages appear exactly as you typed them.
 
 ## Changing the model
