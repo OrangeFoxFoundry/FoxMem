@@ -29,6 +29,10 @@
     <Compile Include="../../src/FoxMem.Web/Services/ChatApiClient.cs" Link="Web/ChatApiClient.cs" />
     <Compile Include="../../src/FoxMem.Web/Services/ModelApiClient.cs" Link="Web/ModelApiClient.cs" />
     <Compile Include="../../src/FoxMem.Web/ViewModels/ChatViewModel.cs" Link="Web/ChatViewModel.cs" />
+    <Compile Include="../../src/FoxMem.Web/Contracts/DashboardContracts.cs" Link="Web/DashboardContracts.cs" />
+    <Compile Include="../../src/FoxMem.Web/Models/DashboardSnapshot.cs" Link="Web/DashboardSnapshot.cs" />
+    <Compile Include="../../src/FoxMem.Web/Services/FoxMemApiClient.cs" Link="Web/FoxMemApiClient.cs" />
+    <Compile Include="../../src/FoxMem.Web/ViewModels/MemoriesViewModel.cs" Link="Web/MemoriesViewModel.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Json;
 using FoxMem.Web.Contracts;
 using FoxMem.Web.Models;
@@ -17,6 +18,29 @@ public sealed class FoxMemApiClient
     {
         return await _httpClient.GetFromJsonAsync<MemoryDto[]>("api/memories", cancellationToken)
             ?? throw new InvalidDataException("Empty memory response.");
+    }
+
+    /// <summary>
+    /// Replaces the whole memory. Pass a copy of the loaded record, as the API resets any field that is left out.
+    /// </summary>
+    public async Task<MemoryDto> UpdateMemoryAsync(MemoryDto memory, CancellationToken cancellationToken = default)
+    {
+        using var response = await _httpClient.PutAsJsonAsync($"api/memories/{memory.Id}", memory, cancellationToken);
+        response.EnsureSuccessStatusCode();
+
+        return await response.Content.ReadFromJsonAsync<MemoryDto>(cancellationToken)
+            ?? throw new InvalidDataException("Empty memory response.");
+    }
+
+    public async Task DeleteMemoryAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        using var response = await _httpClient.DeleteAsync($"api/memories/{id}", cancellationToken);
+
+        // Another tab or API client may have deleted it already.
+        if (response.StatusCode != HttpStatusCode.NotFound)
+        {
+            response.EnsureSuccessStatusCode();
+        }
     }
 
     private async Task<MemoryCandidateDto[]> GetPendingCandidatesAsync(CancellationToken cancellationToken = default)

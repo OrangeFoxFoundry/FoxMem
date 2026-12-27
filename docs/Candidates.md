@@ -24,4 +24,19 @@ The check needs local models to be enabled. It uses the chat model to compare th
 
 FoxMem will not approve a candidate that has the same subject or text as an existing memory. The candidate stays pending and nothing is overwritten.
 
-The web interface cannot edit or delete memories. To replace one, update it with `PUT /api/memories/{id}` or remove it with `DELETE /api/memories/{id}`. Both need the FoxMem API key.
+To use the new information, edit the existing memory and reject the candidate. You can also delete the existing memory, then approve the candidate.
+
+## Correcting a memory
+
+Open [Memories](http://127.0.0.1:5001/memories) and select **Details** next to the memory.
+
+- **Edit** changes the text, subject, type, tags and pin. Select **Save changes** when you finish.
+- **Delete** asks you to confirm. You cannot undo it.
+
+Expired memories are hidden until you change the **Status** filter.
+
+Keyword search uses the change straight away. With local models running, FoxMem also updates the search by meaning in the background, usually within a minute. It never uses the old version in the meantime.
+
+Deleting a memory does not change your chats or the candidate it came from, so the words can still appear there. FoxMem may suggest the memory again if you mention it in chat.
+
+You can also use the API with your FoxMem API key. `DELETE /api/memories/{id}` removes a memory. `PUT /api/memories/{id}` replaces the whole memory, so include every field you want to keep.
