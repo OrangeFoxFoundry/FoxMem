@@ -28,8 +28,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # GitHub is short of ARM Macs, so macos-latest jobs never start.
+        # Return to macos-latest once capacity recovers, to test Apple silicon.
         os: >-
-          ${{ fromJSON(inputs.macos_only && '["macos-latest"]' ||
+          ${{ fromJSON(inputs.macos_only && '["macos-26-intel"]' ||
               '["ubuntu-latest","windows-latest"]') }}
 
     steps:
