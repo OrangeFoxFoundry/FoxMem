@@ -57,9 +57,9 @@ Qwen3 14B (Q4_K_M) with Nomic Embed Text v1.5 (f16), on a Radeon RX 9060 XT with
 | | Memories given that were relevant | 17 of 17 |
 | | Questions rightly given no memories | 5 of 5 |
 | Duplicates | Relationships that were right | 8 of 10 |
-| | Overall advice that was right | 4 of 13 |
+| | Overall advice that was right | 11 of 13 |
 
-The overall advice is low because of a limit, not the model. For all nine candidates that were not a conflict, search returned more than eight related memories, and FoxMem then says it is uncertain. The four conflicts were all right.
+The overall advice was right in only 4 of 13 before a change to the comparison limit. Search nearly always returns more than eight memories, and FoxMem used to say it was uncertain whenever that happened. It now does so only when the ones it left out may matter. All four conflicts were right before and after. The two that are still wrong are ones where the model misjudged the relationship.
 
 Two runs gave the same scores and the same output for every case. Each took under five minutes, including loading the model. Extraction was the slowest part, at about ten seconds a message.
 

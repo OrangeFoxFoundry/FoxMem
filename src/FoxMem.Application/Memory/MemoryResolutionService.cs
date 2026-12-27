@@ -5,6 +5,9 @@ namespace FoxMem.Application.Memory;
 
 public sealed class MemoryResolutionService
 {
+    // One unrelated result could be a slip by the model or the search, so a short run is needed.
+    private const int UnrelatedRunLength = 3;
+
     private readonly IMemoryStore _memoryStore;
     private readonly IMemoryRetriever _relatedMemoryRetriever;
     private readonly IMemoryResolver _resolver;
@@ -49,7 +52,8 @@ public sealed class MemoryResolutionService
             .Where(memory => string.Equals(memory.Subject, candidate.Subject, StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(memory => memory.UpdatedAt)
             .ThenBy(memory => memory.Id)
-            .Select(memory => memory.Id);
+            .Select(memory => memory.Id)
+            .ToArray();
 
         var related = await _relatedMemoryRetriever.SearchAsync(
             candidate.UserId,
@@ -62,8 +66,6 @@ public sealed class MemoryResolutionService
             .Where(activeMemories.ContainsKey)
             .Distinct()
             .ToArray();
-
-        var limitReached = comparisonIds.Length > _comparisonLimit;
 
         var comparisons = new List<MemoryResolutionComparison>();
 
@@ -87,11 +89,27 @@ public sealed class MemoryResolutionService
                 result.Relationship));
         }
 
+        var limitReached = comparisonIds.Length > _comparisonLimit &&
+            !HasComparedAllRelated(comparisons, subjectMatches.Length);
+
         return new MemoryResolutionReport(
             CandidateId: candidate.Id,
             Recommendation: Recommend(comparisons, limitReached),
             Comparisons: comparisons,
             ComparisonLimitReached: limitReached);
+    }
+
+    /// <summary>
+    /// Search ranks the closest memories first but returns distant ones too. Once the last few compared are unrelated,
+    /// those left out are unlikely to matter. This says nothing about subject matches, which are not ranked by closeness.
+    /// </summary>
+    private static bool HasComparedAllRelated(
+        IReadOnlyList<MemoryResolutionComparison> comparisons, int subjectMatchCount)
+    {
+        return comparisons.Count - subjectMatchCount >= UnrelatedRunLength &&
+            comparisons
+                .TakeLast(UnrelatedRunLength)
+                .All(comparison => comparison.Relationship == MemoryRelationship.Unrelated);
     }
 
     private static ReviewRecommendation Recommend(
@@ -102,14 +120,20 @@ public sealed class MemoryResolutionService
             return ReviewRecommendation.Conflict;
         }
 
-        if (limitReached || comparisons.Any(comparison => comparison.Relationship == MemoryRelationship.Uncertain))
+        if (comparisons.Any(comparison => comparison.Relationship == MemoryRelationship.Uncertain))
         {
             return ReviewRecommendation.Uncertain;
         }
 
+        // Comparing more memories could not undo a duplicate. The report still says when the limit was reached.
         if (comparisons.Any(comparison => comparison.Relationship == MemoryRelationship.Duplicate))
         {
             return ReviewRecommendation.Duplicate;
+        }
+
+        if (limitReached)
+        {
+            return ReviewRecommendation.Uncertain;
         }
 
         if (comparisons.Any(comparison => comparison.Relationship == MemoryRelationship.Additional))
