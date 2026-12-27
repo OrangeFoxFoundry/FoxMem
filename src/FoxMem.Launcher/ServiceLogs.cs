@@ -1,4 +1,4 @@
-namespace FoxMem.Desktop;
+namespace FoxMem.Launcher;
 
 internal static class ServiceLogs
 {

@@ -69,7 +69,7 @@ def verify(releases, version):
             or asset["SHA256"].lower() != digest(package)):
         raise ValueError("The release feed does not match the package.")
     with zipfile.ZipFile(package) as archive:
-        required = ["FoxMem.exe", "Velopack.dll", "Api/FoxMem.Api.exe", "Web/FoxMem.Web.exe",
+        required = ["FoxMem.exe", "FoxMem.Launcher.dll", "Velopack.dll", "Api/FoxMem.Api.exe", "Web/FoxMem.Web.exe",
                     "Api/FoxMem.ModelManagement.dll", "Web/FoxMem.ModelManagement.dll", "Web/wwwroot/models.css",
                     "Api/e_sqlite3.dll", "Web/wwwroot/app.css", "Web/wwwroot/_framework/blazor.web.js",
                     "Engine/llama-server.exe", "Engine/ggml-vulkan.dll", "Notices/llama.cpp-LICENSES.txt",

@@ -1,7 +1,7 @@
 using System.Diagnostics;
-using FoxMem.Desktop;
+using FoxMem.Launcher;
 
-namespace FoxMem.Tests.Desktop;
+namespace FoxMem.Tests.Launcher;
 
 public sealed class ProcessJobTests
 {
