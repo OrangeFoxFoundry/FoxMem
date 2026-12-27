@@ -1,1 +1,3 @@
 *.cs text eol=lf
+# The benchmark prints a hash of this file, so it must be the same on every system.
+benchmarks/FoxMem.Benchmark/dataset.json text eol=lf

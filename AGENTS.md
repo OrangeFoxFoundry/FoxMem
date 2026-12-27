@@ -30,6 +30,7 @@ dotnet format whitespace --folder . --verify-no-changes
 | `FoxMem.Api` | HTTP API, background workers and dependency injection |
 | `FoxMem.Web` | Blazor interface. Reaches data through the API |
 | `FoxMem.Desktop` | Windows launcher. Downloads the embedding model during setup |
+| `benchmarks/FoxMem.Benchmark` | Measures memory quality with real models. See [the guide](docs/Benchmark.md) |
 
 The API and the web interface run as separate processes. A change to an API response usually needs a matching change in `FoxMem.Web`.
 
