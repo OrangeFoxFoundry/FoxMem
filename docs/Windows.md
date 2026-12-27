@@ -4,7 +4,7 @@ This x64 preview uses a desktop launcher to run FoxMem locally. The installer in
 
 ## First run
 
-1. Close the development launcher and any previous copy. Before trying a preview on existing data, stop all FoxMem services and back up the data folder, including any SQLite sidecar files.
+1. Close the development launcher and any previous copy. If you already have FoxMem data, [save a backup](Backup.md) first. If your version has no **Backup** section in **Settings**, stop all FoxMem services and copy the data folder instead, including any files that start with the database name.
 2. Use a reviewed installer from [FoxMem Releases](https://github.com/OrangeFoxFoundry/FoxMem/releases) when available. The preview is unsigned. Verify the source before running it and respect Windows security policy.
 3. Run `OrangeFoxFoundry.FoxMem-win-Setup.exe` under your usual Windows account. If the Microsoft Visual C++ runtime is missing, Setup downloads it from Microsoft, and Windows may ask for permission. Open FoxMem from the Start menu if necessary. Minimise the launcher to keep it running. Closing it stops the services it started. If the launcher crashes, Windows stops them.
 4. Select **Set up chat**, or **Just browse memories** to skip it. Setup needs ports 8080 and 8081, so stop any other servers that use them.
@@ -56,7 +56,7 @@ Downloads contact Hugging Face and its file hosts, disclosing the requested mode
 
 The desktop window checks public [GitHub Releases](https://github.com/OrangeFoxFoundry/FoxMem/releases) on launch. Uncheck **Check GitHub when FoxMem starts** for manual checks only. The request discloses normal network information to GitHub. No chat, API key, database or GitHub token is included. The local services can start offline.
 
-Use **Check for updates** at any time. A newer stable Windows release enables **Update and restart**. Finish active work and save any launcher settings before confirming. Velopack downloads a full package, verifies the feed checksum and restarts the launcher after it stops the local services. Reopen the browser if necessary. A failed download leaves the running services alone. Updates do not change model files. An interrupted download never authorises an automatic installation on the next launch.
+Use **Check for updates** at any time. A newer stable Windows release enables **Update and restart**. Finish active work and save any launcher settings before confirming. Velopack downloads a full package, verifies the feed checksum and restarts the launcher after it stops the local services. Reopen the browser if necessary. A failed download leaves the running services alone. Updates do not change model files. If an update changes the database format, FoxMem first [keeps a copy of your data](Backup.md#copies-that-foxmem-keeps). An interrupted download never authorises an automatic installation on the next launch.
 
 The repository and its release permissions are the trust boundary. SHA-256 checks for corruption. Anyone able to replace both a package and its feed could replace the hash as well. Before wider distribution, secure publishing access, enable immutable releases where available and configure [Windows signing](https://docs.velopack.io/packaging/signing). A private repository would require a different distribution arrangement. Never ship a GitHub token.
 
@@ -101,4 +101,5 @@ If a pinned build turns out to be unsafe, delete the affected FoxMem release so 
 - On a PC without the Visual C++ runtime, install FoxMem and select **Set up chat**. Pause and continue the download, choose a chat model and get a reply. Repeat on Windows 10, and on a PC without a dedicated graphics card.
 - Configure local models with spaces in their paths, start a chat and optionally approve a candidate. Close and reopen the launcher. Confirm an occupied model port leaves the existing process alone.
 - Disconnect the network. Confirm startup and local operations still work. Reconnect and check manually. Decline the update once, then accept it. Check the new version, chat history and approved test memory after restart.
+- Save a backup, delete a test chat, then restore the file. Confirm the chat returns, then undo the restore.
 - Uninstall via Windows Settings. Confirm the database and external model files are intact. Keep a backup until the upgrade is verified.

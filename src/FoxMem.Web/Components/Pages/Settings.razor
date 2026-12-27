@@ -9,7 +9,7 @@
     <header class="page-heading">
         <div>
             <h1>Settings</h1>
-            <p class="muted">Choose how chat models run and where downloads are saved.</p>
+            <p class="muted">Back up your data, and choose how chat models run and where downloads are saved.</p>
         </div>
         <button class="foxmem-button" disabled="@Busy" @onclick="RefreshAsync">Refresh</button>
     </header>
@@ -57,6 +57,7 @@
     }
     else if (!Busy && _error == null)
     {
-        <p class="foxmem-panel">Chat isn't set up yet, so there are no settings to change here. <a href="/setup">Set up chat</a></p>
+        <p class="foxmem-panel">Chat isn't set up yet, so there are no chat settings. <a href="/setup">Set up chat</a></p>
     }
+    <BackupSection />
 </section>

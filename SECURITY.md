@@ -4,7 +4,7 @@ Please [report a vulnerability privately on GitHub](https://github.com/OrangeFox
 
 Include the affected version or commit, operating system, steps to reproduce with fictional data, expected behaviour and what happened. Describe which data or permissions were affected.
 
-Do not attach a live memory database, chat export, model prompt containing personal information, API key or unredacted log. Revoke any exposed credentials.
+Do not attach a live memory database, backup, chat export, model prompt containing personal information, API key or unredacted log. Revoke any exposed credentials.
 
 ## Scope
 

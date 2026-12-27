@@ -1,0 +1,50 @@
+@namespace FoxMem.Web.Components
+@using FoxMem.Core.Models
+@inject BackupApiClient Api
+
+<section class="model-list" aria-labelledby="backup-heading">
+    <article class="settings-group">
+        <h2 id="backup-heading">Backup</h2>
+        <p class="muted">
+            A backup is one file with your chats, memories and suggestions. Keep a copy on another drive or computer.
+            Anyone who has the file can read what is in it.
+        </p>
+        <div class="model-actions">
+            <a class="foxmem-button backup-save" href="backup/file" download>Save a backup</a>
+            <label class="foxmem-button backup-file">
+                Restore a backup
+                <InputFile @key="_input" OnChange="ChooseAsync" accept=".foxmem" disabled="@Busy" />
+            </label>
+            @if (_status?.Previous != null)
+            {
+                <button disabled="@Busy" @onclick="AskToUndoAsync">Undo last restore</button>
+            }
+        </div>
+        @if (_error != null)
+        {
+            <p class="error-panel" role="alert">@_error</p>
+        }
+        @if ((_busy ?? _done) is { } message)
+        {
+            <p class="model-note" role="status">@message</p>
+        }
+        @if (_status is { } status && (_upload?.Summary ?? (_undoing ? status.Previous : null)) is { } found)
+        {
+            <div class="backup-confirm" role="group" aria-labelledby="backup-confirm-heading">
+                <h3 id="backup-confirm-heading">@(_undoing ? "Undo the last restore?" : "Replace your data with this backup?")</h3>
+                <p>
+                    @(_undoing ? "Your data from before the last restore" : "This backup") was saved on
+                    @found.CreatedAt.ToLocalTime().ToString("d MMMM yyyy 'at' HH:mm") and has @Describe(found).
+                    It replaces the @Describe(status.Current) you have now.
+                </p>
+                <p class="muted">
+                    Wait for any chat reply to finish first. You can undo this afterwards. Models and settings do not change.
+                </p>
+                <div class="model-actions">
+                    <button class="model-danger" disabled="@Busy" @onclick="ConfirmAsync">@(_undoing ? "Undo restore" : "Replace my data")</button>
+                    <button disabled="@Busy" @onclick="CancelAsync">Cancel</button>
+                </div>
+            </div>
+        }
+    </article>
+</section>

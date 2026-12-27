@@ -491,6 +491,7 @@ $RECYCLE.BIN/
 *.db-wal
 *.db-shm
 *.db-journal
+*.foxmem
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
@@ -499,6 +500,8 @@ $RECYCLE.BIN/
 *.sqlite3-wal
 *.sqlite3-shm
 *.sqlite3-journal
+# Git on Windows ignores case, so *.sqlite also matches this project folder.
+!src/FoxMem.Storage.Sqlite/
 *.gguf
 *.gguf.part
 *.dpapi

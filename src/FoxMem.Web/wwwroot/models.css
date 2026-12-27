@@ -54,6 +54,17 @@
 .model-list .settings-group { display: block; }
 .settings-group p { margin-block: 14px; }
 .settings-group p:last-child { margin-bottom: 0; }
+.settings-group h3 { font-size: 16px; margin: 0; }
+.backup-confirm { border-top: 1px solid var(--border); margin-top: 18px; padding-top: 18px; }
+.model-list .backup-save { margin-left: 0; color: var(--text); }
+.model-list .backup-save:hover { text-decoration: none; }
+/* The label is the visible button. The input stays focusable for keyboards and screen readers. */
+.backup-save, .backup-file { font-weight: 550; }
+.backup-file { position: relative; }
+.backup-file input { position: absolute; inset: 0; width: 100%; padding: 0; opacity: 0; cursor: pointer; }
+.backup-file:focus-within, .backup-save:focus-visible { border-color: var(--accent); }
+.backup-file:has(input:disabled) { opacity: .5; }
+.backup-file input:disabled { cursor: default; }
 .model-sources summary { cursor: pointer; width: fit-content; color: var(--accent); }
 .model-sources p { max-width: 75ch; margin: 10px 0 0; color: var(--muted); }
 .model-note, .model-list a { color: var(--accent); }

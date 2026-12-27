@@ -26,6 +26,7 @@ public static class FoxMemServiceCollectionExtensions
             }.ToString();
 
         services.AddSingleton(new SqliteMemoryStore(connectionString));
+        services.AddSingleton(new SqliteBackup(databasePath));
 
         services.AddSingleton<IChatSessionStore>(_ => new SqliteChatSessionStore(connectionString));
         services.AddSingleton<IMemoryStore>(

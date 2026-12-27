@@ -4,7 +4,7 @@ namespace FoxMem.Storage.Sqlite;
 
 internal static class SqliteSchema
 {
-    private const int CurrentVersion = 6;
+    internal const int CurrentVersion = 6;
 
     public static void Initialise(string connectionString)
     {
@@ -16,7 +16,24 @@ internal static class SqliteSchema
         command.CommandText = "PRAGMA journal_mode = WAL;";
         command.ExecuteScalar();
 
+        command.CommandText = "PRAGMA user_version;";
+        var isOlder = Convert.ToInt32(command.ExecuteScalar()) < CurrentVersion;
+
+        command.CommandText = "SELECT EXISTS (SELECT 1 FROM sqlite_master);";
+        if (isOlder && Convert.ToInt32(command.ExecuteScalar()) == 1)
+        {
+            // Older versions of FoxMem cannot open the database after this, so keep a copy that they can.
+            SqliteBackup.Write(connection, Path.ChangeExtension(connection.DataSource, "before-update.foxmem"));
+        }
+
+        Migrate(connection);
+    }
+
+    /// <summary>Upgrades the database in one transaction.</summary>
+    internal static void Migrate(SqliteConnection connection)
+    {
         using var transaction = connection.BeginTransaction();
+        using var command = connection.CreateCommand();
 
         command.Transaction = transaction;
         command.CommandText = "PRAGMA user_version;";

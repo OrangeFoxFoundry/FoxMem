@@ -37,6 +37,7 @@ AddApiClient<FoxMemApiClient>(TimeSpan.FromSeconds(15));
 AddApiClient<ChatApiClient>(TimeSpan.FromMinutes(10));
 AddApiClient<ModelApiClient>(TimeSpan.FromMinutes(4));
 AddApiClient<CandidateReviewApiClient>(TimeSpan.FromSeconds(45));
+AddApiClient<BackupApiClient>(TimeSpan.FromMinutes(10));
 
 builder.Services.AddTransient<DashboardViewModel>();
 builder.Services.AddTransient<ChatViewModel>();
@@ -71,6 +72,21 @@ app.Use(async (context, next) =>
 app.UseAntiforgery();
 
 app.MapStaticAssets();
+
+app.MapGet("/backup/file", async (HttpContext context, BackupApiClient api, CancellationToken ct) =>
+{
+    // Other websites must not be able to start a download of private data.
+    if (context.Request.Headers["Sec-Fetch-Site"].ToString() is not ("" or "none" or "same-origin"))
+    {
+        return Results.StatusCode(403);
+    }
+
+    var response = await api.DownloadAsync(ct);
+    context.Response.RegisterForDispose(response);
+    context.Response.Headers.CacheControl = "no-store";
+    return Results.Stream(await response.Content.ReadAsStreamAsync(ct), "application/octet-stream",
+        $"FoxMem backup {DateTime.Now:yyyy-MM-dd}.foxmem");
+});
 
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();

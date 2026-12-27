@@ -36,7 +36,7 @@ public sealed class MemoryLearningWorker : BackgroundService
                 await using var scope = _scopeFactory.CreateAsyncScope();
 
                 var service = scope.ServiceProvider.GetRequiredService<MemoryCandidateLearningService>();
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, job.Discarded);
                 timeout.CancelAfter(TimeSpan.FromMinutes(2));
 
                 var candidates = await service.ProposeAsync(job.UserId, job.Model, job.UserMessage, timeout.Token);
@@ -46,6 +46,11 @@ public sealed class MemoryLearningWorker : BackgroundService
                 when (stoppingToken.IsCancellationRequested)
             {
                 break;
+            }
+            catch (OperationCanceledException)
+                when (job.Discarded.IsCancellationRequested)
+            {
+                _logger.LogInformation("Skipped memory learning from before a restore.");
             }
             catch (OperationCanceledException)
             {
