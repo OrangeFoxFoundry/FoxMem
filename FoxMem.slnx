@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/FoxMem.Benchmark/FoxMem.Benchmark.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/FoxMem.Api/FoxMem.Api.csproj" />
     <Project Path="src/FoxMem.Application/FoxMem.Application.csproj" />

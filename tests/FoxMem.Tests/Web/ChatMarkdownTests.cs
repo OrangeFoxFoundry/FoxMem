@@ -27,6 +27,27 @@ public sealed class ChatMarkdownTests
     }
 
     [Theory]
+    [InlineData("| a | b | c |\n|---|:-:|--:|\n| **1** | `x\\|y` | 3 |",
+        "<tr><th>a</th><th class=\"chat-center\">b</th><th class=\"chat-right\">c</th></tr>" +
+        "<tr><td><strong>1</strong></td><td class=\"chat-center\"><code>x|y</code></td><td class=\"chat-right\">3</td></tr>")]
+    [InlineData("| a | b |  \r\n|---|---|  \r\n| 1 | 2 |  ", "<tr><th>a</th><th>b</th></tr><tr><td>1</td><td>2</td></tr>")]
+    [InlineData("| a |\n|---|\n| 1 | extra | more |", "<tr><th>a</th></tr><tr><td>1</td><td>extra | more</td></tr>")]
+    [InlineData("| a | b |\n|---|---|\n| 1 |\nbelow", "<tr><th>a</th><th>b</th></tr><tr><td>1</td><td></td></tr><tr><td>below</td><td></td></tr>")]
+    [InlineData("| a |\n|---|\n| <b>x</b> [l](javascript:y) |",
+        "<tr><th>a</th></tr><tr><td>&lt;b&gt;x&lt;/b&gt; [l](javascript:y)</td></tr>")]
+    public async Task RendersTables(string text, string rows)
+    {
+        Assert.Equal($"<div class=\"chat-table\"><table>{rows}</table></div>", await RenderAsync(text));
+    }
+
+    [Fact]
+    public async Task KeepsTextDirectlyAboveATable()
+    {
+        Assert.Equal("<p>An [unmatched<br />bracket</p><div class=\"chat-table\"><table><tr><th>a</th></tr><tr><td>1</td></tr></table></div>",
+            await RenderAsync("An [unmatched\nbracket\n| a |\n|---|\n| 1 |"));
+    }
+
+    [Theory]
     [InlineData("```cs\nvar x = 1;\n\nvar y = 2;\n```", "<pre>[cs]var x = 1;\n\nvar y = 2;</pre>")]
     [InlineData("```\nstill arriving", "<pre>[]still arriving</pre>")]
     [InlineData("1. step\n   ```sh\n   ls\n   ```", "<ol><li>step<pre>[sh]ls</pre></li></ol>")]
@@ -39,11 +60,13 @@ public sealed class ChatMarkdownTests
     [InlineData("<script>alert(1)</script>")]
     [InlineData("before <img src=x onerror=alert(1)> after")]
     [InlineData("[click](javascript:alert(1))")]
-    [InlineData("[**bold** label](https://example.com \"title\")")]
+    [InlineData("[click](JavaScript&#58;alert(1))")]
+    [InlineData("[click](data:text/html,x) [click](file:///C:/x) [click](ftp://a.example)")]
+    [InlineData("[click](/backup/file) [click](//a.example) [click](\\\\a.example\\x)")]
+    [InlineData("<javascript:alert(1)> <a@b.example> mailto:a@b.example ftp://a.example")]
+    [InlineData("[](https://a.example)")]
     [InlineData("![image](https://example.com/?q=private)")]
-    [InlineData("<https://example.com>")]
     [InlineData("[text][1]")]
-    [InlineData("[1]: https://example.com")]
     [InlineData("| a | b |")]
     [InlineData("~~struck~~")]
     public async Task ShowsHtmlAndUnsupportedMarkdownAsWritten(string text)
@@ -54,10 +77,47 @@ public sealed class ChatMarkdownTests
         Assert.Equal(text, WebUtility.HtmlDecode(html[3..^4]));
     }
 
+    [Theory]
+    [InlineData("[**bold** label](https://a.example/x)", "https://a.example/x", "<strong>bold</strong> label")]
+    [InlineData("[a](HTTP://A.example)", "http://a.example/", "a")]
+    [InlineData("<https://a.example/x>", "https://a.example/x", "https://a.example/x")]
+    [InlineData("https://a.example/x_(y)?q=1&b=2", "https://a.example/x_(y)?q=1&amp;b=2", "https://a.example/x_(y)?q=1&amp;b=2")]
+    [InlineData("http://localhost:5001/chat", "http://localhost:5001/chat", "http://localhost:5001/chat")]
+    [InlineData("www.a.example", "https://www.a.example/", "www.a.example")]
+    [InlineData("[a](<https://a.example/\"onclick=\"x>)", "https://a.example/%22onclick=%22x", "a")]
+    [InlineData("[<https://a.example>](https://b.example)", "https://b.example/", "&lt;https://a.example&gt;")]
+    [InlineData("[![i](https://a.example)](https://b.example)", "https://b.example/", "![i](https://a.example)")]
+    public async Task RendersWebLinks(string text, string address, string content)
+    {
+        Assert.Equal($"<p>{Link(address, content)}</p>", await RenderAsync(text));
+    }
+
+    [Fact]
+    public async Task LeavesPunctuationOutOfAnAddress()
+    {
+        Assert.Equal($"<p>See ({Link("https://a.example/x", "https://a.example/x")}).</p>", await RenderAsync("See (https://a.example/x)."));
+    }
+
+    [Fact]
+    public async Task KeepsTheTitleOfALink()
+    {
+        Assert.Equal("<p><a href=\"https://a.example/\" target=\"_blank\" rel=\"noreferrer\" title=\"&lt;t&gt;\">a</a></p>",
+            await RenderAsync("[a](https://a.example \"<t>\")"));
+    }
+
+    [Fact]
+    public async Task KeepsLinksInsideTheirTableCells()
+    {
+        var link = Link("https://a.example/x", "https://a.example/x");
+        Assert.Equal($"<div class=\"chat-table\"><table><tr><th>a</th><th>b</th></tr><tr><td>{link}</td><td>{link}</td></tr></table></div>",
+            await RenderAsync("| a | b |\n|---|---|\n|https://a.example/x| https://a.example/x|"));
+    }
+
     [Fact]
     public async Task KeepsRepeatedLinkDefinitionsInPlace()
     {
-        Assert.Equal("<p>See [a][1].</p><p>[1]: https://a.example<br />[1]: https://b.example</p><p>End</p>",
+        Assert.Equal($"<p>See [a][1].</p><p>[1]: {Link("https://a.example/", "https://a.example")}<br />" +
+            $"[1]: {Link("https://b.example/", "https://b.example")}</p><p>End</p>",
             await RenderAsync("See [a][1].\n\n[1]: https://a.example\n[1]: https://b.example\n\nEnd"));
     }
 
@@ -98,13 +158,17 @@ public sealed class ChatMarkdownTests
     public async Task RendersEveryPrefixOfAStreamedReply()
     {
         const string reply = "# Title\r\n\r\nSome **bold** [link](https://a.example)\r\n\r\n- a\r\n  1. b\r\n\r\n> q\r\n> [x]: y\r\n\r\n" +
-            "```cs\r\nvar x = \"<b>\";\r\n```\r\n\r\n![i](j) &amp; `c`\r\n---\r\n\r\n";
+            "<https://a.example> [<https://a.example>](https://b.example \"t\") www.a.example\r\n\r\n" +
+            "```cs\r\nvar x = \"<b>\";\r\n```\r\n\r\n| a | b |\r\n|---|--:|\r\n| <b> | 2 |\r\n![i](j) &amp; `c`\r\n---\r\n\r\n";
 
         for (int length = 0; length <= reply.Length; length++)
         {
             Assert.DoesNotContain("<b>", await RenderAsync(reply[..length]));
         }
     }
+
+    private static string Link(string address, string content) =>
+        $"<a href=\"{address}\" target=\"_blank\" rel=\"noreferrer\">{content}</a>";
 
     private static IEnumerable<string> Tags(string html) => Regex.Matches(html, "<[^>]*>").Select(m => m.Value);
 

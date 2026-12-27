@@ -120,6 +120,13 @@
 .chat-prose blockquote { padding-left: 14px; border-left: 3px solid var(--border); color: var(--muted); }
 .chat-prose blockquote > :last-child { margin-bottom: 0; }
 .chat-prose hr { margin: 18px 0; border: 0; border-top: 1px solid var(--border); }
+.chat-prose a { color: var(--accent); text-decoration: underline; }
+.chat-table { margin: 0 0 12px; overflow-x: auto; }
+.chat-table table { border-collapse: collapse; }
+.chat-table :is(th, td) { padding: 7px 12px; border: 1px solid var(--border); text-align: left; vertical-align: top; overflow-wrap: normal; }
+.chat-table th { background: var(--surface); font-weight: 650; }
+.chat-table .chat-center { text-align: center; }
+.chat-table .chat-right { text-align: right; }
 .chat-prose :not(pre) > code { background: var(--surface-hover); font-family: Consolas, monospace; padding: 2px 4px; border-radius: 4px; }
 .chat-code { border: 1px solid var(--border); border-radius: 9px; margin: 12px 0; overflow: hidden; background: #090e16; }
 .chat-code-head { background: var(--surface); padding: 7px 12px; display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 11px; }

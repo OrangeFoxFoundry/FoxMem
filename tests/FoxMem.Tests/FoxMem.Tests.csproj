@@ -18,10 +18,12 @@
 
   <ItemGroup>
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../benchmarks/FoxMem.Benchmark/dataset.json" Link="dataset.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Compile Include="../../benchmarks/FoxMem.Benchmark/BenchmarkData.cs" Link="Benchmark/BenchmarkData.cs" />
     <Compile Include="../../src/FoxMem.Desktop/ProcessJob.cs" Link="Desktop/ProcessJob.cs" />
     <Compile Include="../../src/FoxMem.Desktop/ServiceLogs.cs" Link="Desktop/ServiceLogs.cs" />
     <Compile Include="../../src/FoxMem.Desktop/UpdatePolicy.cs" Link="Desktop/UpdatePolicy.cs" />

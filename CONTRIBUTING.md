@@ -11,6 +11,8 @@ dotnet test FoxMem.slnx
 
 Run the tests before opening a pull request. Add or update tests for changes to behaviour, including error paths.
 
+If you change a memory prompt, search or duplicate checking, compare the [memory benchmark](docs/Benchmark.md) before and after. It needs real models, so it is separate from the tests.
+
 ## C# conventions
 
 - Use four spaces and put opening braces on a new line. Use braces even when a statement fits on one line.
