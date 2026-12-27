@@ -27,6 +27,27 @@ public sealed class ChatMarkdownTests
     }
 
     [Theory]
+    [InlineData("| a | b | c |\n|---|:-:|--:|\n| **1** | `x\\|y` | 3 |",
+        "<tr><th>a</th><th class=\"chat-center\">b</th><th class=\"chat-right\">c</th></tr>" +
+        "<tr><td><strong>1</strong></td><td class=\"chat-center\"><code>x|y</code></td><td class=\"chat-right\">3</td></tr>")]
+    [InlineData("| a | b |  \r\n|---|---|  \r\n| 1 | 2 |  ", "<tr><th>a</th><th>b</th></tr><tr><td>1</td><td>2</td></tr>")]
+    [InlineData("| a |\n|---|\n| 1 | extra | more |", "<tr><th>a</th></tr><tr><td>1</td><td>extra | more</td></tr>")]
+    [InlineData("| a | b |\n|---|---|\n| 1 |\nbelow", "<tr><th>a</th><th>b</th></tr><tr><td>1</td><td></td></tr><tr><td>below</td><td></td></tr>")]
+    [InlineData("| a |\n|---|\n| <b>x</b> [l](javascript:y) |",
+        "<tr><th>a</th></tr><tr><td>&lt;b&gt;x&lt;/b&gt; [l](javascript:y)</td></tr>")]
+    public async Task RendersTables(string text, string rows)
+    {
+        Assert.Equal($"<div class=\"chat-table\"><table>{rows}</table></div>", await RenderAsync(text));
+    }
+
+    [Fact]
+    public async Task KeepsTextDirectlyAboveATable()
+    {
+        Assert.Equal("<p>An [unmatched<br />bracket</p><div class=\"chat-table\"><table><tr><th>a</th></tr><tr><td>1</td></tr></table></div>",
+            await RenderAsync("An [unmatched\nbracket\n| a |\n|---|\n| 1 |"));
+    }
+
+    [Theory]
     [InlineData("```cs\nvar x = 1;\n\nvar y = 2;\n```", "<pre>[cs]var x = 1;\n\nvar y = 2;</pre>")]
     [InlineData("```\nstill arriving", "<pre>[]still arriving</pre>")]
     [InlineData("1. step\n   ```sh\n   ls\n   ```", "<ol><li>step<pre>[sh]ls</pre></li></ol>")]
@@ -98,7 +119,7 @@ public sealed class ChatMarkdownTests
     public async Task RendersEveryPrefixOfAStreamedReply()
     {
         const string reply = "# Title\r\n\r\nSome **bold** [link](https://a.example)\r\n\r\n- a\r\n  1. b\r\n\r\n> q\r\n> [x]: y\r\n\r\n" +
-            "```cs\r\nvar x = \"<b>\";\r\n```\r\n\r\n![i](j) &amp; `c`\r\n---\r\n\r\n";
+            "```cs\r\nvar x = \"<b>\";\r\n```\r\n\r\n| a | b |\r\n|---|--:|\r\n| <b> | 2 |\r\n![i](j) &amp; `c`\r\n---\r\n\r\n";
 
         for (int length = 0; length <= reply.Length; length++)
         {

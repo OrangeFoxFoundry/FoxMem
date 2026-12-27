@@ -1,5 +1,6 @@
 using System.Globalization;
 using Markdig;
+using Markdig.Extensions.Tables;
 using Markdig.Parsers;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
@@ -19,8 +20,8 @@ public static class ChatMarkdown
     private static readonly MarkdownPipeline Pipeline = CreatePipeline();
 
     /// <summary>
-    /// Parses the reply once and returns a fragment that can be rendered again. Unsupported Markdown, such as links,
-    /// images and tables, appears as it was written.
+    /// Parses the reply once and returns a fragment that can be rendered again. Unsupported Markdown, such as links
+    /// and images, appears as it was written.
     /// </summary>
     public static RenderFragment Render(string text, RenderFragment<ChatCode> code)
     {
@@ -47,7 +48,9 @@ public static class ChatMarkdown
     private static MarkdownPipeline CreatePipeline()
     {
         // Precise locations are needed to show unsupported inline Markdown as it was written.
-        var builder = new MarkdownPipelineBuilder().DisableHtml().UsePreciseSourceLocation();
+        // Markdig's older table rules can lose text around a malformed table.
+        var builder = new MarkdownPipelineBuilder().DisableHtml().UsePreciseSourceLocation()
+            .UsePipeTables(new PipeTableOptions { UseGfmRules = true });
         builder.BlockParsers.Replace<ParagraphBlockParser>(new ParagraphParser());
         return builder.Build();
     }
@@ -64,6 +67,12 @@ public static class ChatMarkdown
         public override bool Close(BlockProcessor processor, Block block)
         {
             var lines = ((ParagraphBlock)block).Lines;
+            if (lines.Count == 0)
+            {
+                // A table has taken the paragraph's text.
+                return false;
+            }
+
             for (int i = 0; i < lines.Count; i++)
             {
                 lines.Lines[i].Slice.TrimStart();
@@ -120,6 +129,9 @@ public static class ChatMarkdown
                 case ListBlock list:
                     WriteList(list);
                     break;
+                case Table table:
+                    WriteTable(table);
+                    break;
                 case QuoteBlock quote:
                     _builder.OpenElement(0, "blockquote");
                     WriteBlocks(quote);
@@ -157,6 +169,44 @@ public static class ChatMarkdown
                 _builder.CloseElement();
             }
 
+            _builder.CloseElement();
+        }
+
+        private void WriteTable(Table table)
+        {
+            // The outer element scrolls when a table is wider than the reply.
+            _builder.OpenElement(0, "div");
+            _builder.AddAttribute(1, "class", "chat-table");
+            _builder.OpenElement(2, "table");
+            foreach (var row in table.Cast<TableRow>())
+            {
+                _builder.OpenElement(3, "tr");
+                foreach (var cell in row.Cast<TableCell>())
+                {
+                    _builder.OpenElement(4, row.IsHeader ? "th" : "td");
+                    var alignment = table.ColumnDefinitions[cell.ColumnIndex].Alignment;
+                    if (alignment is TableColumnAlign.Center or TableColumnAlign.Right)
+                    {
+                        _builder.AddAttribute(5, "class", alignment == TableColumnAlign.Right ? "chat-right" : "chat-center");
+                    }
+
+                    WriteBlocks(cell, tight: true);
+                    _builder.CloseElement();
+                }
+
+                // Markdig leaves out cells beyond the header's width. Show their text instead of losing it.
+                var extra = _source[(row.LastChild!.Span.End + 1)..(row.Span.End + 1)].Trim(' ', '\t', '|');
+                if (extra.Length > 0)
+                {
+                    _builder.OpenElement(6, "td");
+                    _builder.AddContent(7, extra);
+                    _builder.CloseElement();
+                }
+
+                _builder.CloseElement();
+            }
+
+            _builder.CloseElement();
             _builder.CloseElement();
         }
 
