@@ -1,5 +1,6 @@
 using System.Globalization;
 using Markdig;
+using Markdig.Extensions.AutoLinks;
 using Markdig.Extensions.Tables;
 using Markdig.Parsers;
 using Markdig.Syntax;
@@ -13,15 +14,16 @@ public sealed record ChatCode(string Language, string Text);
 
 /// <summary>
 /// Renders a reply's Markdown. Markdig only parses. Every element is created here and all reply text goes through
-/// AddContent, which encodes it. Never use Markdig's HTML output or a MarkupString for model output.
+/// AddContent, which encodes it. Never use Markdig's HTML output or a MarkupString for model output. Links open only
+/// http and https addresses.
 /// </summary>
 public static class ChatMarkdown
 {
     private static readonly MarkdownPipeline Pipeline = CreatePipeline();
 
     /// <summary>
-    /// Parses the reply once and returns a fragment that can be rendered again. Unsupported Markdown, such as links
-    /// and images, appears as it was written.
+    /// Parses the reply once and returns a fragment that can be rendered again. Unsupported Markdown, such as images
+    /// and other kinds of link, appears as it was written.
     /// </summary>
     public static RenderFragment Render(string text, RenderFragment<ChatCode> code)
     {
@@ -50,7 +52,15 @@ public static class ChatMarkdown
         // Precise locations are needed to show unsupported inline Markdown as it was written.
         // Markdig's older table rules can lose text around a malformed table.
         var builder = new MarkdownPipelineBuilder().DisableHtml().UsePreciseSourceLocation()
-            .UsePipeTables(new PipeTableOptions { UseGfmRules = true });
+            .UsePipeTables(new PipeTableOptions { UseGfmRules = true })
+            .UseAutoLinks(new AutoLinkOptions
+            {
+                // The defaults, and the edge of a table cell.
+                ValidPreviousCharacters = "*_~(|",
+                // Allows http://localhost.
+                AllowDomainWithoutPeriod = true,
+                UseHttpsForWWWLinks = true
+            });
         builder.BlockParsers.Replace<ParagraphBlockParser>(new ParagraphParser());
         return builder.Build();
     }
@@ -88,6 +98,7 @@ public static class ChatMarkdown
         private readonly RenderTreeBuilder _builder;
         private readonly string _source;
         private readonly RenderFragment<ChatCode> _code;
+        private bool _inLink;
 
         public Writer(RenderTreeBuilder builder, string source, RenderFragment<ChatCode> code)
         {
@@ -247,6 +258,24 @@ public static class ChatMarkdown
                         _builder.AddContent(6, delimiter.ToLiteral());
                         WriteInlines(delimiter);
                         break;
+                    case LinkInline { IsImage: false, FirstChild: not null } link when TryGetWebAddress(link.Url, out var address):
+                        OpenLink(address);
+                        if (!string.IsNullOrEmpty(link.Title))
+                        {
+                            _builder.AddAttribute(11, "title", link.Title);
+                        }
+
+                        _inLink = true;
+                        WriteInlines(link);
+                        _inLink = false;
+                        _builder.CloseElement();
+                        break;
+                    // A link's label can contain an address, but HTML does not allow a link inside a link.
+                    case AutolinkInline autolink when !_inLink && TryGetWebAddress(autolink.Url, out var address):
+                        OpenLink(address);
+                        _builder.AddContent(12, autolink.Url);
+                        _builder.CloseElement();
+                        break;
                     default:
                         WriteSource(inline);
                         break;
@@ -254,7 +283,24 @@ public static class ChatMarkdown
             }
         }
 
+        private void OpenLink(string address)
+        {
+            _builder.OpenElement(7, "a");
+            _builder.AddAttribute(8, "href", address);
+            _builder.AddAttribute(9, "target", "_blank");
+            _builder.AddAttribute(10, "rel", "noreferrer");
+        }
+
+        // Returns the parsed address, not the model's text, so that the browser opens exactly what was checked.
+        private static bool TryGetWebAddress(string? url, out string address)
+        {
+            var isWeb = Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
+                (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+            address = isWeb ? uri!.AbsoluteUri : "";
+            return isWeb;
+        }
+
         private void WriteSource(MarkdownObject item) =>
-            _builder.AddContent(7, _source.Substring(item.Span.Start, item.Span.Length));
+            _builder.AddContent(13, _source.Substring(item.Span.Start, item.Span.Length));
     }
 }

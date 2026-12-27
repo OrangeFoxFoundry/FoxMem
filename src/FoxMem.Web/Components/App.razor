@@ -7,6 +7,9 @@
     <meta name="viewport"
           content="width=device-width, initial-scale=1.0" />
 
+    @* Otherwise browsers can look up the host names in a reply's links before anyone selects them. *@
+    <meta http-equiv="x-dns-prefetch-control" content="off" />
+
     <base href="/" />
 
     <link rel="stylesheet" href="@Assets["app.css"]" />
