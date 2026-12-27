@@ -156,7 +156,76 @@ public sealed class MemoryResolutionServiceTests
         Assert.Equal(2, report.Comparisons.Count);
         Assert.Equal(2, resolver.Calls);
 
-        Assert.Equal(ReviewRecommendation.Uncertain, report.Recommendation);
+        Assert.Equal(ReviewRecommendation.Duplicate, report.Recommendation);
+    }
+
+    [Theory]
+    // The search went on finding related memories, so there may be more.
+    [InlineData("AAAAAAAA", ReviewRecommendation.Uncertain, true)]
+    [InlineData("AUUUUUAU", ReviewRecommendation.Uncertain, true)]
+    [InlineData("UUUUUU?U", ReviewRecommendation.Uncertain, true)]
+    // A duplicate or conflict is advice enough, but the warning stays.
+    [InlineData("DAAAAAAA", ReviewRecommendation.Duplicate, true)]
+    [InlineData("CDAAAAAA", ReviewRecommendation.Conflict, true)]
+    // The last three were unrelated, so the rest are not worth a warning.
+    [InlineData("DUUUUUUU", ReviewRecommendation.Duplicate, false)]
+    [InlineData("AAAAAUUU", ReviewRecommendation.Additional, false)]
+    [InlineData("UUUUUUUU", ReviewRecommendation.New, false)]
+    [InlineData("CUUUUUUU", ReviewRecommendation.Conflict, false)]
+    [InlineData("?UUUUUUU", ReviewRecommendation.Uncertain, false)]
+    public async Task ResolveAsync_OnlyCountsTheLimitWhileMemoriesAreRelated(
+        string relationships, ReviewRecommendation expected, bool limitReached)
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        var memories = Enumerable.Range(0, 20)
+            .Select(index => CreateMemory($"related.{index}"))
+            .ToArray();
+
+        var resolver = new StubResolver(memory => relationships[Array.IndexOf(memories, memory)] switch
+        {
+            'A' => MemoryRelationship.Additional,
+            'C' => MemoryRelationship.Conflict,
+            'D' => MemoryRelationship.Duplicate,
+            'U' => MemoryRelationship.Unrelated,
+            _ => MemoryRelationship.Uncertain
+        });
+
+        var service = new MemoryResolutionService(
+            new StubMemoryStore(memories),
+            new StubRetriever(memories),
+            resolver);
+
+        var report = await service.ResolveAsync(CreateCandidate(), ct);
+
+        Assert.Equal(8, report.Comparisons.Count);
+        Assert.Equal(expected, report.Recommendation);
+        Assert.Equal(limitReached, report.ComparisonLimitReached);
+    }
+
+    [Theory]
+    [InlineData(5, false)]
+    [InlineData(6, true)]
+    [InlineData(9, true)]
+    public async Task ResolveAsync_DoesNotTreatSubjectMatchesAsRanked(int subjectMatches, bool limitReached)
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        var memories = Enumerable.Range(0, 20)
+            .Select(index => index < subjectMatches ? CreateMemory() : CreateMemory($"related.{index}"))
+            .ToArray();
+
+        var service = new MemoryResolutionService(
+            new StubMemoryStore(memories),
+            new StubRetriever(memories),
+            new StubResolver(_ => MemoryRelationship.Unrelated));
+
+        var report = await service.ResolveAsync(CreateCandidate(), ct);
+
+        Assert.Equal(limitReached, report.ComparisonLimitReached);
+        Assert.Equal(
+            limitReached ? ReviewRecommendation.Uncertain : ReviewRecommendation.New,
+            report.Recommendation);
     }
 
     [Fact]

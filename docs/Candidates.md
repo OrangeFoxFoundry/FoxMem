@@ -18,7 +18,7 @@ You can filter by status and search the loaded candidates. Each view loads the l
 
 ## Comparing with existing memories
 
-The check needs local models to be enabled. It uses the chat model to compare the candidate with up to eight memories, and warns you if there may be more. The result is advice only and never changes a memory. Saved reports show the current text of each memory, which may have changed since the check.
+The check needs local models to be enabled. It uses the chat model to compare the candidate with up to eight memories, starting with those on the same subject and then the closest matches. It warns you if there may be more, for example when the last few it compared were still related. The advice is then **Uncertain**, unless the check has already found a duplicate or a conflict. The result is advice only and never changes a memory. Saved reports show the current text of each memory, which may have changed since the check.
 
 ## Conflicts
 
