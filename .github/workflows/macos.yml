@@ -1,12 +1,10 @@
 name: FoxMem macOS
 
+# Runs on request only, because GitHub has not supplied a Mac for any run so far.
+# Once a manual run gets a runner, restore the nightly schedule and the v* tag trigger.
 on:
-  schedule:
-    - cron: '17 3 * * *'
   workflow_dispatch:
   workflow_call:
-  push:
-    tags: ['v*']
 
 permissions:
   contents: read

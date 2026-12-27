@@ -93,7 +93,7 @@ Keep the services on loopback. FoxMem only connects to chat and embedding server
 
 ## Build and test
 
-GitHub Actions builds and tests the .NET solution on Windows and Linux for pull requests. macOS runs separately on a schedule, on version tags or by request. The desktop launcher is Windows-specific. The build command disables Source Link for compatibility with this repository's SHA-256 commit IDs.
+GitHub Actions builds and tests the .NET solution on Windows and Linux for pull requests. macOS tests run only on request. The desktop launcher is Windows-specific. The build command disables Source Link for compatibility with this repository's SHA-256 commit IDs.
 
 ```sh
 dotnet restore FoxMem.slnx
