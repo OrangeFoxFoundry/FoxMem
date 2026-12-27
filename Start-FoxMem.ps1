@@ -122,6 +122,20 @@ function Start-ManagedProcess {
     }
 }
 
+function Stop-ProcessTree {
+    param([System.Diagnostics.Process]$Process)
+
+    # Without its own console, a second Ctrl+C would stop taskkill and leave the API and chat model running.
+    $start = New-Object System.Diagnostics.ProcessStartInfo
+    $start.FileName = Join-Path $env:SystemRoot 'System32\taskkill.exe'
+    $start.Arguments = "/PID $($Process.Id) /T /F"
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $taskkill = [System.Diagnostics.Process]::Start($start)
+    try { $null = $taskkill.WaitForExit(10000) }
+    finally { $taskkill.Dispose() }
+}
+
 function Wait-Healthy {
     param(
         [string]$Name,
@@ -273,12 +287,14 @@ finally {
             $process.Refresh()
             if (-not $process.HasExited) {
                 if ($api -and $process.Id -eq $api.Id) {
-                    & "$env:SystemRoot\System32\taskkill.exe" /PID $process.Id /T /F | Out-Null
+                    Stop-ProcessTree $process
                 }
                 else {
                     Stop-Process -InputObject $process -Force -ErrorAction Stop
                 }
-                $null = $process.WaitForExit(5000)
+                if (-not $process.WaitForExit(5000)) {
+                    Write-Warning "Process $($process.Id) is still running. Stop it before launching FoxMem again."
+                }
             }
         }
         catch { Write-Warning "Could not stop a managed process: $($_.Exception.Message)" }
