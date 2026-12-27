@@ -160,11 +160,11 @@
                 <article class="chat-message chat-assistant">
                     <div class="chat-message-meta">
                         <strong>Assistant</strong>
-                        <span class="chat-small" role="status">@(ViewModel.IsGenerating ? "Generating..." : "Not yet saved")</span>
+                        <span class="chat-small" role="status">@(ViewModel.IsThinking ? "Thinking..." : ViewModel.IsGenerating ? "Generating..." : "Not yet saved")</span>
                     </div>
                     @if (ViewModel.CurrentResponse.Length == 0)
                     {
-                        <p class="muted">Waiting for model...</p>
+                        <p class="muted">@(ViewModel.IsThinking ? "The model is thinking before it answers." : "Waiting for model...")</p>
                     }
                     else
                     {

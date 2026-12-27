@@ -24,6 +24,20 @@ public sealed class ChatContextTests
         Assert.Equal([contents[0], .. contents[(1 + omitted)..]], GetSent(factory));
     }
 
+    [Theory]
+    [InlineData(20000, 15000, 0)]
+    [InlineData(20000, 15001, 2)]
+    [InlineData(40000, 31808, 0)]
+    [InlineData(40000, 31809, 2)]
+    public async Task LeavesRoomForAReasoningModelToThinkAndAnswer(int contextSize, int promptLength, int omitted)
+    {
+        using var factory = new FoxMemApiFactory();
+        factory.Provider.ContextSize = contextSize;
+        using var response = await SendAsync(factory, ["system", new('u', promptLength - 20), "answer", "question"]);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(omitted, GetOmitted(response));
+    }
+
     [Fact]
     public async Task AlwaysKeepsTheNewestMessageEvenIfItUsesTheReplyReserve()
     {
