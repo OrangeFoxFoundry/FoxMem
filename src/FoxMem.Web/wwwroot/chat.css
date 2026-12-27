@@ -105,8 +105,22 @@
 .chat-message-meta { display: flex; align-items: center; gap: 10px; font-size: 12px; margin-bottom: 8px; }
 .chat-assistant .chat-message-meta strong { color: var(--chat-accent); }
 .chat-message-body { min-width: 0; overflow-wrap: anywhere; font-size: 14px; line-height: 1.75; }
-.chat-prose { white-space: pre-wrap; }
-.chat-prose code { background: var(--surface-hover); font-family: Consolas, monospace; padding: 2px 4px; border-radius: 4px; }
+.chat-plain { white-space: pre-wrap; }
+.chat-prose > :first-child { margin-top: 0; }
+.chat-prose > :last-child { margin-bottom: 0; }
+.chat-prose p, .chat-prose ul, .chat-prose ol, .chat-prose blockquote { margin: 0 0 12px; }
+.chat-prose :is(h2, h3, h4, h5, h6) { margin: 20px 0 8px; font-size: 14px; font-weight: 650; line-height: 1.4; }
+.chat-prose h2 { font-size: 18px; }
+.chat-prose h3 { font-size: 16px; }
+.chat-prose ul, .chat-prose ol { padding-left: 26px; }
+.chat-prose li { margin: 4px 0; }
+.chat-prose li:has(> p) { margin: 12px 0; }
+.chat-prose li > p:has(+ ul, + ol) { margin-bottom: 4px; }
+.chat-prose li > :is(p, ul, ol):last-child { margin-bottom: 0; }
+.chat-prose blockquote { padding-left: 14px; border-left: 3px solid var(--border); color: var(--muted); }
+.chat-prose blockquote > :last-child { margin-bottom: 0; }
+.chat-prose hr { margin: 18px 0; border: 0; border-top: 1px solid var(--border); }
+.chat-prose :not(pre) > code { background: var(--surface-hover); font-family: Consolas, monospace; padding: 2px 4px; border-radius: 4px; }
 .chat-code { border: 1px solid var(--border); border-radius: 9px; margin: 12px 0; overflow: hidden; background: #090e16; }
 .chat-code-head { background: var(--surface); padding: 7px 12px; display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 11px; }
 .chat-code pre { margin: 0; padding: 14px; overflow-x: auto; white-space: pre; line-height: 1.5; font: 12px/1.5 Consolas, monospace; }

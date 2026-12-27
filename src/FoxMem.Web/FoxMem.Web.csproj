@@ -8,6 +8,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Markdig" Version="1.8.0" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../FoxMem.ModelManagement/FoxMem.ModelManagement.csproj" />
     <ProjectReference Include="../FoxMem.Core/FoxMem.Core.csproj" />
   </ItemGroup>

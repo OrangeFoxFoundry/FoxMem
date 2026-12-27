@@ -142,7 +142,16 @@
                             <span class="chat-small">Partial response</span>
                         }
                     </div>
-                    <div class="chat-message-body"><ChatMessageContent Content="@message.Content" /></div>
+                    <div class="chat-message-body">
+                        @if (message.Role == "user")
+                        {
+                            <div class="chat-plain">@message.Content</div>
+                        }
+                        else
+                        {
+                            <ChatMessageContent Content="@message.Content" />
+                        }
+                    </div>
                     <button class="chat-copy" type="button" @onclick="() => CopyAsync(message.Content)">Copy</button>
                 </article>
             }

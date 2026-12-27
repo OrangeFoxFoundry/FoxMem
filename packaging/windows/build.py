@@ -73,7 +73,8 @@ def verify(releases, version):
                     "Api/FoxMem.ModelManagement.dll", "Web/FoxMem.ModelManagement.dll", "Web/wwwroot/models.css",
                     "Api/e_sqlite3.dll", "Web/wwwroot/app.css", "Web/wwwroot/_framework/blazor.web.js",
                     "Engine/llama-server.exe", "Engine/ggml-vulkan.dll", "Notices/llama.cpp-LICENSES.txt",
-                    "LICENSE.txt", "Notices/Dependencies.txt", "Notices/Velopack-LICENSE.txt"]
+                    "LICENSE.txt", "Notices/Dependencies.txt", "Notices/Markdig-LICENSE.txt",
+                    "Notices/Velopack-LICENSE.txt"]
         for folder in ("", "Api/", "Web/"):
             required.extend(folder + file for file in ["coreclr.dll", "hostfxr.dll"])
         for file in required:
