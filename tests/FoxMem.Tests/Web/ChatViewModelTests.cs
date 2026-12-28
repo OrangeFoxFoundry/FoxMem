@@ -362,7 +362,8 @@ public sealed class ChatViewModelTests
         Assert.Null(chat.EditText);
     }
 
-    private const string Request = "Please remember that the rear nut is 88 Nm";
+    private const string OnlyRequest = "Please remember that the rear nut is 88 Nm";
+    private const string Request = OnlyRequest + "\nWhat is chain slack?";
     private const string Asked = "the rear nut is 88 Nm";
 
     [Fact]
@@ -396,7 +397,7 @@ public sealed class ChatViewModelTests
         chat.Draft = "What is chain slack?";
         await chat.SendAsync(() => Task.CompletedTask);
         Assert.DoesNotContain("this memory is saved", GetSystemText(api.Requests[^1]));
-        Assert.Contains("You cannot save memories", GetSystemText(api.Requests[^1]));
+        Assert.Contains("you cannot save them yourself", GetSystemText(api.Requests[^1]));
         Assert.Equal("true", api.LearnHeaders[^1]);
     }
 
@@ -411,6 +412,59 @@ public sealed class ChatViewModelTests
         Assert.Null(chat.GetOutcome(chat.LastQuestion!)!.SavedText);
         Assert.Contains("Nothing was saved", GetSystemText(api.Requests.Single()));
         Assert.Equal(["false"], api.LearnHeaders);
+    }
+
+    [Theory]
+    [InlineData(true, false, "Saved as a memory.")]
+    [InlineData(false, false, "OK, I didn't save that.")]
+    [InlineData(false, true, "That was already saved as a memory.")]
+    public async Task FoxMemRepliesWhenThereIsNothingElseToAnswer(bool save, bool exists, string expected)
+    {
+        var existing = new MemoryDto(Guid.NewGuid(), null, Asked, "semantic", DateTimeOffset.UnixEpoch, null);
+        var api = new StubApi { Similar = new(exists ? existing : null, [], false) };
+        var chat = await SendAsync(api, OnlyRequest);
+        await (save ? chat.SaveProposalAsync(() => Task.CompletedTask)
+            : chat.DismissProposalAsync(() => Task.CompletedTask));
+
+        Assert.Null(chat.Error);
+        Assert.Empty(api.Requests);
+        Assert.Equal(save ? 1 : 0, api.SavedMemories.Count);
+        Assert.Equal([OnlyRequest, expected], api.History.Select(m => m.Content));
+        Assert.Equal(expected, chat.Messages[^1].Content);
+        Assert.True(chat.IsOwnReply(chat.Messages[^1]));
+        Assert.Equal(save || exists, chat.GetOutcome(chat.LastQuestion!)!.SavedText is not null);
+
+        // The model can still be asked, and its reply must not look like FoxMem's.
+        await chat.RegenerateAsync(() => Task.CompletedTask);
+        Assert.Single(api.Requests);
+        Assert.Equal("Reply", chat.Messages[^1].Content);
+        Assert.False(chat.IsOwnReply(chat.Messages[^1]));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.OK)]
+    [InlineData(HttpStatusCode.Conflict)]
+    public async Task FoxMemRepliesToAnEditedRequest(HttpStatusCode code)
+    {
+        var api = new StubApi { ReplaceStatus = code, History = CreateHistory(isPartial: false) };
+        var chat = await EditAsync(api, OnlyRequest);
+        await chat.SaveProposalAsync(() => Task.CompletedTask);
+
+        Assert.Single(api.SavedMemories);
+        Assert.Empty(api.Requests);
+        if (code == HttpStatusCode.OK)
+        {
+            Assert.Null(chat.EditText);
+            Assert.Equal([OnlyRequest, "Saved as a memory."], chat.Messages.Select(m => m.Content));
+            Assert.Equal(Asked, chat.GetOutcome(chat.LastQuestion!)!.SavedText);
+        }
+        else
+        {
+            Assert.Equal(["Question", "Old reply"], chat.Messages.Select(m => m.Content));
+            Assert.Contains("another tab", chat.Error);
+            Assert.Equal("The memory was saved.", chat.Status);
+            Assert.Null(chat.GetOutcome(chat.LastQuestion!));
+        }
     }
 
     [Fact]

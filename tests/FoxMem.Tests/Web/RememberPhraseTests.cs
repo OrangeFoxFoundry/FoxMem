@@ -58,6 +58,19 @@ public sealed class RememberPhraseTests
     public void IgnoresOtherMessages(string message) => Assert.Null(RememberPhrase.Find(message));
 
     [Theory]
+    [InlineData("Hey, can you remember that I have an iPhone?", true)]
+    [InlineData("Great, thanks! Save this.", true)]
+    [InlineData("Remember this:\n- front 60 Nm\n- rear 88 Nm", true)]
+    [InlineData("Remember this: front 60 Nm.\nIs that tight?", false)]
+    [InlineData("Remember that I'm vegetarian. What should I cook?", false)]
+    [InlineData("Remember that I'm vegetarian. Suggest a dinner.", false)]
+    [InlineData("What is chain slack? Please remember that I own a CB500X.", false)]
+    [InlineData("Do you remember my bike?", false)]
+    [InlineData("Thanks!", false)]
+    public void KnowsWhenThereIsNothingElseToAnswer(string message, bool expected) =>
+        Assert.Equal(expected, RememberPhrase.IsOnlyRequest(message));
+
+    [Theory]
     [InlineData("please ")]
     [InlineData("\n")]
     [InlineData("a. ")]
@@ -68,6 +81,7 @@ public sealed class RememberPhraseTests
         var message = string.Concat(Enumerable.Repeat(repeated, 16000 / repeated.Length));
         var time = Stopwatch.StartNew();
         RememberPhrase.Find(message);
+        RememberPhrase.IsOnlyRequest(message);
         Assert.True(time.Elapsed < TimeSpan.FromSeconds(2), $"Took {time.Elapsed}.");
     }
 }

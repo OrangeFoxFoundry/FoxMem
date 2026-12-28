@@ -10,6 +10,7 @@ public sealed class ChatViewModel
     private readonly ModelApiClient _modelApi;
     private readonly FoxMemApiClient _memoryApi;
     private readonly Dictionary<int, MemoryOutcome> _outcomes = [];
+    private readonly HashSet<int> _ownReplies = [];
     private string? _serverModel;
 
     public ChatViewModel(ChatApiClient api, ModelApiClient modelApi, FoxMemApiClient memoryApi)
@@ -62,6 +63,9 @@ public sealed class ChatViewModel
     /// What happened to a memory that this message asked for, or null when it did not ask or the chat was reopened.
     /// </summary>
     public MemoryOutcome? GetOutcome(ChatMessageDto message) => _outcomes.GetValueOrDefault(message.Sequence);
+
+    /// <summary>Whether FoxMem wrote this reply instead of the model. This is not saved with the chat.</summary>
+    public bool IsOwnReply(ChatMessageDto message) => _ownReplies.Contains(message.Sequence);
 
     public IEnumerable<ChatSessionDto> VisibleSessions => Sessions.Where(s =>
         string.IsNullOrWhiteSpace(Search) || s.Title.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -245,6 +249,12 @@ public sealed class ChatViewModel
     private async Task AskOrGenerateAsync(Func<Task> render)
     {
         var message = Messages[^1];
+        if (GetOutcome(message) is { } outcome && RememberPhrase.IsOnlyRequest(message.Content))
+        {
+            await WriteOwnReplyAsync(outcome, null);
+            return;
+        }
+
         if (GetOutcome(message) is null && RememberPhrase.Find(message.Content) is { } text)
         {
             // The message is already saved, so a new chat should be listed while FoxMem waits for an answer.
@@ -371,7 +381,7 @@ public sealed class ChatViewModel
     {
         if (Proposal is { } proposal)
         {
-            await ContinueAsync(proposal, new MemoryOutcome(proposal.SameText?.Content), render);
+            await ContinueAsync(proposal, new MemoryOutcome(proposal.SameText?.Content, WasAlreadySaved: true), render);
         }
     });
 
@@ -381,12 +391,50 @@ public sealed class ChatViewModel
         Proposal = null;
         if (proposal.EditedMessage is { } question)
         {
-            await ReplaceAsync(question, outcome, render);
+            await (RememberPhrase.IsOnlyRequest(question)
+                ? WriteOwnReplyAsync(outcome, question)
+                : ReplaceAsync(question, outcome, render));
             return;
         }
 
         _outcomes[Messages[^1].Sequence] = outcome;
-        await GenerateAsync(render);
+        await AskOrGenerateAsync(render);
+    }
+
+    /// <summary>
+    /// Answers without the model when there is nothing else to reply to. This is instant and always true.
+    /// </summary>
+    private async Task WriteOwnReplyAsync(MemoryOutcome outcome, string? editedMessage)
+    {
+        var id = ActiveSession!.Id;
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var reply = editedMessage is null
+                ? await _api.AppendAsync(id, Messages.Count, "assistant", outcome.Reply, false, timeout.Token)
+                : await _api.ReplaceReplyAsync(id, Messages[^1].CreatedAt, editedMessage, outcome.Reply, false,
+                    timeout.Token);
+            _ownReplies.Add(reply.Sequence);
+        }
+        catch (Exception ex) when (IsExpected(ex) && editedMessage is not null && outcome.SavedText is not null)
+        {
+            // The label belongs to the edited message, which was not kept.
+            Status = "The memory was saved.";
+            throw;
+        }
+
+        EditText = null;
+        await ReloadAsync(id);
+        _outcomes[LastQuestion!.Sequence] = outcome;
+    }
+
+    private async Task ReloadAsync(Guid id)
+    {
+        var detail = await _api.GetAsync(id);
+        ActiveSession = detail.Session;
+        Messages.Clear();
+        Messages.AddRange(detail.Messages);
+        await RefreshSessionsAsync();
     }
 
     private void ClearProposals()
@@ -394,6 +442,7 @@ public sealed class ChatViewModel
         Proposal?.Cancel();
         Proposal = null;
         _outcomes.Clear();
+        _ownReplies.Clear();
     }
 
     /// <summary>Writes the last reply again. The saved one stays until a finished reply replaces it.</summary>
@@ -619,15 +668,12 @@ public sealed class ChatViewModel
                     "assistant", CurrentResponse, partial, saveTimeout.Token)
                 : await _api.ReplaceReplyAsync(session.Id, replacement.Last.CreatedAt, replacement.Question,
                     CurrentResponse, partial, saveTimeout.Token);
+            _ownReplies.Remove(saved.Sequence);
             Messages.Add(saved);
             CurrentResponse = "";
         }
 
-        var detail = await _api.GetAsync(session.Id);
-        ActiveSession = detail.Session;
-        Messages.Clear();
-        Messages.AddRange(detail.Messages);
-        await RefreshSessionsAsync();
+        await ReloadAsync(session.Id);
     }
 
     private async Task RefreshSessionsAsync() => Sessions = await _api.ListAsync();

@@ -28,7 +28,7 @@ Add models and set the default on **Models**. Set the context size and GPU layer
 
 ## Asking FoxMem to remember something
 
-Start a message or sentence with a phrase such as "please remember that..." or "save this: ...". FoxMem shows the exact text and asks **Save this as a memory?** before the model replies.
+Start a message or sentence with a phrase such as "please remember that..." or "save this: ...". FoxMem shows the exact text and asks **Save this as a memory?** before you get a reply.
 
 - **Save** adds the memory straight away, without a candidate to review.
 - **Edit** changes the text first. FoxMem can't tell when a detail is missing, so add anything the memory needs to make sense later, such as which motorcycle a torque figure is for.
@@ -40,7 +40,9 @@ With local models running, the chat model looks for related and conflicting memo
 
 This works even if **Learn memories** is off. If it is on, FoxMem doesn't suggest candidates from that message as well.
 
-The model is told whether the memory was saved, but it can still get this wrong. Trust the **Saved as a memory** or **Not saved as a memory** label under your message, which stays until you leave the chat, or check **Memories**. If you leave before choosing, nothing is saved. Open the chat again and select **Retry response** to be asked again.
+If your message asks for nothing else, FoxMem writes a short reply itself, labelled **FoxMem**, so there is no wait and it is always right. The label changes to **Assistant** when you leave the chat. FoxMem decides this from the message being a single sentence, or a list after "save this:". Select **Regenerate** if you wanted a reply from the model.
+
+Otherwise the model replies to the rest of your message. It is told whether the memory was saved, but it can still get this wrong. Trust the **Saved as a memory** or **Not saved as a memory** label under your message, which stays until you leave the chat, or check **Memories**. If you leave before choosing, nothing is saved. Open the chat again and select **Retry response** to be asked again.
 
 FoxMem looks for set phrases in English, so it can miss a request or ask when you didn't mean it. You can also select **Add memory** on [Memories](http://127.0.0.1:5001/memories).
 

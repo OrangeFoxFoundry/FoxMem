@@ -137,7 +137,7 @@
                 }
                 <article @key="message.Sequence" class="chat-message @(message.Role == "user" ? "chat-user" : "chat-assistant")">
                     <div class="chat-message-meta">
-                        <strong>@(message.Role == "user" ? "You" : "Assistant")</strong>
+                        <strong>@(message.Role == "user" ? "You" : ViewModel.IsOwnReply(message) ? "FoxMem" : "Assistant")</strong>
                         @if (message.IsPartial)
                         {
                             <span class="chat-small">Partial response</span>
@@ -185,7 +185,7 @@
                     }
                     @if (index == ViewModel.Messages.Count - 1 && ViewModel.CanRegenerate)
                     {
-                        <button class="chat-copy" type="button" title="Replace this reply with a new one"
+                        <button class="chat-copy" type="button" title="Get a new reply from the model"
                                 @onclick="RegenerateAsync">Regenerate</button>
                     }
                 </article>

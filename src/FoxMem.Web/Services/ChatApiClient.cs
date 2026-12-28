@@ -94,7 +94,8 @@ public sealed class ChatApiClient
         var identity = $"You are {modelName}, a language model used through FoxMem. " +
             "If the user asks which model you are, give this exact name, even if earlier replies gave another. " +
             "Otherwise do not mention it.\n\n" +
-            "You cannot save memories. Only FoxMem can, after asking the user. " +
+            "FoxMem can save memories when the user asks, but you cannot save them yourself. " +
+            "Earlier replies such as \"Saved as a memory.\" came from FoxMem, so never write one. " +
             "Never say that you have saved something or will remember it, unless told below that FoxMem saved it.";
         if (outcome is not null)
         {

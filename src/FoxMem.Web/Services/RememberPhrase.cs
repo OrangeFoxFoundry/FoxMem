@@ -54,6 +54,36 @@ public static partial class RememberPhrase
         return null;
     }
 
+    /// <summary>
+    /// Whether the message asks for nothing except a memory: one sentence, or "save this:" and a list. Regenerate gives
+    /// a reply from the model when this is wrong.
+    /// </summary>
+    public static bool IsOnlyRequest(string message)
+    {
+        if (Find(message) is null)
+        {
+            return false;
+        }
+
+        message = message.Replace("\r\n", "\n");
+        var starts = FindSentences(message);
+        var first = 0;
+
+        while (first < starts.Count - 1 && starts[first + 1] < 60 && Thanks().IsMatch(message[..starts[first + 1]]))
+        {
+            first++;
+        }
+
+        if (first == starts.Count - 1)
+        {
+            return true;
+        }
+
+        var opening = Opening().Match(message, starts[first]);
+        return List().IsMatch(message, opening.Index + opening.Length) &&
+            !Enumerable.Range(first + 1, starts.Count - first - 1).Any(i => IsQuestion(message, starts, i));
+    }
+
     /// <summary>Takes the rest of the paragraph, up to the next question.</summary>
     private static string Take(string message, List<int> starts, int sentence, int from)
     {
