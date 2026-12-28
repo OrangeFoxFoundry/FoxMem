@@ -34,7 +34,7 @@
         }
         else if (Proposal.SameText is null)
         {
-            <p>Will this make sense by itself later? If not, edit it to add what is missing, such as which motorcycle a torque figure is for.</p>
+            <p>Will this make sense by itself later? If not, select Edit and add what's missing.</p>
         }
         @if (Proposal.MentionsSecret && Proposal.SameText is null)
         {
@@ -43,7 +43,7 @@
         @if (Proposal.SameText is null && Proposal.Similar.Count > 0)
         {
             <div>
-                <strong>Similar memories</strong>
+                <strong>@(Proposal.Check is ConflictCheck.Done or ConflictCheck.Incomplete ? "Related memories" : "Possibly related")</strong>
                 <ul>
                     @foreach (var memory in Proposal.Similar)
                     {
@@ -95,7 +95,7 @@
 
     private string? CheckText => Proposal.Check switch
     {
-        ConflictCheck.Running => "Checking for conflicts. You don't have to wait.",
+        ConflictCheck.Running => "Checking for similar or conflicting memories. You don't have to wait.",
         ConflictCheck.Done when !HasConflict => "The chat model found no conflicts.",
         ConflictCheck.Incomplete => "The chat model could not compare every memory, so there may be other conflicts.",
         ConflictCheck.Failed => "FoxMem could not check for conflicts.",

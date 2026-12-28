@@ -36,7 +36,7 @@ Start a message or sentence with a phrase such as "please remember that..." or "
 
 FoxMem copies your words and never rewrites them, so numbers and units stay as you typed them. "Save this" by itself offers your previous message, not the model's reply. A memory saved this way can be up to 1,000 characters.
 
-FoxMem lists up to three similar memories. With local models running, the chat model also looks for conflicts, and you can save without waiting for it. Its advice can be wrong. Saving never changes an existing memory. If the same text is already saved, FoxMem says so.
+With local models running, the chat model looks for related and conflicting memories, and you can save without waiting for it. Its advice can be wrong. If it can't check, FoxMem lists up to three search results as **Possibly related**. Saving never changes an existing memory. If the same text is already saved, FoxMem says so.
 
 This works even if **Learn memories** is off. If it is on, FoxMem doesn't suggest candidates from that message as well.
 

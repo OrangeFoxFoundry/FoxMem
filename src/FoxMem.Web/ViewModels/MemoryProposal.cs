@@ -22,6 +22,7 @@ public sealed class MemoryProposal
     public const int MaxLength = 1000;
 
     private readonly CancellationTokenSource _comparison = new();
+    private IReadOnlyList<SimilarMemory> _similar = [];
 
     public MemoryProposal(string text, string? editedMessage)
     {
@@ -40,7 +41,13 @@ public sealed class MemoryProposal
     public string? EditText { get; set; }
 
     public MemoryDto? SameText { get; private set; }
-    public IReadOnlyList<SimilarMemory> Similar { get; private set; } = [];
+
+    /// <summary>
+    /// Search can return poor matches, so this stays empty while the chat model is checking them. If it cannot check,
+    /// this holds the search results as they are.
+    /// </summary>
+    public IReadOnlyList<SimilarMemory> Similar => Check == ConflictCheck.Running ? [] : _similar;
+
     public bool MentionsSecret { get; private set; }
     public ConflictCheck Check { get; private set; }
     public string? Error { get; set; }
@@ -64,7 +71,7 @@ public sealed class MemoryProposal
     {
         SameText = found.SameText;
         MentionsSecret = found.MentionsSecret;
-        Similar = found.Similar.Select(m => new SimilarMemory(m.Id, m.Content)).ToArray();
+        _similar = found.Similar.Select(m => new SimilarMemory(m.Id, m.Content)).ToArray();
     }
 
     public void BeginCheck() => Check = ConflictCheck.Running;
@@ -85,12 +92,13 @@ public sealed class MemoryProposal
             .ToDictionary(m => m.Id);
 
         // Show every conflict, including those that the first search did not list.
-        Similar = compared.Values
+        _similar = compared.Values
             .Where(m => m.Relationship is MemoryRelationship.Conflict or MemoryRelationship.Duplicate)
             .OrderBy(m => m.Relationship == MemoryRelationship.Conflict ? 0 : 1)
-            .Concat(Similar
-                .Select(m => compared.GetValueOrDefault(m.Id, m))
-                .Where(m => m.Relationship is not MemoryRelationship.Unrelated))
+            .Concat(_similar
+                .Where(m => compared.ContainsKey(m.Id))
+                .Select(m => compared[m.Id])
+                .Where(m => m.Relationship != MemoryRelationship.Unrelated))
             .DistinctBy(m => m.Id)
             .ToArray();
     }

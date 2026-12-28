@@ -465,11 +465,13 @@ public sealed class ChatViewModelTests
     }
 
     [Fact]
-    public async Task ShowsConflictsFoundByTheModelFirst()
+    public async Task ShowsOnlyWhatTheModelSaysIsRelated()
     {
+        var checking = new TaskCompletionSource();
         var listed = new MemoryDto(Guid.NewGuid(), null, "Has a lathe", "semantic", DateTimeOffset.UnixEpoch, null);
         var api = new StubApi
         {
+            CompareGate = checking.Task,
             Similar = new(null, [listed], false),
             Comparison = new([
                 new(listed.Id, listed.Content, MemoryRelationship.Unrelated),
@@ -477,7 +479,11 @@ public sealed class ChatViewModelTests
             ], false)
         };
         var chat = await SendAsync(api, Request);
-        await chat.Proposal!.Comparison;
+        Assert.Equal(ConflictCheck.Running, chat.Proposal!.Check);
+        Assert.Empty(chat.Proposal.Similar);
+        Assert.True(chat.Proposal.CanSave);
+        checking.SetResult();
+        await chat.Proposal.Comparison;
 
         Assert.Equal(ConflictCheck.Done, chat.Proposal.Check);
         Assert.Equal("The rear nut is 98 Nm", Assert.Single(chat.Proposal.Similar).Content);
@@ -489,10 +495,12 @@ public sealed class ChatViewModelTests
     [InlineData(HttpStatusCode.BadGateway, ConflictCheck.Failed)]
     public async Task SavingWorksWithoutTheConflictCheck(HttpStatusCode code, ConflictCheck expected)
     {
-        var api = new StubApi { CompareStatus = code };
+        var found = new MemoryDto(Guid.NewGuid(), null, "Has a lathe", "semantic", DateTimeOffset.UnixEpoch, null);
+        var api = new StubApi { CompareStatus = code, Similar = new(null, [found], false) };
         var chat = await SendAsync(api, Request);
         await chat.Proposal!.Comparison;
         Assert.Equal(expected, chat.Proposal.Check);
+        Assert.Equal("Has a lathe", Assert.Single(chat.Proposal.Similar).Content);
         await chat.SaveProposalAsync(() => Task.CompletedTask);
         Assert.Single(api.SavedMemories);
     }
@@ -645,6 +653,7 @@ public sealed class ChatViewModelTests
         public MemoryComparisonReport Comparison { get; init; } = new([], false);
         public HttpStatusCode CompareStatus { get; init; } = HttpStatusCode.OK;
         public HttpStatusCode MemoryStatus { get; init; } = HttpStatusCode.OK;
+        public Task CompareGate { get; init; } = Task.CompletedTask;
         public int Comparisons { get; private set; }
         public List<string> SimilarChecks { get; } = [];
         public List<JsonNode> SavedMemories { get; } = [];
@@ -698,6 +707,7 @@ public sealed class ChatViewModelTests
                         return new HttpResponseMessage { Content = JsonContent.Create(Similar) };
                     case "/api/memories/compare":
                         Comparisons++;
+                        await CompareGate;
                         return new HttpResponseMessage(CompareStatus) { Content = JsonContent.Create(Comparison) };
                     case "/api/memories":
                         if (MemoryStatus == HttpStatusCode.OK)
