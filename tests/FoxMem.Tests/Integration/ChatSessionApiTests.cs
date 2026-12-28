@@ -88,6 +88,45 @@ public sealed class ChatSessionApiTests
     }
 
     [Fact]
+    public async Task SavesTheModelAndTokensOfRepliesOnly()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var factory = new FoxMemApiFactory();
+        using var client = factory.CreateAuthenticatedClient();
+        using var created = await client.PostAsJsonAsync("/api/chat-sessions", new { model = "m" }, ct);
+        var path = $"/api/chat-sessions/{(await created.Content.ReadFromJsonAsync<ChatSession>(ct))!.Id}";
+        async Task<HttpStatusCode> AddAsync(object body)
+        {
+            using var response = await client.PostAsJsonAsync(path + "/messages", body, ct);
+            return response.StatusCode;
+        }
+
+        Assert.Equal(HttpStatusCode.BadRequest,
+            await AddAsync(new { expectedCount = 0, role = "user", content = "Hi", model = "m" }));
+        Assert.Equal(HttpStatusCode.OK, await AddAsync(new { expectedCount = 0, role = "user", content = "Hi" }));
+        Assert.Equal(HttpStatusCode.BadRequest, await AddAsync(
+            new { expectedCount = 1, role = "assistant", content = "Hi", tokens = new { input = -1, output = 2 } }));
+        Assert.Equal(HttpStatusCode.BadRequest,
+            await AddAsync(new { expectedCount = 1, role = "assistant", content = "Hi", model = " " }));
+        Assert.Equal(HttpStatusCode.OK, await AddAsync(new
+        {
+            expectedCount = 1,
+            role = "assistant",
+            content = "Hi",
+            model = "m",
+            tokens = new { input = 5, output = 2, reasoning = 1 }
+        }));
+
+        var reply = (await client.GetFromJsonAsync<ChatSessionDetail>(path, ct))!.Messages[1];
+        Assert.Equal(("m", new TokenUse(5, 2, 1)), (reply.Model, reply.Tokens));
+        using var replaced = await client.PutAsJsonAsync(path + "/reply",
+            new { previous = reply.CreatedAt, content = "Hello", model = "n", tokens = new { input = 6, output = 3 } }, ct);
+        Assert.Equal(HttpStatusCode.OK, replaced.StatusCode);
+        reply = (await client.GetFromJsonAsync<ChatSessionDetail>(path, ct))!.Messages[1];
+        Assert.Equal(("n", new TokenUse(6, 3)), (reply.Model, reply.Tokens));
+    }
+
+    [Fact]
     public async Task GatewayForwardsEntireStreamBeyondFirstBuffer()
     {
         var ct = TestContext.Current.CancellationToken;

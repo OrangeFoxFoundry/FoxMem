@@ -50,18 +50,18 @@ public sealed class ChatApiClient
     }
 
     public async Task<ChatMessageDto> AppendAsync(Guid id, int expectedCount, string role,
-        string content, bool isPartial, CancellationToken ct = default)
+        string content, bool isPartial, string? model = null, TokenUseDto? tokens = null, CancellationToken ct = default)
     {
         using var response = await _httpClient.PostAsJsonAsync($"{SessionsPath}/{id}/messages",
-            new { expectedCount, role, content, isPartial }, ct);
+            new { expectedCount, role, content, isPartial, model, tokens }, ct);
         return await ReadResponseAsync<ChatMessageDto>(response, ct);
     }
 
     public async Task<ChatMessageDto> ReplaceReplyAsync(Guid id, DateTimeOffset previous, string? question,
-        string content, bool isPartial, CancellationToken ct = default)
+        string content, bool isPartial, string? model = null, TokenUseDto? tokens = null, CancellationToken ct = default)
     {
         using var response = await _httpClient.PutAsJsonAsync($"{SessionsPath}/{id}/reply",
-            new { previous, question, content, isPartial }, ct);
+            new { previous, question, content, isPartial, model, tokens }, ct);
         return await ReadResponseAsync<ChatMessageDto>(response, ct);
     }
 
@@ -155,7 +155,7 @@ public sealed class ChatApiClient
                 content.ValueKind == JsonValueKind.String)
             {
                 yield return new ChatReplyChunk(content.GetString() ?? "", ReachedLimit: ReachedLimit(choices[0]),
-                    IsThinking: HasReasoning(message));
+                    IsThinking: HasReasoning(message), Tokens: ReadTokens(json.RootElement));
                 yield break;
             }
             throw new InvalidDataException("The provider returned no text completion.");
@@ -191,6 +191,11 @@ public sealed class ChatApiClient
             if (root.TryGetProperty("error", out _))
             {
                 throw new InvalidDataException("The chat provider reported a streaming error.");
+            }
+            // This often arrives last, in an event without choices.
+            if (ReadTokens(root) is { } tokens)
+            {
+                yield return new ChatReplyChunk("", Tokens: tokens);
             }
             if (!root.TryGetProperty("choices", out var choices) ||
                 choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() == 0)
@@ -243,6 +248,22 @@ public sealed class ChatApiClient
     private static bool HasText(JsonElement message, string name) =>
         message.TryGetProperty(name, out var text) && text.ValueKind == JsonValueKind.String &&
         !text.ValueEquals("");
+
+    private static TokenUseDto? ReadTokens(JsonElement root)
+    {
+        if (!root.TryGetProperty("usage", out var usage) || ReadCount(usage, "prompt_tokens") is not { } input ||
+            ReadCount(usage, "completion_tokens") is not { } output)
+        {
+            return null;
+        }
+
+        return new TokenUseDto(input, output, usage.TryGetProperty("completion_tokens_details", out var details)
+            ? ReadCount(details, "reasoning_tokens") : null);
+    }
+
+    private static int? ReadCount(JsonElement item, string name) =>
+        item.ValueKind == JsonValueKind.Object && item.TryGetProperty(name, out var value) &&
+        value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var count) && count >= 0 ? count : null;
 
     private static async Task<bool> IsContextErrorAsync(HttpResponseMessage response, CancellationToken ct)
     {

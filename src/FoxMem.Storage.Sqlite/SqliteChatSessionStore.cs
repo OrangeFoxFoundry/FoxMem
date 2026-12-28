@@ -34,6 +34,18 @@ public sealed class SqliteChatSessionStore : IChatSessionStore
         new(Guid.Parse(reader.GetString(0)), reader.GetString(1), reader.GetString(2),
             ReadTime(reader, 3), ReadTime(reader, 4));
 
+    private static TokenUse? ReadTokens(SqliteDataReader reader) => reader.IsDBNull(6) || reader.IsDBNull(7)
+        ? null
+        : new TokenUse(reader.GetInt32(6), reader.GetInt32(7), reader.IsDBNull(8) ? null : reader.GetInt32(8));
+
+    private static void AddDetails(SqliteCommand command, ReplyDetails? details)
+    {
+        command.Parameters.AddWithValue("$model", (object?)details?.Model ?? DBNull.Value);
+        command.Parameters.AddWithValue("$input", (object?)details?.Tokens?.Input ?? DBNull.Value);
+        command.Parameters.AddWithValue("$output", (object?)details?.Tokens?.Output ?? DBNull.Value);
+        command.Parameters.AddWithValue("$reasoning", (object?)details?.Tokens?.Reasoning ?? DBNull.Value);
+    }
+
     public Task<IReadOnlyList<ChatSession>> ListAsync(string userId, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
@@ -76,7 +88,9 @@ public sealed class SqliteChatSessionStore : IChatSessionStore
         }
 
         command.CommandText = """
-            SELECT sequence, role, content, created_at, is_partial FROM chat_messages
+            SELECT sequence, role, content, created_at, is_partial,
+                model, input_tokens, output_tokens, reasoning_tokens
+            FROM chat_messages
             WHERE user_id = $user AND session_id = $id ORDER BY sequence;
             """;
         var messages = new List<ChatMessage>();
@@ -86,7 +100,8 @@ public sealed class SqliteChatSessionStore : IChatSessionStore
             {
                 ct.ThrowIfCancellationRequested();
                 messages.Add(new ChatMessage(reader.GetInt32(0), reader.GetString(1),
-                    reader.GetString(2), ReadTime(reader, 3), reader.GetInt32(4) != 0));
+                    reader.GetString(2), ReadTime(reader, 3), reader.GetInt32(4) != 0,
+                    reader.IsDBNull(5) ? null : reader.GetString(5), ReadTokens(reader)));
             }
         }
         transaction.Commit();
@@ -158,7 +173,7 @@ public sealed class SqliteChatSessionStore : IChatSessionStore
     }
 
     public Task<ChatAppendResult> AppendAsync(string userId, Guid id, int expectedCount,
-        string role, string content, bool isPartial, CancellationToken ct = default)
+        string role, string content, bool isPartial, ReplyDetails? details = null, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
         using var connection = Open();
@@ -186,16 +201,18 @@ public sealed class SqliteChatSessionStore : IChatSessionStore
         }
 
         var now = DateTimeOffset.UtcNow;
-        var message = new ChatMessage(count + 1, role, content, now, isPartial);
+        var message = new ChatMessage(count + 1, role, content, now, isPartial, details?.Model, details?.Tokens);
         command.CommandText = """
-            INSERT INTO chat_messages(user_id, session_id, sequence, role, content, created_at, is_partial)
-            VALUES ($user, $id, $sequence, $role, $content, $now, $partial);
+            INSERT INTO chat_messages(user_id, session_id, sequence, role, content, created_at, is_partial,
+                model, input_tokens, output_tokens, reasoning_tokens)
+            VALUES ($user, $id, $sequence, $role, $content, $now, $partial, $model, $input, $output, $reasoning);
             """;
         command.Parameters.AddWithValue("$sequence", message.Sequence);
         command.Parameters.AddWithValue("$role", role);
         command.Parameters.AddWithValue("$content", content);
         command.Parameters.AddWithValue("$now", Timestamp(now));
         command.Parameters.AddWithValue("$partial", isPartial ? 1 : 0);
+        AddDetails(command, details);
         command.ExecuteNonQuery();
 
         command.CommandText = """
@@ -221,7 +238,7 @@ public sealed class SqliteChatSessionStore : IChatSessionStore
     }
 
     public Task<ChatAppendResult> ReplaceReplyAsync(string userId, Guid id, DateTimeOffset previous, string? question,
-        string content, bool isPartial, CancellationToken ct = default)
+        string content, bool isPartial, ReplyDetails? details = null, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
         using var connection = Open();
@@ -262,17 +279,21 @@ public sealed class SqliteChatSessionStore : IChatSessionStore
         }
 
         command.CommandText = """
-            INSERT INTO chat_messages(user_id, session_id, sequence, role, content, created_at, is_partial)
-            VALUES ($user, $id, $sequence, 'assistant', $content, $now, $partial)
+            INSERT INTO chat_messages(user_id, session_id, sequence, role, content, created_at, is_partial,
+                model, input_tokens, output_tokens, reasoning_tokens)
+            VALUES ($user, $id, $sequence, 'assistant', $content, $now, $partial, $model, $input, $output, $reasoning)
             ON CONFLICT (user_id, session_id, sequence) DO UPDATE
-                SET content = excluded.content, created_at = excluded.created_at, is_partial = excluded.is_partial;
+                SET content = excluded.content, created_at = excluded.created_at, is_partial = excluded.is_partial,
+                    model = excluded.model, input_tokens = excluded.input_tokens,
+                    output_tokens = excluded.output_tokens, reasoning_tokens = excluded.reasoning_tokens;
             """;
         command.Parameters.AddWithValue("$content", content);
         command.Parameters.AddWithValue("$partial", isPartial ? 1 : 0);
+        AddDetails(command, details);
         command.ExecuteNonQuery();
         transaction.Commit();
         return Task.FromResult(new ChatAppendResult(ChatAppendStatus.Added,
-            new ChatMessage(sequence, "assistant", content, now, isPartial)));
+            new ChatMessage(sequence, "assistant", content, now, isPartial, details?.Model, details?.Tokens)));
     }
 
     private static void ReplaceQuestion(SqliteCommand command, string question, bool isFirst)

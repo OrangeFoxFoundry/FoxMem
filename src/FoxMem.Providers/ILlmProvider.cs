@@ -2,6 +2,10 @@ using System.Text.Json.Nodes;
 
 namespace FoxMem.Providers.Abstractions;
 
+/// <summary>
+/// A chat model on this computer. The memory features use it, so it must never send anything online.
+/// Online models use <see cref="IOnlineChatProvider"/>.
+/// </summary>
 public interface ILlmProvider
 {
     Task<HttpResponseMessage> GetModelsAsync(CancellationToken cancellationToken = default);

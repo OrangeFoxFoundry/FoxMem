@@ -19,7 +19,7 @@ public sealed class SqliteBackupTests : IDisposable
         var (memories, chats, backup) = CreateStores();
         var kept = await AddMemoryAsync(memories, "Prefers walnut desks");
         var chat = await chats.CreateAsync("local", "test-model", ct);
-        await chats.AppendAsync("local", chat.Id, 0, "user", "Hello", false, ct);
+        await chats.AppendAsync("local", chat.Id, 0, "user", "Hello", false, ct: ct);
         var file = Save(backup);
 
         await memories.DeleteAsync("local", kept.Id, ct);
@@ -99,13 +99,13 @@ public sealed class SqliteBackupTests : IDisposable
         var ct = TestContext.Current.CancellationToken;
         var memory = await AddMemoryAsync(new SqliteMemoryStore(ConnectionString), "Keep me");
         SqliteConnection.ClearAllPools();
-        // Simulate the previous schema by removing only version 6 additions.
+        // Simulate the previous schema by removing everything from version 6 onwards.
         Scalar(DatabasePath, "DROP TABLE chat_messages; DROP TABLE chat_sessions; PRAGMA user_version = 5;");
 
         var (memories, chats, backup) = CreateStores();
         var copy = Path.Combine(_folder, "foxmem.before-update.foxmem");
         Assert.Equal(5L, Scalar(copy, "PRAGMA user_version;"));
-        Assert.Equal(6L, Scalar(DatabasePath, "PRAGMA user_version;"));
+        Assert.Equal(7L, Scalar(DatabasePath, "PRAGMA user_version;"));
 
         await memories.DeleteAsync("local", memory.Id, ct);
         await using (var file = File.OpenRead(copy))
