@@ -36,7 +36,8 @@ public sealed class SqliteChatSessionStore : IChatSessionStore
 
     private static TokenUse? ReadTokens(SqliteDataReader reader) => reader.IsDBNull(6) || reader.IsDBNull(7)
         ? null
-        : new TokenUse(reader.GetInt32(6), reader.GetInt32(7), reader.IsDBNull(8) ? null : reader.GetInt32(8));
+        : new TokenUse(reader.GetInt32(6), reader.GetInt32(7), reader.IsDBNull(8) ? null : reader.GetInt32(8),
+            reader.IsDBNull(9) ? null : (decimal)reader.GetDouble(9));
 
     private static void AddDetails(SqliteCommand command, ReplyDetails? details)
     {
@@ -44,6 +45,7 @@ public sealed class SqliteChatSessionStore : IChatSessionStore
         command.Parameters.AddWithValue("$input", (object?)details?.Tokens?.Input ?? DBNull.Value);
         command.Parameters.AddWithValue("$output", (object?)details?.Tokens?.Output ?? DBNull.Value);
         command.Parameters.AddWithValue("$reasoning", (object?)details?.Tokens?.Reasoning ?? DBNull.Value);
+        command.Parameters.AddWithValue("$cost", (object?)(double?)details?.Tokens?.Cost ?? DBNull.Value);
     }
 
     public Task<IReadOnlyList<ChatSession>> ListAsync(string userId, CancellationToken ct = default)
@@ -89,7 +91,7 @@ public sealed class SqliteChatSessionStore : IChatSessionStore
 
         command.CommandText = """
             SELECT sequence, role, content, created_at, is_partial,
-                model, input_tokens, output_tokens, reasoning_tokens
+                model, input_tokens, output_tokens, reasoning_tokens, cost
             FROM chat_messages
             WHERE user_id = $user AND session_id = $id ORDER BY sequence;
             """;
@@ -204,8 +206,8 @@ public sealed class SqliteChatSessionStore : IChatSessionStore
         var message = new ChatMessage(count + 1, role, content, now, isPartial, details?.Model, details?.Tokens);
         command.CommandText = """
             INSERT INTO chat_messages(user_id, session_id, sequence, role, content, created_at, is_partial,
-                model, input_tokens, output_tokens, reasoning_tokens)
-            VALUES ($user, $id, $sequence, $role, $content, $now, $partial, $model, $input, $output, $reasoning);
+                model, input_tokens, output_tokens, reasoning_tokens, cost)
+            VALUES ($user, $id, $sequence, $role, $content, $now, $partial, $model, $input, $output, $reasoning, $cost);
             """;
         command.Parameters.AddWithValue("$sequence", message.Sequence);
         command.Parameters.AddWithValue("$role", role);
@@ -280,12 +282,13 @@ public sealed class SqliteChatSessionStore : IChatSessionStore
 
         command.CommandText = """
             INSERT INTO chat_messages(user_id, session_id, sequence, role, content, created_at, is_partial,
-                model, input_tokens, output_tokens, reasoning_tokens)
-            VALUES ($user, $id, $sequence, 'assistant', $content, $now, $partial, $model, $input, $output, $reasoning)
+                model, input_tokens, output_tokens, reasoning_tokens, cost)
+            VALUES ($user, $id, $sequence, 'assistant', $content, $now, $partial, $model, $input, $output, $reasoning, $cost)
             ON CONFLICT (user_id, session_id, sequence) DO UPDATE
                 SET content = excluded.content, created_at = excluded.created_at, is_partial = excluded.is_partial,
                     model = excluded.model, input_tokens = excluded.input_tokens,
-                    output_tokens = excluded.output_tokens, reasoning_tokens = excluded.reasoning_tokens;
+                    output_tokens = excluded.output_tokens, reasoning_tokens = excluded.reasoning_tokens,
+                    cost = excluded.cost;
             """;
         command.Parameters.AddWithValue("$content", content);
         command.Parameters.AddWithValue("$partial", isPartial ? 1 : 0);

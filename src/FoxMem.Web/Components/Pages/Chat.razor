@@ -261,11 +261,19 @@
         </div>
 
         <div class="chat-composer">
-            @if (ViewModel.HasUnansweredPrompt && !ViewModel.IsBusy && ViewModel.EditText is null && ViewModel.Proposal is null)
+            @if (ViewModel.HasUnansweredPrompt && !ViewModel.IsBusy && ViewModel.EditText is null && ViewModel.Proposal is null &&
+                !ViewModel.IsOverBudget)
             {
                 <div class="chat-notice">
                     The last message has no saved reply.
                     <button type="button" class="foxmem-button" @onclick="RetryAsync">Retry response</button>
+                </div>
+            }
+            @if (ViewModel.IsOverBudget && !ViewModel.IsBusy)
+            {
+                <div class="chat-notice chat-online-warning">
+                    <span>You can send this message anyway, or change the budget in <a href="/settings">Settings</a>.</span>
+                    <button type="button" class="foxmem-button" @onclick="SendAnywayAsync">Send anyway</button>
                 </div>
             }
             <textarea class="chat-draft" rows="3" maxlength="16000" aria-label="Message"
@@ -302,6 +310,11 @@
                     <button type="button" class="chat-primary" disabled="@(!ViewModel.CanSend)" @onclick="SendAsync">Send</button>
                 }
             </div>
+            @if (ViewModel.Online is not null && ViewModel.Limits is { } limits)
+            {
+                <OnlineUsage Limits="limits" Tokens="ViewModel.NextTokens" NextCost="ViewModel.NextCost"
+                             ChatCost="ViewModel.ChatCost" />
+            }
             @if (ViewModel.Online is null)
             {
                 <p class="chat-small">Chat history is separate from long-term memory. Learning also requires server-side enablement.</p>
@@ -383,6 +396,13 @@
     {
         RequestScroll(force: true);
         await ViewModel.RetryAsync(RenderStreamAsync);
+        RequestScroll();
+    }
+
+    private async Task SendAnywayAsync()
+    {
+        RequestScroll(force: true);
+        await ViewModel.SendAnywayAsync(RenderStreamAsync);
         RequestScroll();
     }
 
@@ -478,13 +498,22 @@
         }
     }
 
-    private static string DescribeModel(ChatProviderModel model) => OnlineModel.Parse(model.Id) is { } online
-        ? $"{model.Name ?? online.Name} (Online: {online.ProviderName})" : model.Name ?? model.Id;
+    private string DescribeModel(ChatProviderModel model) => OnlineModel.Parse(model.Id) is { } online
+        ? $"{model.Name ?? online.Name} (Online: {online.ProviderName}{DescribePrice(model)})" : model.Name ?? model.Id;
+
+    private string DescribePrice(ChatProviderModel model)
+    {
+        var prices = ViewModel.Models.Select(m => m.Price?.Output).OfType<decimal>().ToArray();
+        return prices.Length < 2 || model.Price is not { } price ? ""
+            : price.Output == prices.Min() ? ", lowest cost"
+            : price.Output == prices.Max() ? ", highest cost" : "";
+    }
 
     private string DescribeWriter(string id, OnlineModel writer, TokenUseDto? tokens)
     {
         var name = ViewModel.Models.FirstOrDefault(m => m.Id == id)?.Name ?? writer.Name;
-        return tokens is null ? name : $"{name}, {tokens.Input:N0} input and {tokens.Output:N0} output tokens";
+        return tokens is null ? name : $"{name}, {tokens.Input:N0} input and {tokens.Output:N0} output tokens" +
+            (tokens.Cost is { } cost ? $", {Money.Describe(cost)}" : "");
     }
 
     private static string DisplayDate(DateTimeOffset value) =>

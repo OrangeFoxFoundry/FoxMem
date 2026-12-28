@@ -38,10 +38,14 @@ Anthropic keeps what you send under its own rules. When this was written in Dece
 
 Anthropic charges your API account for each message. A Claude Pro plan doesn't cover this. Max, Ultra and Team plans [include some API credit](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers) that you have to claim. FoxMem can't see your balance, so check it on Anthropic's [Billing page](https://platform.claude.com/spending/billing). Set a spending limit in the [Claude Console](https://platform.claude.com) first, and check the [prices](https://platform.claude.com/docs/en/about-claude/pricing).
 
-- Each reply shows how many tokens it used. FoxMem doesn't work out the price.
+- Each reply shows how many tokens it used and about what it cost. Below the message box, the chat shows about how much the next message will send, the cost of this chat and the total for this month.
+- Set a **Monthly budget** in **Settings**. The chat warns you at 80%. Once the budget is used up, FoxMem asks before it sends each message. One reply can still go a little over, as its cost isn't known until it ends.
 - Every message sends the earlier ones again, so long chats cost more. FoxMem sends up to 50,000 tokens at a time and leaves out the oldest messages past that. You can choose from 25,000 to 100,000 in **Settings**. This is an estimate, so Anthropic's count can differ.
+- **Reuse earlier messages to cut costs** is on by default. Anthropic keeps the chat ready for five minutes after each message and charges much less to read it again in that time. If you usually wait longer than that, turn it off in **Settings**, as storing the chat costs a quarter more than sending it. Short chats cost the same either way.
 - A reply can use up to 25,000 tokens, including thinking.
-- If you stop a reply, or Claude refuses to finish one, you may still be charged. FoxMem can't show how much.
+- If you stop a reply, or Claude refuses to finish one, you may still be charged. The monthly total includes these, but for a stopped reply it can't include the thinking.
+
+The costs are FoxMem's own estimates in US dollars, using the prices from December 2026. They don't include tax, other apps that use your account, or replies from before FoxMem started counting. Deleting a chat or restoring a backup doesn't change the monthly total. Your real bill is on the Billing page.
 
 If Claude refuses partway through, FoxMem discards the partial reply. It doesn't try another model for you. If a request fails, FoxMem doesn't repeat it until you select **Retry response**.
 
@@ -115,6 +119,6 @@ These routes only store conversations. Adding a message does not generate a repl
 
 Changing the model returns `428` if it would send the chat to a new online provider. Set `confirmOnline` to `true` once the user has agreed.
 
-For a reply, the optional `model` records which model wrote it. The optional `tokens` records what it used as `input`, `output` and, if known, `reasoning`, which is part of `output`. Replies saved by older versions have neither.
+For a reply, the optional `model` records which model wrote it. The optional `tokens` records what it used as `input`, `output` and, if known, `reasoning`, which is part of `output`, and `cost`, an estimate in US dollars. Replies saved by older versions have neither.
 
 `PUT .../reply` replaces the last reply. Its `previous` is the `createdAt` of the last message, and the API also returns `409` if that is out of date. Set the optional `question` to replace the user message as well. It is required if that message has no reply yet. If the title came from the first message, it changes with it.

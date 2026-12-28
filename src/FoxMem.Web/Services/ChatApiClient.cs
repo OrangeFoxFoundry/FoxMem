@@ -92,9 +92,13 @@ public sealed class ChatApiClient
     public Task<OnlineModelsDto> GetOnlineModelsAsync(CancellationToken ct = default) =>
         ReadAsync<OnlineModelsDto>("api/online/models", ct);
 
+    public Task<OnlineLimitStatus> GetOnlineLimitsAsync(CancellationToken ct = default) =>
+        ReadAsync<OnlineLimitStatus>("api/online/limits", ct);
+
+    /// <summary>Set overBudget once the user agrees to go over this month's budget for online models.</summary>
     public async IAsyncEnumerable<ChatReplyChunk> StreamAsync(string model, string modelName,
         IReadOnlyList<ChatMessageDto> messages, bool retrieveMemory, bool learnMemory, MemoryOutcome? outcome = null,
-        [EnumeratorCancellation] CancellationToken ct = default)
+        bool overBudget = false, [EnumeratorCancellation] CancellationToken ct = default)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromMinutes(10));
@@ -128,6 +132,7 @@ public sealed class ChatApiClient
         {
             // The page shows that this chat is online. Without this header, the API refuses to send it.
             request.Headers.Add("X-FoxMem-Online", "true");
+            request.Headers.Add("X-FoxMem-Over-Budget", overBudget ? "true" : "false");
         }
         request.Headers.Add("X-FoxMem-Trim", "true");
         using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
@@ -143,6 +148,11 @@ public sealed class ChatApiClient
             {
                 throw new ChatReplyException("This conversation is too long for the model's context size. " +
                     "Increase the context size on the Settings page and retry, or start a new chat.");
+            }
+
+            if (isOnline && errorType == "online_budget_reached")
+            {
+                throw new OnlineBudgetException();
             }
 
             if (isOnline && errorType == OnlineErrorType && errorMessage is not null)
@@ -176,7 +186,7 @@ public sealed class ChatApiClient
                 content.ValueKind == JsonValueKind.String)
             {
                 yield return new ChatReplyChunk(content.GetString() ?? "", ReachedLimit: ReachedLimit(choices[0]),
-                    IsThinking: HasReasoning(message), Tokens: ReadTokens(json.RootElement));
+                    IsThinking: HasReasoning(message), Tokens: ReadTokens(json.RootElement, isOnline));
                 yield break;
             }
             throw new InvalidDataException("The provider returned no text completion.");
@@ -219,7 +229,7 @@ public sealed class ChatApiClient
                 throw new InvalidDataException("The chat provider reported a streaming error.");
             }
             // This often arrives last, in an event without choices.
-            if (ReadTokens(root) is { } tokens)
+            if (ReadTokens(root, isOnline) is { } tokens)
             {
                 yield return new ChatReplyChunk("", Tokens: tokens);
             }
@@ -282,7 +292,7 @@ public sealed class ChatApiClient
         message.TryGetProperty(name, out var text) && text.ValueKind == JsonValueKind.String &&
         !text.ValueEquals("");
 
-    private static TokenUseDto? ReadTokens(JsonElement root)
+    private static TokenUseDto? ReadTokens(JsonElement root, bool isOnline)
     {
         if (!root.TryGetProperty("usage", out var usage) || ReadCount(usage, "prompt_tokens") is not { } input ||
             ReadCount(usage, "completion_tokens") is not { } output)
@@ -291,7 +301,9 @@ public sealed class ChatApiClient
         }
 
         return new TokenUseDto(input, output, usage.TryGetProperty("completion_tokens_details", out var details)
-            ? ReadCount(details, "reasoning_tokens") : null);
+            ? ReadCount(details, "reasoning_tokens") : null,
+            isOnline && usage.TryGetProperty("cost", out var cost) && cost.ValueKind == JsonValueKind.Number &&
+            cost.TryGetDecimal(out var dollars) && dollars >= 0 ? dollars : null);
     }
 
     private static int? ReadCount(JsonElement item, string name) =>

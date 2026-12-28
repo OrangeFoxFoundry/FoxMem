@@ -113,7 +113,7 @@ public static class ChatSessionEndpoints
 
     private static bool AreValidDetails(string? model, TokenUse? tokens) =>
         (model is null || (!string.IsNullOrWhiteSpace(model) && model.Length <= 512)) &&
-        tokens is null or { Input: >= 0, Output: >= 0, Reasoning: null or >= 0 };
+        tokens is null or { Input: >= 0, Output: >= 0, Reasoning: null or >= 0, Cost: null or (>= 0 and <= 1000) };
 
     private static IResult DescribeSave(ChatAppendResult result) => result.Status switch
     {

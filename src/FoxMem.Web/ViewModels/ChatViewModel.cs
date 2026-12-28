@@ -13,6 +13,10 @@ public sealed class ChatViewModel
     private readonly Dictionary<int, MemoryOutcome> _outcomes = [];
     private readonly HashSet<int> _ownReplies = [];
     private string? _serverModel;
+    private Func<Func<Task>, Task>? _sendAnyway;
+    private bool _allowOverBudget;
+    // The size of the instruction that ChatApiClient adds.
+    private const int InstructionTokens = 250;
 
     public ChatViewModel(ChatApiClient api, ModelApiClient modelApi, FoxMemApiClient memoryApi)
     {
@@ -56,6 +60,22 @@ public sealed class ChatViewModel
     public ChatProviderModel? PendingModel { get; private set; }
     /// <summary>Says which online models could not be listed.</summary>
     public string? OnlineError { get; private set; }
+    /// <summary>The user's limits and this month's spending, or null if they could not be checked.</summary>
+    public OnlineLimitStatus? Limits { get; private set; }
+    /// <summary>Whether the last message was not sent because this month's budget is used up.</summary>
+    public bool IsOverBudget => _sendAnyway is not null;
+    /// <summary>
+    /// About how many tokens the next message would send, before FoxMem leaves any out. This uses the same estimate as
+    /// the API.
+    /// </summary>
+    public int NextTokens => InstructionTokens + Messages.Sum(m => OnlineLimits.EstimateTokens(m.Content)) +
+        (string.IsNullOrWhiteSpace(Draft) ? 0 : OnlineLimits.EstimateTokens(Draft));
+    /// <summary>About what sending the next message costs, without the reply. Reused messages can cost less.</summary>
+    public decimal? NextCost => Limits is { } limits && Models.FirstOrDefault(m => m.Id == CurrentModel)?.Price is { } price
+        ? Math.Min(NextTokens, limits.Limits.SendTokens) * price.Input / 1_000_000 : null;
+    /// <summary>What the replies in this chat cost, or null if none of them has an estimate.</summary>
+    public decimal? ChatCost => Messages.Any(m => m.Tokens?.Cost is not null)
+        ? Messages.Sum(m => m.Tokens?.Cost ?? 0) : null;
     private bool CanAct => HasModel && !IsBusy && Proposal is null && PendingModel is null;
     public bool CanSend => CanAct && !HasUnansweredPrompt && EditText is null &&
         !string.IsNullOrWhiteSpace(Draft);
@@ -144,6 +164,44 @@ public sealed class ChatViewModel
         }
     }
 
+    private async Task RefreshLimitsAsync()
+    {
+        if (Online is null)
+        {
+            return;
+        }
+
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            Limits = await _api.GetOnlineLimitsAsync(timeout.Token);
+        }
+        catch (Exception ex) when (IsExpected(ex))
+        {
+            // The API still applies the limits, so chat carries on without showing them.
+            Limits = null;
+        }
+    }
+
+    /// <summary>Sends the message that the budget stopped. The next message asks again.</summary>
+    public async Task SendAnywayAsync(Func<Task> render)
+    {
+        if (IsBusy || _sendAnyway is not { } send)
+        {
+            return;
+        }
+
+        _allowOverBudget = true;
+        try
+        {
+            await send(render);
+        }
+        finally
+        {
+            _allowOverBudget = false;
+        }
+    }
+
     private async Task RefreshServerModelAsync()
     {
         try
@@ -168,6 +226,7 @@ public sealed class ChatViewModel
 
         ActiveSession = null;
         PendingModel = null;
+        _sendAnyway = null;
         Messages.Clear();
         ClearProposals();
         CurrentResponse = "";
@@ -553,6 +612,7 @@ public sealed class ChatViewModel
         }
 
         EditText = null;
+        _sendAnyway = null;
         Proposal?.Cancel();
         Proposal = null;
     }
@@ -651,7 +711,7 @@ public sealed class ChatViewModel
         {
             await render();
             await foreach (var chunk in _api.StreamAsync(session.Model, name, Messages.ToArray(),
-                RetrieveMemory, learn, outcome, cts.Token))
+                RetrieveMemory, learn, outcome, _allowOverBudget, cts.Token))
             {
                 if (chunk.OmittedMessages > 0)
                 {
@@ -693,6 +753,17 @@ public sealed class ChatViewModel
             {
                 Status += $" {Online.ProviderName} may still charge you for it.";
             }
+        }
+        catch (OnlineBudgetException)
+        {
+            partial = true;
+            Error = "Nothing was sent, because this month's budget for online models is used up.";
+            _sendAnyway = replacement switch
+            {
+                null => RetryAsync,
+                { Question: null } => RegenerateAsync,
+                _ => SendEditAsync
+            };
         }
         catch (Exception ex) when (IsExpected(ex))
         {
@@ -778,6 +849,7 @@ public sealed class ChatViewModel
         }
 
         IsBusy = true;
+        _sendAnyway = null;
         Error = null;
         Status = null;
         try
@@ -791,6 +863,7 @@ public sealed class ChatViewModel
                 Error = Describe(ex);
             }
             await RefreshServerModelAsync();
+            await RefreshLimitsAsync();
         }
         finally
         {

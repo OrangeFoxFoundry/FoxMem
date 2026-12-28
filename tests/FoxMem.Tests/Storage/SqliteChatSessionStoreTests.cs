@@ -177,12 +177,12 @@ public sealed class SqliteChatSessionStoreTests : IDisposable
         var chat = await store.CreateAsync("local", "first", ct);
         await store.AppendAsync("local", chat.Id, 0, "user", "Question", false, ct: ct);
         var added = await store.AppendAsync("local", chat.Id, 1, "assistant", "Reply", false,
-            new ReplyDetails("first", new TokenUse(120, 30, 10)), ct);
+            new ReplyDetails("first", new TokenUse(120, 30, 10, 0.000375m)), ct);
         // Changing the model later must not change who wrote the earlier reply.
         Assert.True(await store.ChangeModelAsync("local", chat.Id, "first", "second", ct));
         var messages = (await store.GetAsync("local", chat.Id, ct))!.Messages;
         Assert.Null(messages[0].Model);
-        Assert.Equal(("first", new TokenUse(120, 30, 10)), (messages[1].Model, messages[1].Tokens));
+        Assert.Equal(("first", new TokenUse(120, 30, 10, 0.000375m)), (messages[1].Model, messages[1].Tokens));
         Assert.Equal(added.Message, messages[1]);
 
         var replaced = await store.ReplaceReplyAsync("local", chat.Id, messages[1].CreatedAt, null, "Better", false,
@@ -216,6 +216,7 @@ public sealed class SqliteChatSessionStoreTests : IDisposable
                 ALTER TABLE chat_messages DROP COLUMN input_tokens;
                 ALTER TABLE chat_messages DROP COLUMN output_tokens;
                 ALTER TABLE chat_messages DROP COLUMN reasoning_tokens;
+                ALTER TABLE chat_messages DROP COLUMN cost;
                 PRAGMA user_version = 6;
                 """;
             command.ExecuteNonQuery();

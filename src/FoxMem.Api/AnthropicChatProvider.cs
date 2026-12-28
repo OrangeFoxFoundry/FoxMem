@@ -24,23 +24,27 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
     // Claude thinks before it answers, and both count towards this.
     private const int MaxReplyTokens = 25_000;
 
-    private static readonly OnlineModelName[] KnownModels =
+    // Prices are from https://platform.claude.com/docs/en/about-claude/pricing on 28 December 2026.
+    private static readonly ClaudeModel[] KnownModels =
     [
-        new("claude-opus-5-6", "Claude Opus 5.6"),
-        new("claude-sonnet-5-6", "Claude Sonnet 5.6"),
-        new("claude-haiku-5-5", "Claude Haiku 5.5"),
-        new("claude-fable-5-2", "Claude Fable 5.2")
+        new("claude-opus-5-6", "Claude Opus 5.6", Input: 4, CacheRead: 0.20m, Output: 20),
+        new("claude-sonnet-5-6", "Claude Sonnet 5.6", Input: 2, CacheRead: 0.10m, Output: 10),
+        new("claude-haiku-5-5", "Claude Haiku 5.5", Input: 0.10m, CacheRead: 0.01m, Output: 0.50m, LongPromptRate: 5),
+        new("claude-fable-5-2", "Claude Fable 5.2", Input: 8, CacheRead: 0.20m, Output: 40)
     ];
 
     private readonly HttpClient _http;
     private readonly OnlineAccess _access;
+    private readonly OnlineSpending _spending;
     private readonly ILogger<AnthropicChatProvider> _logger;
 
     /// <summary>The network handler must not follow redirects.</summary>
-    public AnthropicChatProvider(HttpMessageHandler network, OnlineAccess access, ILogger<AnthropicChatProvider> logger)
+    public AnthropicChatProvider(HttpMessageHandler network, OnlineAccess access, OnlineSpending spending,
+        ILogger<AnthropicChatProvider> logger)
     {
         _http = new HttpClient(new FixedAddressHandler(Host, network)) { Timeout = Timeout.InfiniteTimeSpan };
         _access = access;
+        _spending = spending;
         _logger = logger;
     }
 
@@ -52,7 +56,8 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
         {
             var page = await CreateClient().Models.List(new ModelListParams { Limit = 1000 }, cancellationToken);
             var available = page.Items.Select(m => m.ID).ToHashSet(StringComparer.Ordinal);
-            return KnownModels.Where(m => available.Contains(m.Id)).ToArray();
+            return KnownModels.Where(m => available.Contains(m.Id))
+                .Select(m => new OnlineModelName(m.Id, m.Name, new OnlinePrice(m.Input, m.Output))).ToArray();
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -62,7 +67,8 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
 
     public async Task<HttpResponseMessage> ChatAsync(JsonObject request, CancellationToken cancellationToken = default)
     {
-        if (CreateParams(request) is not { } parameters)
+        if (KnownModels.FirstOrDefault(m => m.Id == GetString(request["model"])) is not { } model ||
+            CreateParams(request, model.Id, _access.Limits.ReuseMessages) is not { } parameters)
         {
             return CreateError("FoxMem can't send this chat to Anthropic.");
         }
@@ -94,7 +100,7 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
         }
 
         var pipe = new Pipe();
-        _ = CopyReplyAsync(events, pipe.Writer);
+        _ = CopyReplyAsync(events, pipe.Writer, model);
         var content = new StreamContent(pipe.Reader.AsStream());
         content.Headers.ContentType = new("text/event-stream");
         return new HttpResponseMessage { Content = content };
@@ -111,11 +117,10 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
         MaxRetries = 0
     };
 
-    /// <summary>Returns null if the request is not a text chat with a model that FoxMem offers.</summary>
-    private static MessageCreateParams? CreateParams(JsonObject request)
+    /// <summary>Returns null if the request is not a text chat.</summary>
+    private static MessageCreateParams? CreateParams(JsonObject request, string model, bool reuseMessages)
     {
-        var model = GetString(request["model"]);
-        if (KnownModels.All(m => m.Id != model) || request["messages"] is not JsonArray items)
+        if (request["messages"] is not JsonArray items)
         {
             return null;
         }
@@ -159,32 +164,34 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
         // Without "fallbacks", a refused message is never passed to a model that the user did not choose.
         var parameters = new MessageCreateParams
         {
-            Model = model!,
+            Model = model,
             MaxTokens = MaxReplyTokens,
             OutputConfig = new OutputConfig { Effort = Effort.Medium },
             Messages = messages
         };
+        if (reuseMessages)
+        {
+            // Anthropic keeps the chat for five minutes after each use, and charges less to read it again.
+            parameters = parameters with { CacheControl = new CacheControlEphemeral() };
+        }
+
         return system.Count == 0 ? parameters : parameters with { System = string.Join("\n\n", system) };
     }
 
     /// <summary>Rewrites Anthropic's events in the style that the gateway and the chat page use.</summary>
-    private async Task CopyReplyAsync(IAsyncEnumerator<RawMessageStreamEvent> events, PipeWriter writer)
+    private async Task CopyReplyAsync(IAsyncEnumerator<RawMessageStreamEvent> events, PipeWriter writer,
+        ClaudeModel model)
     {
+        var use = new ClaudeUse();
         try
         {
             await using (events)
             {
-                var input = 0L;
                 do
                 {
-                    if (events.Current.TryPickStart(out var start))
-                    {
-                        var usage = start.Message.Usage;
-                        input = usage.InputTokens + (usage.CacheReadInputTokens ?? 0) +
-                            (usage.CacheCreationInputTokens ?? 0);
-                    }
-
-                    if (Translate(events.Current, input) is { } chunk && !await WriteAsync(writer, chunk.ToJsonString()))
+                    use = use.Add(events.Current);
+                    if (Translate(events.Current, use, model) is { } chunk &&
+                        !await WriteAsync(writer, chunk.ToJsonString()))
                     {
                         // The user stopped the reply, or closed the page.
                         return;
@@ -202,11 +209,26 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
         }
         finally
         {
+            // This comes first, so that the chat page sees the new total as soon as the reply ends.
+            AddToSpending(model.GetCost(use));
             await writer.CompleteAsync();
         }
     }
 
-    private static JsonObject? Translate(RawMessageStreamEvent item, long input)
+    private void AddToSpending(decimal cost)
+    {
+        try
+        {
+            _spending.Add(cost);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning("The monthly total for online models could not be saved ({ErrorType}).",
+                ex.GetType().Name);
+        }
+    }
+
+    private static JsonObject? Translate(RawMessageStreamEvent item, ClaudeUse use, ClaudeModel model)
     {
         if (item.TryPickContentBlockStart(out var block) && block.ContentBlock.TryPickThinking(out _))
         {
@@ -233,12 +255,13 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
         });
         chunk["usage"] = new JsonObject
         {
-            ["prompt_tokens"] = input,
-            ["completion_tokens"] = end.Usage.OutputTokens,
+            ["prompt_tokens"] = use.Prompt,
+            ["completion_tokens"] = use.Output,
             ["completion_tokens_details"] = new JsonObject
             {
                 ["reasoning_tokens"] = end.Usage.OutputTokensDetails?.ThinkingTokens
-            }
+            },
+            ["cost"] = model.GetCost(use)
         };
         return chunk;
     }
@@ -299,4 +322,43 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
 
     private static string? GetString(JsonNode? node) =>
         node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+
+    /// <summary>
+    /// Prices are in US dollars for a million tokens. LongPromptRate multiplies them all when a prompt is over 100,000
+    /// tokens.
+    /// </summary>
+    private sealed record ClaudeModel(string Id, string Name, decimal Input, decimal CacheRead, decimal Output,
+        decimal LongPromptRate = 1)
+    {
+        public decimal GetCost(ClaudeUse use) => (use.Prompt > 100_000 ? LongPromptRate : 1) / 1_000_000 *
+            // Storing messages for reuse costs a quarter more than sending them.
+            (use.Input * Input + use.CacheWrite * Input * 1.25m + use.CacheRead * CacheRead + use.Output * Output);
+    }
+
+    /// <summary>What a reply has used so far.</summary>
+    private sealed record ClaudeUse(long Input = 0, long CacheWrite = 0, long CacheRead = 0, long Output = 0)
+    {
+        public long Prompt => Input + CacheWrite + CacheRead;
+
+        public ClaudeUse Add(RawMessageStreamEvent item)
+        {
+            if (item.TryPickStart(out var start))
+            {
+                var usage = start.Message.Usage;
+                return new ClaudeUse(usage.InputTokens, usage.CacheCreationInputTokens ?? 0,
+                    usage.CacheReadInputTokens ?? 0, usage.OutputTokens);
+            }
+
+            if (item.TryPickDelta(out var end))
+            {
+                // These totals replace the earlier ones.
+                return new ClaudeUse(end.Usage.InputTokens ?? Input, end.Usage.CacheCreationInputTokens ?? CacheWrite,
+                    end.Usage.CacheReadInputTokens ?? CacheRead, end.Usage.OutputTokens);
+            }
+
+            // A stopped reply never gets its total, so count the text that arrived. Its thinking stays unknown.
+            return item.TryPickContentBlockDelta(out var delta) && delta.Delta.TryPickText(out var text)
+                ? this with { Output = Output + Encoding.UTF8.GetByteCount(text.Text) * 2 / 5 } : this;
+        }
+    }
 }

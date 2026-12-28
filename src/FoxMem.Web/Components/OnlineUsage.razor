@@ -1,0 +1,45 @@
+@using FoxMem.Core.Models
+@namespace FoxMem.Web.Components
+
+<div class="chat-usage">
+    <p>
+        <meter min="0" max="@SendTokens" high="@(SendTokens * 8 / 10)" value="@Tokens" aria-hidden="true"></meter>
+        @if (Tokens > SendTokens)
+        {
+            <span class="chat-usage-warning">
+                This chat is over your limit of @SendTokens.ToString("N0") tokens, so the oldest messages won't be sent.
+            </span>
+        }
+        else
+        {
+            <span>Next message: about @Tokens.ToString("N0") of @SendTokens.ToString("N0") tokens</span>
+        }
+        @if (NextCost is { } next)
+        {
+            <span>Sending it: @Money.Describe(next), plus the reply</span>
+        }
+    </p>
+    <p>
+        @if (ChatCost is { } chat)
+        {
+            <span>This chat: @Money.Describe(chat)</span>
+        }
+        <span class="@(IsNearBudget ? "chat-usage-warning" : null)">
+            This month: @Money.Describe(Limits.Spent)@(Limits.Limits.MonthlyBudget is { } budget ? $" of your ${budget:N2} budget" : "")
+        </span>
+        @if (Tokens >= SendTokens * 8 / 10)
+        {
+            <span>A new chat costs less.</span>
+        }
+    </p>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public OnlineLimitStatus Limits { get; set; } = null!;
+    [Parameter] public int Tokens { get; set; }
+    [Parameter] public decimal? NextCost { get; set; }
+    [Parameter] public decimal? ChatCost { get; set; }
+
+    private int SendTokens => Limits.Limits.SendTokens;
+    private bool IsNearBudget => Limits.Spent >= Limits.Limits.MonthlyBudget * 0.8m;
+}

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using FoxMem.Core.Models;
 
 namespace FoxMem.Web.Services;
@@ -15,11 +16,11 @@ public sealed class OnlineApiClient
     public async Task<OnlineProviderStatus[]> GetAsync(CancellationToken ct) =>
         await _client.GetFromJsonAsync<OnlineProviderStatus[]>(Route, ct) ?? [];
 
-    public async Task<int> GetSendLimitAsync(CancellationToken ct) =>
-        (await _client.GetFromJsonAsync<OnlineSendLimit>($"{Route}/send-limit", ct))?.Tokens ?? OnlineSendLimit.Default;
+    public async Task<OnlineLimitStatus> GetLimitsAsync(CancellationToken ct) =>
+        await _client.GetFromJsonAsync<OnlineLimitStatus>($"{Route}/limits", ct) ??
+            throw new JsonException("The API returned an empty response.");
 
-    public Task SetSendLimitAsync(int tokens, CancellationToken ct) =>
-        PutAsync("send-limit", new OnlineSendLimit(tokens), ct);
+    public Task SetLimitsAsync(OnlineLimits limits, CancellationToken ct) => PutAsync("limits", limits, ct);
 
     public Task SetAsync(string id, bool on, CancellationToken ct) =>
         PutAsync(Uri.EscapeDataString(id), new OnlineSwitch(on), ct);
