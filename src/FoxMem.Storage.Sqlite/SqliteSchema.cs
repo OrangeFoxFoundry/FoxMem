@@ -4,7 +4,7 @@ namespace FoxMem.Storage.Sqlite;
 
 internal static class SqliteSchema
 {
-    internal const int CurrentVersion = 6;
+    internal const int CurrentVersion = 7;
 
     public static void Initialise(string connectionString)
     {
@@ -79,6 +79,12 @@ internal static class SqliteSchema
         if (version == 5)
         {
             MigrateToVersion6(connection, transaction);
+            version = 6;
+        }
+
+        if (version == 6)
+        {
+            MigrateToVersion7(connection, transaction);
         }
 
         transaction.Commit();
@@ -374,6 +380,22 @@ internal static class SqliteSchema
             );
 
             PRAGMA user_version = 6;
+            """;
+        command.ExecuteNonQuery();
+    }
+
+    private static void MigrateToVersion7(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        // Older replies stay empty. A chat only kept its latest model, so a guess could be wrong.
+        command.CommandText = """
+            ALTER TABLE chat_messages ADD COLUMN model TEXT;
+            ALTER TABLE chat_messages ADD COLUMN input_tokens INTEGER CHECK (input_tokens >= 0);
+            ALTER TABLE chat_messages ADD COLUMN output_tokens INTEGER CHECK (output_tokens >= 0);
+            ALTER TABLE chat_messages ADD COLUMN reasoning_tokens INTEGER CHECK (reasoning_tokens >= 0);
+
+            PRAGMA user_version = 7;
             """;
         command.ExecuteNonQuery();
     }

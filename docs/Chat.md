@@ -82,9 +82,11 @@ With trimming on, the `X-FoxMem-Omitted-Messages` response header gives the numb
 | `PUT /api/chat-sessions/{id}` | `title` |
 | `PUT /api/chat-sessions/{id}/model` | `previous`, `model` |
 | `DELETE /api/chat-sessions/{id}` | |
-| `POST /api/chat-sessions/{id}/messages` | `expectedCount`, `role`, `content`, `isPartial` |
-| `PUT /api/chat-sessions/{id}/reply` | `previous`, `question`, `content`, `isPartial` |
+| `POST /api/chat-sessions/{id}/messages` | `expectedCount`, `role`, `content`, `isPartial`, `model`, `tokens` |
+| `PUT /api/chat-sessions/{id}/reply` | `previous`, `question`, `content`, `isPartial`, `model`, `tokens` |
 
 These routes only store conversations. Adding a message does not generate a reply. Messages must alternate between `user` and `assistant`. `expectedCount` is the number of messages already saved, and `previous` is the current model. If either is out of date, the API returns `409` and changes nothing.
+
+For a reply, the optional `model` records which model wrote it. The optional `tokens` records what it used as `input`, `output` and, if known, `reasoning`, which is part of `output`. Replies saved by older versions have neither.
 
 `PUT .../reply` replaces the last reply. Its `previous` is the `createdAt` of the last message, and the API also returns `409` if that is out of date. Set the optional `question` to replace the user message as well. It is required if that message has no reply yet. If the title came from the first message, it changes with it.

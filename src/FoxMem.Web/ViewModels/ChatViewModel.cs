@@ -411,9 +411,9 @@ public sealed class ChatViewModel
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             var reply = editedMessage is null
-                ? await _api.AppendAsync(id, Messages.Count, "assistant", outcome.Reply, false, timeout.Token)
+                ? await _api.AppendAsync(id, Messages.Count, "assistant", outcome.Reply, false, ct: timeout.Token)
                 : await _api.ReplaceReplyAsync(id, Messages[^1].CreatedAt, editedMessage, outcome.Reply, false,
-                    timeout.Token);
+                    ct: timeout.Token);
             _ownReplies.Add(reply.Sequence);
         }
         catch (Exception ex) when (IsExpected(ex) && editedMessage is not null && outcome.SavedText is not null)
@@ -555,6 +555,7 @@ public sealed class ChatViewModel
         bool partial = false;
         bool reachedLimit = false;
         bool hasThought = false;
+        TokenUseDto? tokens = null;
         CurrentResponse = "";
         OmittedMessages = 0;
         var name = Models.FirstOrDefault(m => m.Id == session.Model)?.Name ?? session.Model;
@@ -579,6 +580,7 @@ public sealed class ChatViewModel
                 }
                 reachedLimit |= chunk.ReachedLimit;
                 hasThought |= chunk.IsThinking;
+                tokens = chunk.Tokens ?? tokens;
                 if (response.Length + chunk.Text.Length > 262144)
                 {
                     throw new InvalidDataException("The response exceeded the storage limit.");
@@ -665,9 +667,9 @@ public sealed class ChatViewModel
             using var saveTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             var saved = replacement is null
                 ? await _api.AppendAsync(session.Id, Messages.Count,
-                    "assistant", CurrentResponse, partial, saveTimeout.Token)
+                    "assistant", CurrentResponse, partial, session.Model, tokens, saveTimeout.Token)
                 : await _api.ReplaceReplyAsync(session.Id, replacement.Last.CreatedAt, replacement.Question,
-                    CurrentResponse, partial, saveTimeout.Token);
+                    CurrentResponse, partial, session.Model, tokens, saveTimeout.Token);
             _ownReplies.Remove(saved.Sequence);
             Messages.Add(saved);
             CurrentResponse = "";

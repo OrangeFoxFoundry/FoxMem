@@ -141,6 +141,33 @@ public sealed class ChatViewModelTests
         Assert.Equal(["Hello", "Reply"], api.SavedContents);
     }
 
+    [Theory]
+    [InlineData(true, """{"prompt_tokens":12,"completion_tokens":7,"completion_tokens_details":{"reasoning_tokens":4}}""", 4)]
+    [InlineData(false, """{"prompt_tokens":12,"completion_tokens":7}""", null)]
+    [InlineData(true, """{"prompt_tokens":12,"completion_tokens":7,"completion_tokens_details":null}""", null)]
+    public async Task SavesTheModelAndTokensWithAReply(bool stream, string usage, int? reasoning)
+    {
+        var api = new StubApi { Stream = stream, Usage = usage };
+        await SendAsync(api);
+        Assert.Null(api.SavedMessages[0]["model"]);
+        var reply = api.SavedMessages[1];
+        Assert.Equal(Session.Model, reply["model"]!.GetValue<string>());
+        Assert.Equal((12, 7, reasoning), (reply["tokens"]!["input"]!.GetValue<int>(),
+            reply["tokens"]!["output"]!.GetValue<int>(), reply["tokens"]!["reasoning"]?.GetValue<int>()));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("null")]
+    [InlineData("""{"prompt_tokens":"many","completion_tokens":-1}""")]
+    public async Task SavesAReplyWhenTheTokensAreUnknown(string? usage)
+    {
+        var api = new StubApi { Stream = true, Usage = usage };
+        await SendAsync(api);
+        Assert.Equal("Reply", api.SavedMessages[1]["content"]!.GetValue<string>());
+        Assert.Null(api.SavedMessages[1]["tokens"]);
+    }
+
     [Fact]
     public async Task LeavesACompleteReplyUnmarked()
     {
@@ -698,6 +725,7 @@ public sealed class ChatViewModelTests
         public bool Stream { get; init; }
         public string Reply { get; init; } = "Reply";
         public string? ReasoningField { get; init; }
+        public string? Usage { get; init; }
         public int Omitted { get; init; }
         public bool CutStream { get; init; }
         public HttpStatusCode ReplaceStatus { get; init; } = HttpStatusCode.OK;
@@ -715,6 +743,7 @@ public sealed class ChatViewModelTests
         public List<bool> SavedPartial { get; } = [];
         public int ModelChanges { get; private set; }
         public List<JsonNode> Requests { get; } = [];
+        public List<JsonNode> SavedMessages { get; } = [];
         public List<string> SavedRoles { get; } = [];
         public List<string> SavedContents { get; } = [];
 
@@ -772,6 +801,7 @@ public sealed class ChatViewModelTests
                 }
 
                 var role = sent["role"]!.GetValue<string>();
+                SavedMessages.Add(sent);
                 SavedRoles.Add(role);
                 SavedContents.Add(sent["content"]!.GetValue<string>());
                 SavedPartial.Add(sent["isPartial"]!.GetValue<bool>());
@@ -806,7 +836,8 @@ public sealed class ChatViewModelTests
             {
                 message[ReasoningField] = "Private thoughts";
             }
-            var reply = new { choices = new[] { new { message, finish_reason = FinishReason } } };
+            var usage = Usage is null ? null : JsonNode.Parse(Usage);
+            var reply = new { choices = new[] { new { message, finish_reason = FinishReason } }, usage };
             var response = new HttpResponseMessage { Content = JsonContent.Create(reply) };
             if (Stream)
             {
@@ -815,6 +846,7 @@ public sealed class ChatViewModelTests
                 response.Content = new StringContent(thinking +
                     "data: {\"choices\":[{\"delta\":{\"content\":\"" + Reply + "\"}}]}\n\n" + (CutStream ? "" :
                     "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"" + FinishReason + "\"}]}\n\n" +
+                    (Usage is null ? "" : "data: {\"choices\":[],\"usage\":" + Usage + "}\n\n") +
                     "data: [DONE]\n\n"), System.Text.Encoding.UTF8, "text/event-stream");
             }
             if (Omitted > 0)

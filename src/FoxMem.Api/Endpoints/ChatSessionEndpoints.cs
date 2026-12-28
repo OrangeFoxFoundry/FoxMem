@@ -75,13 +75,15 @@ public static class ChatSessionEndpoints
     {
         if (request.ExpectedCount < 0 || request.Role is not ("user" or "assistant") ||
             string.IsNullOrWhiteSpace(request.Content) || request.Content.Length > 262144 ||
-            (request.Role == "user" && (request.IsPartial || request.Content.Length > 16000)))
+            (request.Role == "user" && (request.IsPartial || request.Content.Length > 16000 ||
+                request.Model is not null || request.Tokens is not null)) ||
+            !AreValidDetails(request.Model, request.Tokens))
         {
             return Results.BadRequest(new { error = "Invalid chat message." });
         }
 
         var result = await store.AppendAsync(UserId, id, request.ExpectedCount,
-            request.Role, request.Content, request.IsPartial, ct);
+            request.Role, request.Content, request.IsPartial, new(request.Model, request.Tokens), ct);
         return DescribeSave(result);
     }
 
@@ -90,14 +92,20 @@ public static class ChatSessionEndpoints
     {
         if (request.Previous is not { } previous || string.IsNullOrWhiteSpace(request.Content) ||
             request.Content.Length > 262144 ||
-            (request.Question is not null && (string.IsNullOrWhiteSpace(request.Question) || request.Question.Length > 16000)))
+            (request.Question is not null && (string.IsNullOrWhiteSpace(request.Question) || request.Question.Length > 16000)) ||
+            !AreValidDetails(request.Model, request.Tokens))
         {
             return Results.BadRequest(new { error = "Invalid chat reply." });
         }
 
         return DescribeSave(await store.ReplaceReplyAsync(
-            UserId, id, previous, request.Question, request.Content, request.IsPartial, ct));
+            UserId, id, previous, request.Question, request.Content, request.IsPartial,
+            new(request.Model, request.Tokens), ct));
     }
+
+    private static bool AreValidDetails(string? model, TokenUse? tokens) =>
+        (model is null || (!string.IsNullOrWhiteSpace(model) && model.Length <= 512)) &&
+        tokens is null or { Input: >= 0, Output: >= 0, Reasoning: null or >= 0 };
 
     private static IResult DescribeSave(ChatAppendResult result) => result.Status switch
     {
@@ -108,7 +116,9 @@ public static class ChatSessionEndpoints
 
     public sealed record CreateChatRequest(string? Model);
     public sealed record RenameChatRequest(string? Title);
-    public sealed record AppendChatRequest(int ExpectedCount, string? Role, string? Content, bool IsPartial = false);
+    public sealed record AppendChatRequest(int ExpectedCount, string? Role, string? Content, bool IsPartial = false,
+        string? Model = null, TokenUse? Tokens = null);
     public sealed record ReplaceReplyRequest(
-        DateTimeOffset? Previous, string? Question, string? Content, bool IsPartial = false);
+        DateTimeOffset? Previous, string? Question, string? Content, bool IsPartial = false,
+        string? Model = null, TokenUse? Tokens = null);
 }

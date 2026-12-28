@@ -4,7 +4,10 @@ public sealed record ChatSessionDto(Guid Id, string Title, string Model,
     DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
 
 public sealed record ChatMessageDto(int Sequence, string Role, string Content,
-    DateTimeOffset CreatedAt, bool IsPartial);
+    DateTimeOffset CreatedAt, bool IsPartial, string? Model = null, TokenUseDto? Tokens = null);
+
+/// <summary>What a reply used, as reported by the provider. Output includes Reasoning.</summary>
+public sealed record TokenUseDto(int Input, int Output, int? Reasoning = null);
 
 public sealed record ChatSessionDetailDto(ChatSessionDto Session, ChatMessageDto[] Messages);
 
@@ -13,10 +16,10 @@ public sealed record ChatModelList(ChatProviderModel[] Data);
 
 /// <summary>
 /// Part of a reply. OmittedMessages counts the oldest messages that were not sent to the model.
-/// IsThinking means the model sent reasoning, which is never shown or saved.
+/// IsThinking means the model sent reasoning, which is never shown or saved. Tokens is only sent by some providers.
 /// </summary>
 public sealed record ChatReplyChunk(string Text, int OmittedMessages = 0, bool ReachedLimit = false,
-    bool IsThinking = false);
+    bool IsThinking = false, TokenUseDto? Tokens = null);
 
 /// <summary>The request does not fit the model's context. The message is safe to show.</summary>
 public sealed class ChatContextException(string message) : Exception(message);
