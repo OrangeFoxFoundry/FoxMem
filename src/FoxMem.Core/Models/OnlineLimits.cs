@@ -5,14 +5,16 @@ namespace FoxMem.Core.Models;
 /// <summary>
 /// The user's limits for online models. SendTokens is the most to send with one message, counting the earlier messages
 /// that go with it. MonthlyBudget is in US dollars, and null means no budget. ReuseMessages asks the provider to keep
-/// the chat for a few minutes, so that sending it again costs less.
+/// the chat for a few minutes, so that sending it again costs less. LongChats says what happens near SendTokens.
 /// </summary>
-public sealed record OnlineLimits(int SendTokens = 50_000, decimal? MonthlyBudget = null, bool ReuseMessages = true)
+public sealed record OnlineLimits(int SendTokens = 50_000, decimal? MonthlyBudget = null, bool ReuseMessages = true,
+    LongChatMode LongChats = LongChatMode.Ask)
 {
     public const decimal MaxBudget = 10_000;
     public static IReadOnlyList<int> SendChoices { get; } = [25_000, 50_000, 75_000, 100_000];
 
-    public bool IsValid => SendChoices.Contains(SendTokens) && MonthlyBudget is null or (>= 1 and <= MaxBudget);
+    public bool IsValid => SendChoices.Contains(SendTokens) && MonthlyBudget is null or (>= 1 and <= MaxBudget) &&
+        Enum.IsDefined(LongChats);
 
     /// <summary>
     /// Estimates a message's size. Claude uses about one token for every 2.5 letters of English, and counting bytes

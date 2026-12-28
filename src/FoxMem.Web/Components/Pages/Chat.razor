@@ -103,7 +103,7 @@
                     <strong>Send this chat to @recipient.ProviderName?</strong>
                     It has @(ViewModel.Messages.Count == 1 ? "1 message" : $"{ViewModel.Messages.Count:N0} messages").
                     @recipient.ProviderName will receive them with your next message, not just the new one. Earlier
-                    replies may include details from your memories. You can switch back later, but you can't take back
+                    replies may include details from your memories.@(ViewModel.HasSummary ? " This includes the summary of this chat." : "") You can switch back later, but you can't take back
                     anything already sent.
                 </p>
                 <div class="chat-actions">
@@ -134,7 +134,14 @@
         @if (ViewModel.OmittedMessages > 0)
         {
             <div class="chat-notice" role="status">
-                The @ViewModel.OmittedMessages oldest messages weren't sent with this reply. They're still saved here.
+                @if (ViewModel.Summary is null)
+                {
+                    <span>The @ViewModel.OmittedMessages oldest messages weren't sent with this reply. They're still saved here.</span>
+                }
+                else
+                {
+                    <span>@ViewModel.OmittedMessages messages after the summary weren't sent with this reply. They're still saved here.</span>
+                }
             </div>
         }
 
@@ -167,7 +174,11 @@
             @foreach (var (index, message) in ViewModel.Messages.Index())
             {
                 var isLastQuestion = message == ViewModel.LastQuestion;
-                @if (index > 0 && index == ViewModel.OmittedMessages)
+                @if (ViewModel.Summary is { } summary && message.Sequence == summary.Through + 1)
+                {
+                    <ChatSummaryCard @key="ViewModel.ActiveSession?.Id" Summary="summary" Disabled="@ViewModel.IsBusy" OnCorrect="ViewModel.CorrectSummaryAsync" />
+                }
+                @if (ViewModel.OmittedMessages > 0 && index == ViewModel.OmittedMessages + (ViewModel.Summary?.Through ?? 0))
                 {
                     <div class="chat-divider" role="separator">Messages above weren't sent with the latest reply</div>
                 }
@@ -258,11 +269,15 @@
                     }
                 </article>
             }
+            @if (ViewModel.IsSummarising)
+            {
+                <p class="chat-divider" role="status">Summarising the earlier messages...</p>
+            }
         </div>
 
         <div class="chat-composer">
             @if (ViewModel.HasUnansweredPrompt && !ViewModel.IsBusy && ViewModel.EditText is null && ViewModel.Proposal is null &&
-                !ViewModel.IsOverBudget)
+                ViewModel.SummaryOffer is null && !ViewModel.IsOverBudget)
             {
                 <div class="chat-notice">
                     The last message has no saved reply.
@@ -274,6 +289,47 @@
                 <div class="chat-notice chat-online-warning">
                     <span>You can send this message anyway, or change the budget in <a href="/settings">Settings</a>.</span>
                     <button type="button" class="foxmem-button" @onclick="SendAnywayAsync">Send anyway</button>
+                </div>
+            }
+            @if (ViewModel.SummaryOffer is { } offer && ViewModel.SummaryPlan is { } plan && ViewModel.Online is { } summariser)
+            {
+                <div class="chat-notice chat-online-warning" role="alert">
+                    <p>
+                        @if (offer.Error is { } problem)
+                        {
+                            <strong>@problem The chat hasn't changed.</strong>
+                        }
+                        else
+                        {
+                            <strong>@(offer.IsManual ? "Summarise the earlier messages?"
+                                : ViewModel.IsOverLimit ? "This chat is over your limit." : "This chat is close to your limit.")</strong>
+                        }
+                        @($" {summariser.ProviderName}") can summarise the @plan.Messages.ToString("N0") oldest messages@(DescribeSummaryCost(plan)).
+                        Later messages then send the summary instead, which costs less but can lose details. You can read
+                        and correct it, and your messages stay saved here.
+                        @if (ViewModel.IsBudgetUsed)
+                        {
+                            <strong>This month's budget is used up, so this goes over it.</strong>
+                        }
+                        @if (!offer.IsManual)
+                        {
+                            <span>
+                                @(ViewModel.IsOverLimit ? "Without a summary, the oldest messages won't be sent." : "Your message is waiting.")
+                            </span>
+                        }
+                    </p>
+                    <div class="chat-actions">
+                        <button type="button" class="chat-primary" disabled="@ViewModel.IsBusy" @onclick="AcceptSummaryAsync">
+                            @(offer.Error is not null ? "Try again" : offer.IsManual ? "Summarise" : "Summarise and send")
+                        </button>
+                        <button type="button" class="foxmem-button" disabled="@ViewModel.IsBusy" @onclick="DeclineSummaryAsync">
+                            @(offer.IsManual ? "Cancel" : "Send without a summary")
+                        </button>
+                        @if (offer.Error is not null && !offer.IsManual)
+                        {
+                            <button type="button" class="foxmem-button" disabled="@ViewModel.IsBusy" @onclick="NewChat">New chat</button>
+                        }
+                    </div>
                 </div>
             }
             <textarea class="chat-draft" rows="3" maxlength="16000" aria-label="Message"
@@ -301,7 +357,7 @@
                         </label>
                     </div>
                 }
-                @if (ViewModel.IsGenerating)
+                @if (ViewModel.IsGenerating || ViewModel.IsSummarising)
                 {
                     <button type="button" class="foxmem-button" @onclick="ViewModel.Stop">Stop</button>
                 }
@@ -313,7 +369,8 @@
             @if (ViewModel.Online is not null && ViewModel.Limits is { } limits)
             {
                 <OnlineUsage Limits="limits" Tokens="ViewModel.NextTokens" NextCost="ViewModel.NextCost"
-                             ChatCost="ViewModel.ChatCost" />
+                             ChatCost="ViewModel.ChatCost" CanSummarise="ViewModel.CanOfferSummary"
+                             OnSummarise="ViewModel.OfferSummary" />
             }
             @if (ViewModel.Online is null)
             {
@@ -405,6 +462,20 @@
         await ViewModel.SendAnywayAsync(RenderStreamAsync);
         RequestScroll();
     }
+
+    private Task AcceptSummaryAsync() => RunSummaryAsync(ViewModel.AcceptSummaryAsync);
+    private Task DeclineSummaryAsync() => RunSummaryAsync(ViewModel.DeclineSummaryAsync);
+
+    private async Task RunSummaryAsync(Func<Func<Task>, Task> action)
+    {
+        RequestScroll(force: true);
+        await action(RenderStreamAsync);
+        RequestScroll();
+    }
+
+    private string DescribeSummaryCost(ChatSummaryPlan plan) =>
+        ViewModel.Models.FirstOrDefault(m => m.Id == ViewModel.CurrentModel)?.Price is { } price
+            ? $" for {Money.Describe(plan.EstimateCost(price))}" : "";
 
     private async Task RegenerateAsync()
     {

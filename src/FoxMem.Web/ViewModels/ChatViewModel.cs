@@ -15,6 +15,8 @@ public sealed class ChatViewModel
     private string? _serverModel;
     private Func<Func<Task>, Task>? _sendAnyway;
     private bool _allowOverBudget;
+    // Whether the user chose not to summarise this chat, and whether it was over the limit then.
+    private (bool Chosen, bool WasOverLimit) _declined;
     // The size of the instruction that ChatApiClient adds.
     private const int InstructionTokens = 250;
 
@@ -68,15 +70,34 @@ public sealed class ChatViewModel
     /// About how many tokens the next message would send, before FoxMem leaves any out. This uses the same estimate as
     /// the API.
     /// </summary>
-    public int NextTokens => InstructionTokens + Messages.Sum(m => OnlineLimits.EstimateTokens(m.Content)) +
+    public int NextTokens => InstructionTokens + SentMessages.Sum(m => OnlineLimits.EstimateTokens(m.Content)) +
+        (Summary is null ? 0 : OnlineLimits.EstimateTokens(Summary.Describe())) +
         (string.IsNullOrWhiteSpace(Draft) ? 0 : OnlineLimits.EstimateTokens(Draft));
     /// <summary>About what sending the next message costs, without the reply. Reused messages can cost less.</summary>
     public decimal? NextCost => Limits is { } limits && Models.FirstOrDefault(m => m.Id == CurrentModel)?.Price is { } price
         ? Math.Min(NextTokens, limits.Limits.SendTokens) * price.Input / 1_000_000 : null;
-    /// <summary>What the replies in this chat cost, or null if none of them has an estimate.</summary>
-    public decimal? ChatCost => Messages.Any(m => m.Tokens?.Cost is not null)
-        ? Messages.Sum(m => m.Tokens?.Cost ?? 0) : null;
-    private bool CanAct => HasModel && !IsBusy && Proposal is null && PendingModel is null;
+    /// <summary>What this chat's replies and summaries cost, or null if none of them has an estimate.</summary>
+    public decimal? ChatCost => _summary?.Cost is not null || Messages.Any(m => m.Tokens?.Cost is not null)
+        ? Messages.Sum(m => m.Tokens?.Cost ?? 0) + (_summary?.Cost ?? 0) : null;
+    private ChatSummary? _summary;
+    /// <summary>
+    /// What an online model gets instead of the earlier messages, or null. Local models still get the messages.
+    /// </summary>
+    public ChatSummary? Summary => Online is null ? null : _summary;
+    /// <summary>Whether this chat has a summary, even if the current model does not use it.</summary>
+    public bool HasSummary => _summary is not null;
+    /// <summary>The messages that the summary does not cover.</summary>
+    private IEnumerable<ChatMessageDto> SentMessages => Messages.Where(m => m.Sequence > (Summary?.Through ?? 0));
+    /// <summary>What a new summary would cover, or null if there is too little to summarise.</summary>
+    public ChatSummaryPlan? SummaryPlan => Online is null || Limits is null ? null : ChatSummaryPlan.Create(
+        Messages.Select(m => new ChatPart(m.Sequence, m.Role, m.Content)), _summary, Limits.Limits.SendTokens);
+    /// <summary>A question about summarising this chat. The next message waits for the answer.</summary>
+    public SummaryOffer? SummaryOffer { get; private set; }
+    public bool IsSummarising { get; private set; }
+    public bool IsBudgetUsed => Limits is { } limits && limits.Spent >= limits.Limits.MonthlyBudget;
+    public bool IsOverLimit => Limits is { } limits && NextTokens > limits.Limits.SendTokens;
+    public bool CanOfferSummary => CanAct && EditText is null && !HasUnansweredPrompt && SummaryPlan is not null;
+    private bool CanAct => HasModel && !IsBusy && Proposal is null && PendingModel is null && SummaryOffer is null;
     public bool CanSend => CanAct && !HasUnansweredPrompt && EditText is null &&
         !string.IsNullOrWhiteSpace(Draft);
     public bool CanRegenerate => CanAct && EditText is null &&
@@ -229,6 +250,7 @@ public sealed class ChatViewModel
         _sendAnyway = null;
         Messages.Clear();
         ClearProposals();
+        ClearSummary();
         CurrentResponse = "";
         OmittedMessages = 0;
         Draft = "";
@@ -247,6 +269,8 @@ public sealed class ChatViewModel
         ClearProposals();
         Messages.Clear();
         Messages.AddRange(detail.Messages);
+        ClearSummary();
+        _summary = detail.Summary;
         Draft = "";
         EditText = null;
         CurrentResponse = "";
@@ -305,6 +329,8 @@ public sealed class ChatViewModel
         // The user has agreed by now, or there are no messages to send.
         await _api.ChangeModelAsync(ActiveSession!.Id, ActiveSession.Model, model, confirmOnline: true);
         ActiveSession = ActiveSession with { Model = model };
+        // The new model may have another price, or not need a summary. Retry asks again if it does.
+        SummaryOffer = null;
         await RefreshSessionsAsync();
     }
 
@@ -331,6 +357,7 @@ public sealed class ChatViewModel
         ActiveSession = null;
         PendingModel = null;
         ClearProposals();
+        ClearSummary();
         Messages.Clear();
         Draft = "";
         EditText = null;
@@ -372,7 +399,7 @@ public sealed class ChatViewModel
 
     public Task RetryAsync(Func<Task> render) => RunAsync(async () =>
     {
-        if (HasUnansweredPrompt && ActiveSession is not null && Proposal is null)
+        if (HasUnansweredPrompt && ActiveSession is not null && Proposal is null && SummaryOffer is null)
         {
             await AskOrGenerateAsync(render);
         }
@@ -396,7 +423,132 @@ public sealed class ChatViewModel
             return;
         }
 
+        if (NeedsSummary)
+        {
+            // Only go ahead without asking if it is one request that the budget allows.
+            if (Limits!.Limits.LongChats == LongChatMode.Ask || IsBudgetUsed || SummaryPlan!.Batches.Count > 1)
+            {
+                SummaryOffer = new SummaryOffer(IsManual: false);
+                return;
+            }
+
+            if (!await SummariseCoreAsync(isManual: false, render))
+            {
+                return;
+            }
+        }
+
         await GenerateAsync(render);
+    }
+
+    private bool NeedsSummary => Limits is { Limits: var limits } && limits.LongChats != LongChatMode.LeaveOut &&
+        ChatSummaryPlan.IsNearLimit(NextTokens, limits.SendTokens) && SummaryPlan is not null &&
+        // After a no, ask once more when messages would really be left out.
+        (!_declined.Chosen || (!_declined.WasOverLimit && IsOverLimit));
+
+    /// <summary>Shows what a summary would cost, for a user who wants one now.</summary>
+    public void OfferSummary()
+    {
+        if (CanOfferSummary)
+        {
+            SummaryOffer = new SummaryOffer(IsManual: true);
+        }
+    }
+
+    /// <summary>
+    /// Agrees to <see cref="SummaryOffer"/>, then sends the message that was waiting. The offer says so if the budget
+    /// is used up, so this agrees to go over it as well.
+    /// </summary>
+    public Task AcceptSummaryAsync(Func<Task> render) => RunAsync(async () =>
+    {
+        if (SummaryOffer is not { } offer)
+        {
+            return;
+        }
+
+        _allowOverBudget = IsBudgetUsed;
+        try
+        {
+            if (await SummariseCoreAsync(offer.IsManual, render) && !offer.IsManual)
+            {
+                await GenerateAsync(render);
+            }
+        }
+        finally
+        {
+            _allowOverBudget = false;
+        }
+    });
+
+    /// <summary>Sends the waiting message without a new summary.</summary>
+    public Task DeclineSummaryAsync(Func<Task> render) => RunAsync(async () =>
+    {
+        if (SummaryOffer is { } offer)
+        {
+            SummaryOffer = null;
+            if (!offer.IsManual)
+            {
+                _declined = (true, IsOverLimit);
+                await GenerateAsync(render);
+            }
+        }
+    });
+
+    /// <summary>Returns false if there is no new summary. The chat then stays as it was, and the user is asked.</summary>
+    private async Task<bool> SummariseCoreAsync(bool isManual, Func<Task> render)
+    {
+        using var cts = new CancellationTokenSource();
+        _generation = cts;
+        SummaryOffer = null;
+        IsSummarising = true;
+        try
+        {
+            await render();
+            _summary = await _api.SummariseAsync(ActiveSession!.Id, _allowOverBudget, cts.Token);
+            _declined = default;
+            // The count was for the messages as they were sent before.
+            OmittedMessages = 0;
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            SummaryOffer = new SummaryOffer(isManual, (cts.IsCancellationRequested ? "Summary stopped." :
+                "The summary took too long.") + $" {Online!.ProviderName} may still charge you for it.");
+        }
+        catch (OnlineBudgetException)
+        {
+            // The budget ran out in another tab. The offer says so once the limits are read again.
+            SummaryOffer = new SummaryOffer(isManual);
+        }
+        catch (Exception ex) when (IsExpected(ex))
+        {
+            SummaryOffer = new SummaryOffer(isManual, Describe(ex));
+        }
+        finally
+        {
+            _generation = null;
+            IsSummarising = false;
+        }
+
+        return false;
+    }
+
+    /// <summary>Saves the user's corrections, which go with the summary from now on.</summary>
+    public Task CorrectSummaryAsync(string corrections) => RunAsync(async () =>
+    {
+        if (_summary is { } summary && ActiveSession is not null)
+        {
+            await _api.CorrectSummaryAsync(ActiveSession.Id, corrections);
+            _summary = summary with { Corrections = corrections.Trim() };
+            Status = "Corrections saved. They apply from your next message.";
+        }
+    });
+
+    private void ClearSummary()
+    {
+        _summary = null;
+        SummaryOffer = null;
+        _declined = default;
     }
 
     private async Task ProposeAsync(string text, IEnumerable<ChatMessageDto> earlier, string? editedMessage,
@@ -573,6 +725,7 @@ public sealed class ChatViewModel
         ActiveSession = detail.Session;
         Messages.Clear();
         Messages.AddRange(detail.Messages);
+        _summary = detail.Summary;
         await RefreshSessionsAsync();
     }
 
@@ -710,8 +863,8 @@ public sealed class ChatViewModel
         try
         {
             await render();
-            await foreach (var chunk in _api.StreamAsync(session.Model, name, Messages.ToArray(),
-                RetrieveMemory, learn, outcome, _allowOverBudget, cts.Token))
+            await foreach (var chunk in _api.StreamAsync(session.Model, name, SentMessages.ToArray(),
+                RetrieveMemory, learn, outcome, Summary, _allowOverBudget, cts.Token))
             {
                 if (chunk.OmittedMessages > 0)
                 {
@@ -864,6 +1017,11 @@ public sealed class ChatViewModel
             }
             await RefreshServerModelAsync();
             await RefreshLimitsAsync();
+            if (SummaryPlan is null)
+            {
+                // The question needs the limits. Without it, the page offers to retry the message.
+                SummaryOffer = null;
+            }
         }
         finally
         {

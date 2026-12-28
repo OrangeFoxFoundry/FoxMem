@@ -13,7 +13,14 @@ public sealed record ChatMessageDto(int Sequence, string Role, string Content,
 /// </summary>
 public sealed record TokenUseDto(int Input, int Output, int? Reasoning = null, decimal? Cost = null);
 
-public sealed record ChatSessionDetailDto(ChatSessionDto Session, ChatMessageDto[] Messages);
+public sealed record ChatSessionDetailDto(ChatSessionDto Session, ChatMessageDto[] Messages,
+    ChatSummary? Summary = null);
+
+/// <summary>
+/// Asks the user what to do about a long chat. IsManual means that they chose to summarise it, so no message is waiting.
+/// Error says why the last try failed.
+/// </summary>
+public sealed record SummaryOffer(bool IsManual, string? Error = null);
 
 /// <summary>Price is only known for online models.</summary>
 public sealed record ChatProviderModel(string Id, string? Name = null, OnlinePrice? Price = null);

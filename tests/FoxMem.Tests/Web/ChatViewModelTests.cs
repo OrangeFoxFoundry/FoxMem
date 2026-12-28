@@ -904,6 +904,174 @@ public sealed class ChatViewModelTests
         Assert.Equal(16_700, chat.NextTokens);
     }
 
+    private static readonly Func<Task> NoRender = () => Task.CompletedTask;
+
+    /// <summary>Opens a chat of about 44,000 tokens, which is close to the limit of 50,000.</summary>
+    private static Task<ChatViewModel> OpenLongAsync(StubApi api, int messages = 11)
+    {
+        api.History = [.. Enumerable.Range(1, messages).Select(i => new ChatMessageDto(i,
+            i % 2 == 1 ? "user" : "assistant", $"Message {i}".PadRight(10_000), DateTimeOffset.UnixEpoch, false))];
+        return OpenOnlineAsync(api, false);
+    }
+
+    [Fact]
+    public async Task AsksBeforeSummarisingALongChatAndThenSendsTheMessage()
+    {
+        var api = new StubApi { Online = [OpenAi] };
+        var chat = await OpenLongAsync(api, 10);
+        Assert.True(chat.CanOfferSummary);
+        await chat.SendAsync(NoRender);
+        Assert.False(chat.SummaryOffer!.IsManual);
+        Assert.False(chat.CanSend || chat.CanEdit || chat.CanRegenerate);
+        Assert.Empty(api.Requests);
+        Assert.Equal(0, api.Summaries);
+
+        await chat.AcceptSummaryAsync(NoRender);
+        Assert.Null(chat.Error);
+        Assert.Null(chat.SummaryOffer);
+        Assert.Equal((1, 8), (api.Summaries, chat.Summary!.Through));
+        // The summary goes in place of the messages that it covers.
+        var sent = Assert.Single(api.Requests)["messages"]!.AsArray();
+        Assert.Equal(["system", "user", "assistant", "user"], sent.Select(m => m!["role"]!.GetValue<string>()));
+        Assert.StartsWith("Message 9", sent[1]!["content"]!.GetValue<string>());
+        Assert.Contains("- Nut: 88 Nm", GetSystemText(api.Requests[0]));
+        Assert.Contains("they are right wherever they differ", GetSystemText(api.Requests[0]));
+        Assert.Equal(12, chat.Messages.Count);
+        Assert.InRange(chat.NextTokens, 8_000, 9_000);
+        Assert.Equal(0.25m, chat.ChatCost);
+
+        await chat.CorrectSummaryAsync("It is 98 Nm");
+        chat.Draft = "Next";
+        await chat.SendAsync(NoRender);
+        Assert.Contains("It is 98 Nm", GetSystemText(api.Requests[1]));
+
+        // Local models have not been tested with summaries, so they get the messages.
+        await chat.ChangeModelAsync("small");
+        Assert.Null(chat.Summary);
+        Assert.True(chat.HasSummary);
+        chat.Draft = "Local";
+        await chat.SendAsync(NoRender);
+        Assert.DoesNotContain("88 Nm", GetSystemText(api.Requests[2]));
+        Assert.Equal(16, api.Requests[2]["messages"]!.AsArray().Count);
+        Assert.Equal(1, api.Summaries);
+    }
+
+    [Theory]
+    [InlineData(LongChatMode.Summarise, false, 1, false)]
+    [InlineData(LongChatMode.Summarise, true, 0, true)]
+    [InlineData(LongChatMode.Ask, false, 0, true)]
+    [InlineData(LongChatMode.LeaveOut, false, 0, false)]
+    public async Task FollowsTheSettingForLongChats(LongChatMode mode, bool budgetUsed, int summaries, bool asks)
+    {
+        var api = new StubApi { Online = [OpenAi], Limits = new(new(MonthlyBudget: 10, LongChats: mode), budgetUsed ? 10 : 0) };
+        var chat = await OpenLongAsync(api, 10);
+        await chat.SendAsync(NoRender);
+        Assert.Equal(summaries, api.Summaries);
+        Assert.Equal(asks, chat.SummaryOffer is not null);
+        Assert.Equal(asks ? 0 : 1, api.Requests.Count);
+        if (budgetUsed)
+        {
+            // The question said that the budget is used up, so agreeing covers the summary and the message.
+            await chat.AcceptSummaryAsync(NoRender);
+            Assert.Equal((1, 1), (api.Summaries, api.Requests.Count));
+            Assert.Equal(["true", "true"], api.OverBudget);
+        }
+    }
+
+    [Fact]
+    public async Task AVeryLongChatAlwaysAsks()
+    {
+        var api = new StubApi { Online = [OpenAi], Limits = new(new(LongChats: LongChatMode.Summarise), 0) };
+        var chat = await OpenLongAsync(api, 30);
+        await chat.SendAsync(NoRender);
+        Assert.NotNull(chat.SummaryOffer);
+        Assert.True(chat.SummaryPlan!.Batches.Count > 1);
+        Assert.Equal(0, api.Summaries);
+    }
+
+    [Fact]
+    public async Task AsksOnceMoreWhenMessagesWouldBeLeftOut()
+    {
+        var api = new StubApi { Online = [OpenAi] };
+        var chat = await OpenLongAsync(api, 10);
+        await chat.SendAsync(NoRender);
+        Assert.False(chat.IsOverLimit);
+        await chat.DeclineSummaryAsync(NoRender);
+        Assert.Single(api.Requests);
+
+        async Task SendLongAsync()
+        {
+            chat.Draft = new string('b', 16_000);
+            await chat.SendAsync(NoRender);
+        }
+
+        await SendLongAsync();
+        Assert.Null(chat.SummaryOffer);
+        await SendLongAsync();
+        Assert.NotNull(chat.SummaryOffer);
+        Assert.True(chat.IsOverLimit);
+        await chat.DeclineSummaryAsync(NoRender);
+        await SendLongAsync();
+        Assert.Null(chat.SummaryOffer);
+        Assert.Equal(0, api.Summaries);
+        Assert.Null(chat.Summary);
+    }
+
+    [Fact]
+    public async Task AFailedSummaryKeepsTheMessageWaiting()
+    {
+        var api = new StubApi { Online = [OpenAi], SummaryStatus = HttpStatusCode.BadGateway };
+        var chat = await OpenLongAsync(api, 10);
+        await chat.SendAsync(NoRender);
+        await chat.AcceptSummaryAsync(NoRender);
+        Assert.Equal(new SummaryOffer(false, "Refused."), chat.SummaryOffer);
+        Assert.Null(chat.Summary);
+        Assert.Empty(api.Requests);
+        Assert.False(chat.IsBusy || chat.IsSummarising);
+
+        api.SummaryStatus = HttpStatusCode.OK;
+        await chat.AcceptSummaryAsync(NoRender);
+        Assert.NotNull(chat.Summary);
+        Assert.Single(api.Requests);
+    }
+
+    [Fact]
+    public async Task StoppingASummaryAsksAgain()
+    {
+        var api = new StubApi { Online = [OpenAi] };
+        var chat = await OpenLongAsync(api, 10);
+        await chat.SendAsync(NoRender);
+        await chat.AcceptSummaryAsync(() =>
+        {
+            chat.Stop();
+            return Task.CompletedTask;
+        });
+        Assert.Equal("Summary stopped. OpenAI may still charge you for it.", chat.SummaryOffer!.Error);
+        Assert.Empty(api.Requests);
+
+        // Another model may not need a summary, so the question goes and Retry can ask again.
+        await chat.ChangeModelAsync("small");
+        Assert.Null(chat.SummaryOffer);
+        await chat.RetryAsync(NoRender);
+        Assert.Single(api.Requests);
+    }
+
+    [Fact]
+    public async Task SummarisingByHandSendsNothingElse()
+    {
+        var api = new StubApi { Online = [OpenAi] };
+        var chat = await OpenLongAsync(api, 6);
+        chat.OfferSummary();
+        await chat.DeclineSummaryAsync(NoRender);
+        Assert.Null(chat.SummaryOffer);
+        chat.OfferSummary();
+        await chat.AcceptSummaryAsync(NoRender);
+        Assert.Equal(4, chat.Summary!.Through);
+        Assert.Empty(api.Requests);
+        Assert.False(chat.CanOfferSummary);
+        Assert.True(chat.CanSend);
+    }
+
     [Theory]
     [InlineData(0, "$0.00")]
     [InlineData(0.00001, "less than $0.0001")]
@@ -969,6 +1137,11 @@ public sealed class ChatViewModelTests
         public string[] FailedProviders { get; init; } = [];
         public bool NoLocalModels { get; init; }
         public bool BudgetUsed { get; init; }
+        public OnlineLimitStatus Limits { get; init; } = new(new OnlineLimits(MonthlyBudget: 10), 8);
+        public HttpStatusCode SummaryStatus { get; set; } = HttpStatusCode.OK;
+        public int Summaries { get; private set; }
+        public List<string> OverBudget { get; } = [];
+        private ChatSummary? _summary;
         public List<string[]> FoxMemHeaders { get; } = [];
         public HttpStatusCode StatusCode { get; init; } = HttpStatusCode.OK;
         public HttpStatusCode ChatStatus { get; init; } = HttpStatusCode.OK;
@@ -1019,6 +1192,32 @@ public sealed class ChatViewModelTests
                 return new HttpResponseMessage { Content = JsonContent.Create(saved) };
             }
 
+            if (request.RequestUri!.AbsolutePath.EndsWith("/summary/corrections"))
+            {
+                var sent = (await request.Content!.ReadFromJsonAsync<JsonNode>(ct))!;
+                _summary = _summary! with { Corrections = sent["corrections"]!.GetValue<string>() };
+                return new HttpResponseMessage(HttpStatusCode.NoContent);
+            }
+
+            if (request.RequestUri.AbsolutePath.EndsWith("/summary"))
+            {
+                ct.ThrowIfCancellationRequested();
+                OverBudget.Add(request.Headers.GetValues("X-FoxMem-Over-Budget").Single());
+                if (SummaryStatus != HttpStatusCode.OK)
+                {
+                    return new HttpResponseMessage(SummaryStatus)
+                    {
+                        Content = JsonContent.Create(new { error = new { type = "online_provider_error", message = "Refused." } })
+                    };
+                }
+
+                Summaries++;
+                var plan = ChatSummaryPlan.Create(History.Select(m => new ChatPart(m.Sequence, m.Role, m.Content)),
+                    _summary, Limits.Limits.SendTokens)!;
+                _summary = new ChatSummary(plan.Through, "- Nut: 88 Nm", "", DateTimeOffset.UnixEpoch, OpenAi.Id, 0.25m);
+                return new HttpResponseMessage { Content = JsonContent.Create(_summary) };
+            }
+
             if (request.Method == HttpMethod.Put)
             {
                 ModelChanges++;
@@ -1035,6 +1234,10 @@ public sealed class ChatViewModelTests
                 if (request.RequestUri!.AbsolutePath == "/v1/chat/completions")
                 {
                     Requests.Add(sent);
+                    if (request.Headers.TryGetValues("X-FoxMem-Over-Budget", out var agreed))
+                    {
+                        OverBudget.Add(agreed.Single());
+                    }
                     FoxMemHeaders.Add([.. request.Headers
                         .Where(h => h.Key is "X-FoxMem-Learn" or "X-FoxMem-Online" or "X-FoxMem-Retrieve")
                         .Select(h => $"{h.Key["X-FoxMem-".Length..]}={h.Value.Single()}").Order()]);
@@ -1080,10 +1283,10 @@ public sealed class ChatViewModelTests
                 "/api/models" => new ModelStatus([], Active, new ModelOptions(), [], 0, 0, Loading != null,
                     Loading == null ? null : new ModelLoad(Loading, DateTimeOffset.UnixEpoch), null, ""),
                 "/v1/models" => new ChatModelList(NoLocalModels ? [] : [new("small"), new("large", "Large-Q4.gguf")]),
-                "/api/online/limits" => new OnlineLimitStatus(new OnlineLimits(MonthlyBudget: 10), 8),
+                "/api/online/limits" => Limits,
                 "/api/online/models" => new OnlineModelsDto(Online, FailedProviders),
                 "/api/chat-sessions" => new[] { _session },
-                _ => new ChatSessionDetailDto(_session, History)
+                _ => new ChatSessionDetailDto(_session, History, _summary)
             };
             var code = request.RequestUri.AbsolutePath == "/api/models" ? StatusCode : HttpStatusCode.OK;
             return new HttpResponseMessage(code) { Content = JsonContent.Create(body, body.GetType()) };

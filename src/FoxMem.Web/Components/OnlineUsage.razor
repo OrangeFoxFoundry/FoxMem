@@ -7,7 +7,7 @@
         @if (Tokens > SendTokens)
         {
             <span class="chat-usage-warning">
-                This chat is over your limit of @SendTokens.ToString("N0") tokens, so the oldest messages won't be sent.
+                This chat is over your limit of @SendTokens.ToString("N0") tokens. The oldest messages won't be sent unless they're summarised.
             </span>
         }
         else
@@ -31,6 +31,10 @@
         {
             <span>A new chat costs less.</span>
         }
+        @if (CanSummarise)
+        {
+            <button type="button" class="chat-copy" @onclick="OnSummarise">Summarise earlier messages</button>
+        }
     </p>
 </div>
 
@@ -39,6 +43,8 @@
     [Parameter] public int Tokens { get; set; }
     [Parameter] public decimal? NextCost { get; set; }
     [Parameter] public decimal? ChatCost { get; set; }
+    [Parameter] public bool CanSummarise { get; set; }
+    [Parameter] public EventCallback OnSummarise { get; set; }
 
     private int SendTokens => Limits.Limits.SendTokens;
     private bool IsNearBudget => Limits.Spent >= Limits.Limits.MonthlyBudget * 0.8m;

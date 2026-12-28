@@ -60,9 +60,24 @@
                         tokens with each message
                     </label>
                     <p class="muted">
-                        Each message sends the earlier ones again, so long chats cost more. Past this limit, FoxMem leaves
-                        out the oldest messages and tells you in the chat. It estimates the number, so the provider's own
-                        count can differ. Replies can use up to 25,000 more, including the model's thinking.
+                        Each message sends the earlier ones again, so long chats cost more. FoxMem estimates the number, so
+                        the provider's own count can differ. Replies can use up to 25,000 more, including the model's thinking.
+                    </p>
+                </div>
+                <div class="online-provider">
+                    <label>
+                        When a chat gets close to that limit
+                        <select value="@status.Limits.LongChats" disabled="@_busy" @onchange="SetLongChatsAsync">
+                            <option value="@LongChatMode.Ask">Ask me first</option>
+                            <option value="@LongChatMode.Summarise">Summarise automatically</option>
+                            <option value="@LongChatMode.LeaveOut">Leave out old messages</option>
+                        </select>
+                    </label>
+                    <p class="muted">
+                        The chat's own model can summarise the older messages, and later messages send the summary instead.
+                        That costs less, but a summary can lose details. You can read and correct it, and the whole chat
+                        stays saved. Each summary is charged as another message. FoxMem always asks first if your budget is
+                        used up, or if a very long chat needs more than one request.
                     </p>
                 </div>
                 <div class="online-provider">

@@ -22,6 +22,10 @@ public partial class OnlineSection : IDisposable
     private Task SetSendTokensAsync(ChangeEventArgs change) => int.TryParse(change.Value?.ToString(), out var tokens)
         ? SetLimitsAsync(limits => limits with { SendTokens = tokens }) : Task.CompletedTask;
 
+    private Task SetLongChatsAsync(ChangeEventArgs change) =>
+        Enum.TryParse<LongChatMode>(change.Value?.ToString(), out var mode)
+            ? SetLimitsAsync(limits => limits with { LongChats = mode }) : Task.CompletedTask;
+
     private Task SetBudgetAsync() => SetLimitsAsync(limits => limits with { MonthlyBudget = _budget });
 
     private Task SetReuseAsync() => SetLimitsAsync(limits => limits with { ReuseMessages = !limits.ReuseMessages });

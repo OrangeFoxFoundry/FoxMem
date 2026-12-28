@@ -106,8 +106,63 @@ public sealed class SqliteChatSessionStore : IChatSessionStore
                     reader.IsDBNull(5) ? null : reader.GetString(5), ReadTokens(reader)));
             }
         }
+
+        command.CommandText = """
+            SELECT through_sequence, content, corrections, created_at, model, cost FROM chat_summaries
+            WHERE user_id = $user AND session_id = $id;
+            """;
+        ChatSummary? summary = null;
+        using (var reader = command.ExecuteReader())
+        {
+            if (reader.Read())
+            {
+                summary = new ChatSummary(reader.GetInt32(0), reader.GetString(1), reader.GetString(2),
+                    ReadTime(reader, 3), reader.GetString(4), reader.IsDBNull(5) ? null : (decimal)reader.GetDouble(5));
+            }
+        }
         transaction.Commit();
-        return Task.FromResult<ChatSessionDetail?>(new(session, messages));
+        return Task.FromResult<ChatSessionDetail?>(new(session, messages, summary));
+    }
+
+    public async Task<bool> SaveSummaryAsync(string userId, Guid id, int previousThrough, ChatSummary summary,
+        CancellationToken ct = default)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO chat_summaries(user_id, session_id, through_sequence, content, created_at, model, cost)
+            SELECT user_id, id, $through, $content, $now, $model, $cost FROM chat_sessions
+            WHERE user_id = $user AND id = $id
+            ON CONFLICT (user_id, session_id) DO UPDATE
+                SET through_sequence = excluded.through_sequence, content = excluded.content,
+                    created_at = excluded.created_at, model = excluded.model,
+                    cost = CASE WHEN cost IS NULL AND excluded.cost IS NULL THEN NULL
+                        ELSE COALESCE(cost, 0) + COALESCE(excluded.cost, 0) END
+                WHERE through_sequence = $previous;
+            """;
+        command.Parameters.AddWithValue("$user", userId);
+        command.Parameters.AddWithValue("$id", id.ToString());
+        command.Parameters.AddWithValue("$previous", previousThrough);
+        command.Parameters.AddWithValue("$through", summary.Through);
+        command.Parameters.AddWithValue("$content", summary.Content);
+        command.Parameters.AddWithValue("$now", Timestamp(summary.CreatedAt));
+        command.Parameters.AddWithValue("$model", summary.Model);
+        command.Parameters.AddWithValue("$cost", (object?)(double?)summary.Cost ?? DBNull.Value);
+        return await command.ExecuteNonQueryAsync(ct) == 1;
+    }
+
+    public async Task<bool> CorrectSummaryAsync(string userId, Guid id, string corrections,
+        CancellationToken ct = default)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE chat_summaries SET corrections = $corrections WHERE user_id = $user AND session_id = $id;
+            """;
+        command.Parameters.AddWithValue("$user", userId);
+        command.Parameters.AddWithValue("$id", id.ToString());
+        command.Parameters.AddWithValue("$corrections", corrections);
+        return await command.ExecuteNonQueryAsync(ct) == 1;
     }
 
     public Task<ChatSession> CreateAsync(string userId, string model, CancellationToken ct = default)

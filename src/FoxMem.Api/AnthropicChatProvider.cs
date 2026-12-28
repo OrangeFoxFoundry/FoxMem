@@ -65,10 +65,11 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
         }
     }
 
-    public async Task<HttpResponseMessage> ChatAsync(JsonObject request, CancellationToken cancellationToken = default)
+    public async Task<HttpResponseMessage> ChatAsync(JsonObject request, bool reuseMessages,
+        CancellationToken cancellationToken = default)
     {
         if (KnownModels.FirstOrDefault(m => m.Id == GetString(request["model"])) is not { } model ||
-            CreateParams(request, model.Id, _access.Limits.ReuseMessages) is not { } parameters)
+            CreateParams(request, model.Id, reuseMessages) is not { } parameters)
         {
             return CreateError("FoxMem can't send this chat to Anthropic.");
         }

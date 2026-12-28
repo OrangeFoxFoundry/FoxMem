@@ -1,0 +1,46 @@
+@using FoxMem.Core.Models
+@namespace FoxMem.Web.Components
+
+<div class="chat-summary">
+    <details>
+        <summary>Earlier messages were summarised</summary>
+        <p class="muted">
+            @OnlineModel.Parse(Summary.Model)?.ProviderName wrote this on @Summary.CreatedAt.ToLocalTime().ToString("dd MMM yyyy 'at' HH:mm").
+            Online models get it instead of the messages above, which stay saved here. It can miss or mistake details,
+            so check anything that matters.
+        </p>
+        <div class="chat-message-body"><ChatMessageContent Content="@Summary.Content" /></div>
+        <label>
+            Your corrections
+            <textarea class="chat-draft" rows="3" maxlength="@ChatSummary.MaxCorrectionsLength" disabled="@Disabled"
+                      placeholder="For example: the rear axle nut is 88 Nm, not 98 Nm."
+                      @bind="_text" @bind:event="oninput"></textarea>
+        </label>
+        <p class="muted">
+            These go with every message and override the summary, and every later summary keeps them. Delete any that no
+            longer apply.
+        </p>
+        <button type="button" class="foxmem-button" disabled="@(Disabled || _text.Trim() == Summary.Corrections)"
+                @onclick="() => OnCorrect.InvokeAsync(_text)">Save corrections</button>
+    </details>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ChatSummary Summary { get; set; } = null!;
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback<string> OnCorrect { get; set; }
+
+    private string _text = "";
+    private ChatSummary? _shown;
+
+    protected override void OnParametersSet()
+    {
+        // Keep what the user is typing when the page draws itself again.
+        if (_shown?.Corrections != Summary.Corrections)
+        {
+            _text = Summary.Corrections;
+        }
+
+        _shown = Summary;
+    }
+}

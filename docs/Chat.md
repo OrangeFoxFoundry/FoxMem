@@ -40,7 +40,7 @@ Anthropic charges your API account for each message. A Claude Pro plan doesn't c
 
 - Each reply shows how many tokens it used and about what it cost. Below the message box, the chat shows about how much the next message will send, the cost of this chat and the total for this month.
 - Set a **Monthly budget** in **Settings**. The chat warns you at 80%. Once the budget is used up, FoxMem asks before it sends each message. One reply can still go a little over, as its cost isn't known until it ends.
-- Every message sends the earlier ones again, so long chats cost more. FoxMem sends up to 50,000 tokens at a time and leaves out the oldest messages past that. You can choose from 25,000 to 100,000 in **Settings**. This is an estimate, so Anthropic's count can differ.
+- Every message sends the earlier ones again, so long chats cost more. FoxMem sends up to 50,000 tokens at a time, and you can choose from 25,000 to 100,000 in **Settings**. This is an estimate, so Anthropic's count can differ. See [Summarising long chats](#summarising-long-chats) for what happens near the limit.
 - **Reuse earlier messages to cut costs** is on by default. Anthropic keeps the chat ready for five minutes after each message and charges much less to read it again in that time. If you usually wait longer than that, turn it off in **Settings**, as storing the chat costs a quarter more than sending it. Short chats cost the same either way.
 - A reply can use up to 25,000 tokens, including thinking.
 - If you stop a reply, or Claude refuses to finish one, you may still be charged. The monthly total includes these, but for a stopped reply it can't include the thinking.
@@ -48,6 +48,24 @@ Anthropic charges your API account for each message. A Claude Pro plan doesn't c
 The costs are FoxMem's own estimates in US dollars, using the prices from December 2026. They don't include tax, other apps that use your account, or replies from before FoxMem started counting. Deleting a chat or restoring a backup doesn't change the monthly total. Your real bill is on the Billing page.
 
 If Claude refuses partway through, FoxMem discards the partial reply. It doesn't try another model for you. If a request fails, FoxMem doesn't repeat it until you select **Retry response**.
+
+### Summarising long chats
+
+When a chat with an online model reaches about 80% of the limit, FoxMem offers to summarise the older messages. Later messages then send the summary instead, which costs less.
+
+- **Your messages stay saved.** The summary only changes what is sent. Local models still get the messages themselves.
+- **The chat's own model writes it**, so nothing goes to another provider. The newest messages, up to about a quarter of the limit, are always sent in full.
+- **You can read it.** Select **Earlier messages were summarised** in the chat. A summary can miss or mistake details, so check anything that matters.
+- **You can correct it.** Add what is wrong or missing under **Your corrections**. They are sent word for word with every message, override the summary and stay when it is replaced. Delete any that no longer apply.
+- **It is charged like another message.** FoxMem shows an estimate first, and it counts towards your monthly budget.
+
+In **Settings**, choose what happens near the limit:
+
+- **Ask me first** is the default. If you say no, FoxMem asks once more when messages would really be left out.
+- **Summarise automatically** goes ahead without asking. It still asks if your budget is used up, or if a very long chat needs more than one request.
+- **Leave out old messages** never offers. Past the limit, the oldest messages aren't sent, and the chat says so.
+
+You can also select **Summarise earlier messages** below the message box at any time, once there is enough to summarise. If a summary fails or you stop it, the chat stays as it was. When the chat gets long again, the next summary is made from the last one and the messages since, so small details can fade over several summaries.
 
 ## Memory options
 
