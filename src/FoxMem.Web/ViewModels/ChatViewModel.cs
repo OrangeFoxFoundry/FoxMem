@@ -43,6 +43,7 @@ public sealed class ChatViewModel
         ? null : Models.FirstOrDefault(m => m.Id == _serverModel);
     public bool CanSend => HasModel && !IsBusy && !HasUnansweredPrompt &&
         !string.IsNullOrWhiteSpace(Draft);
+    public bool CanRegenerate => HasModel && !IsBusy && Messages.LastOrDefault()?.Role == "assistant";
 
     public IEnumerable<ChatSessionDto> VisibleSessions => Sessions.Where(s =>
         string.IsNullOrWhiteSpace(Search) || s.Title.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -216,10 +217,33 @@ public sealed class ChatViewModel
         }
     });
 
+    /// <summary>Writes the last reply again. The saved one stays until a finished reply replaces it.</summary>
+    public Task RegenerateAsync(Func<Task> render) => !CanRegenerate ? Task.CompletedTask : RunAsync(async () =>
+    {
+        var previous = Messages[^1];
+        var omitted = OmittedMessages;
+        // The model must not see the old reply, as a bad one can set it off again.
+        Messages.RemoveAt(Messages.Count - 1);
+        try
+        {
+            await GenerateAsync(render, previous);
+        }
+        finally
+        {
+            if (HasUnansweredPrompt)
+            {
+                Messages.Add(previous);
+                OmittedMessages = omitted;
+            }
+        }
+    });
+
     public void Stop() => _generation?.Cancel();
 
-    private async Task GenerateAsync(Func<Task> render)
+    private async Task GenerateAsync(Func<Task> render, ChatMessageDto? previous = null)
     {
+        // A complete reply means FoxMem has already had the chance to learn from this message.
+        var learn = LearnMemory && previous is not { IsPartial: false };
         var session = ActiveSession!;
         var response = new StringBuilder();
         bool partial = false;
@@ -240,7 +264,7 @@ public sealed class ChatViewModel
         {
             await render();
             await foreach (var chunk in _api.StreamAsync(session.Model, name, Messages.ToArray(),
-                RetrieveMemory, LearnMemory, cts.Token))
+                RetrieveMemory, learn, cts.Token))
             {
                 if (chunk.OmittedMessages > 0)
                 {
@@ -266,6 +290,11 @@ public sealed class ChatViewModel
                     await render();
                     lastRender.Restart();
                 }
+            }
+            if (previous is not null)
+            {
+                // The rest of a reply can arrive as Stop is pressed. Stop must still keep the old one.
+                cts.Token.ThrowIfCancellationRequested();
             }
         }
         catch (OperationCanceledException)
@@ -301,6 +330,19 @@ public sealed class ChatViewModel
             }
 
             CurrentResponse = "";
+            if (previous is not null)
+            {
+                Status = $"{Status} The previous reply was kept.".TrimStart();
+                return;
+            }
+        }
+        else if (previous is not null && (partial || (reachedLimit && !previous.IsPartial)))
+        {
+            CurrentResponse = "";
+            Status = partial
+                ? $"{Status} The previous reply was kept.".TrimStart()
+                : "The new reply was cut off because it reached the length limit. The previous reply was kept.";
+            return;
         }
         else
         {
@@ -312,8 +354,11 @@ public sealed class ChatViewModel
 
             // Use a fresh timeout so that stopping the stream doesn't cancel persistence.
             using var saveTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            var saved = await _api.AppendAsync(session.Id, Messages.Count,
-                "assistant", CurrentResponse, partial, saveTimeout.Token);
+            var saved = previous is null
+                ? await _api.AppendAsync(session.Id, Messages.Count,
+                    "assistant", CurrentResponse, partial, saveTimeout.Token)
+                : await _api.ReplaceReplyAsync(session.Id, previous.CreatedAt,
+                    CurrentResponse, partial, saveTimeout.Token);
             Messages.Add(saved);
             CurrentResponse = "";
         }

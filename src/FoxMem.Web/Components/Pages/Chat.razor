@@ -153,6 +153,11 @@
                         }
                     </div>
                     <button class="chat-copy" type="button" @onclick="() => CopyAsync(message.Content)">Copy</button>
+                    @if (index == ViewModel.Messages.Count - 1 && ViewModel.CanRegenerate)
+                    {
+                        <button class="chat-copy" type="button" title="Replace this reply with a new one"
+                                @onclick="RegenerateAsync">Regenerate</button>
+                    }
                 </article>
             }
             @if (ViewModel.IsGenerating || !string.IsNullOrEmpty(ViewModel.CurrentResponse))
@@ -283,6 +288,14 @@
     {
         RequestScroll(force: true);
         await ViewModel.RetryAsync(RenderStreamAsync);
+        RequestScroll();
+    }
+
+    private async Task RegenerateAsync()
+    {
+        CancelActions();
+        RequestScroll(force: true);
+        await ViewModel.RegenerateAsync(RenderStreamAsync);
         RequestScroll();
     }
 

@@ -59,6 +59,41 @@ public sealed class SqliteChatSessionStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task ReplacesOnlyTheLastReplyThatTheCallerHasSeen()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var store = new SqliteChatSessionStore(ConnectionString);
+        var chat = await store.CreateAsync("owner", "model", ct);
+        async Task<ChatMessage> AddAsync(int count, string role, string content) =>
+            (await store.AppendAsync("owner", chat.Id, count, role, content, false, ct)).Message!;
+        async Task<ChatAppendStatus> ReplaceAsync(string user, DateTimeOffset previous, string content) =>
+            (await store.ReplaceReplyAsync(user, chat.Id, previous, content, true, ct)).Status;
+
+        var question = await AddAsync(0, "user", "First question");
+        Assert.Equal(ChatAppendStatus.Conflict, await ReplaceAsync("owner", question.CreatedAt, "not a reply"));
+        var first = await AddAsync(1, "assistant", "First reply");
+        await AddAsync(2, "user", "Second question");
+        Assert.Equal(ChatAppendStatus.Conflict, await ReplaceAsync("owner", first.CreatedAt, "reply is not last"));
+        var second = await AddAsync(3, "assistant", "Second reply");
+        Assert.Equal(ChatAppendStatus.Conflict, await ReplaceAsync("owner", first.CreatedAt, "wrong reply"));
+        Assert.Equal(ChatAppendStatus.NotFound, await ReplaceAsync("other", second.CreatedAt, "not mine"));
+
+        var before = (await store.GetAsync("owner", chat.Id, ct))!;
+        Assert.Equal(["First question", "First reply", "Second question", "Second reply"],
+            before.Messages.Select(m => m.Content));
+        // A conflict leaves the chat's position in the list alone too.
+        Assert.Equal(second.CreatedAt, before.Session.UpdatedAt);
+
+        Assert.Equal(ChatAppendStatus.Added, await ReplaceAsync("owner", second.CreatedAt, "Better reply"));
+        Assert.Equal(ChatAppendStatus.Conflict, await ReplaceAsync("owner", second.CreatedAt, "stale"));
+        var after = (await store.GetAsync("owner", chat.Id, ct))!;
+        Assert.Equal(before.Messages.Take(3), after.Messages.Take(3));
+        Assert.Equal((4, "Better reply", true),
+            (after.Messages[3].Sequence, after.Messages[3].Content, after.Messages[3].IsPartial));
+        Assert.Equal(4, after.Messages.Count);
+    }
+
+    [Fact]
     public async Task RenameAndDeleteDoNotChangeLongTermMemories()
     {
         var ct = TestContext.Current.CancellationToken;

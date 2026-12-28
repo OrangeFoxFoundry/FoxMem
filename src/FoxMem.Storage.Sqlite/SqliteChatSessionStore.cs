@@ -217,4 +217,42 @@ public sealed class SqliteChatSessionStore : IChatSessionStore
         transaction.Commit();
         return Task.FromResult(new ChatAppendResult(ChatAppendStatus.Added, message));
     }
+
+    public Task<ChatAppendResult> ReplaceReplyAsync(string userId, Guid id, DateTimeOffset previous,
+        string content, bool isPartial, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction(deferred: false);
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        var now = DateTimeOffset.UtcNow;
+        command.Parameters.AddWithValue("$user", userId);
+        command.Parameters.AddWithValue("$id", id.ToString());
+        command.Parameters.AddWithValue("$now", Timestamp(now));
+        command.CommandText = "UPDATE chat_sessions SET updated_at = $now WHERE user_id = $user AND id = $id;";
+        if (command.ExecuteNonQuery() == 0)
+        {
+            return Task.FromResult(new ChatAppendResult(ChatAppendStatus.NotFound));
+        }
+
+        // The time identifies the reply, so another tab cannot replace one that it has not shown.
+        command.CommandText = """
+            UPDATE chat_messages SET content = $content, created_at = $now, is_partial = $partial
+            WHERE user_id = $user AND session_id = $id AND role = 'assistant' AND created_at = $previous
+                AND sequence = (SELECT MAX(sequence) FROM chat_messages WHERE user_id = $user AND session_id = $id)
+            RETURNING sequence;
+            """;
+        command.Parameters.AddWithValue("$content", content);
+        command.Parameters.AddWithValue("$partial", isPartial ? 1 : 0);
+        command.Parameters.AddWithValue("$previous", Timestamp(previous));
+        if (command.ExecuteScalar() is not long sequence)
+        {
+            return Task.FromResult(new ChatAppendResult(ChatAppendStatus.Conflict));
+        }
+
+        transaction.Commit();
+        return Task.FromResult(new ChatAppendResult(ChatAppendStatus.Added,
+            new ChatMessage((int)sequence, "assistant", content, now, isPartial)));
+    }
 }

@@ -12,4 +12,10 @@ public interface IChatSessionStore
     Task<bool> DeleteAsync(string userId, Guid id, CancellationToken ct = default);
     Task<ChatAppendResult> AppendAsync(string userId, Guid id, int expectedCount,
         string role, string content, bool isPartial, CancellationToken ct = default);
+    /// <summary>
+    /// Replaces the last message, which must be the reply saved at <paramref name="previous"/>.
+    /// Otherwise it reports a conflict and changes nothing.
+    /// </summary>
+    Task<ChatAppendResult> ReplaceReplyAsync(string userId, Guid id, DateTimeOffset previous,
+        string content, bool isPartial, CancellationToken ct = default);
 }
