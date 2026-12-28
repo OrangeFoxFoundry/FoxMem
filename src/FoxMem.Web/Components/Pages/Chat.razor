@@ -130,6 +130,7 @@
             }
             @foreach (var (index, message) in ViewModel.Messages.Index())
             {
+                var isLastQuestion = message == ViewModel.LastQuestion;
                 @if (index > 0 && index == ViewModel.OmittedMessages)
                 {
                     <div class="chat-divider" role="separator">Messages above weren't sent with the latest reply</div>
@@ -143,7 +144,18 @@
                         }
                     </div>
                     <div class="chat-message-body">
-                        @if (message.Role == "user")
+                        @if (isLastQuestion && ViewModel.EditText is not null && !ViewModel.IsGenerating)
+                        {
+                            <textarea class="chat-draft" rows="3" maxlength="16000" aria-label="Edit message"
+                                      @ref="_edit" @bind="ViewModel.EditText" @bind:event="oninput"
+                                      @onkeydown="OnEditKeyAsync" disabled="@ViewModel.IsBusy"></textarea>
+                            <p class="chat-small">The new reply replaces this message and any reply below it.</p>
+                            <div class="chat-actions">
+                                <button type="button" class="chat-primary" disabled="@(!ViewModel.CanSendEdit)" @onclick="SendEditAsync">Send edit</button>
+                                <button type="button" class="foxmem-button" disabled="@ViewModel.IsBusy" @onclick="() => ViewModel.EditText = null">Cancel</button>
+                            </div>
+                        }
+                        else if (message.Role == "user")
                         {
                             <div class="chat-plain">@message.Content</div>
                         }
@@ -153,6 +165,16 @@
                         }
                     </div>
                     <button class="chat-copy" type="button" @onclick="() => CopyAsync(message.Content)">Copy</button>
+                    @if (isLastQuestion && ViewModel.CanEdit)
+                    {
+                        <button class="chat-copy" type="button" title="Change this message and get a new reply"
+                                @onclick="BeginEdit">Edit</button>
+                    }
+                    @if (index == ViewModel.Messages.Count - 1 && ViewModel.CanRegenerate)
+                    {
+                        <button class="chat-copy" type="button" title="Replace this reply with a new one"
+                                @onclick="RegenerateAsync">Regenerate</button>
+                    }
                 </article>
             }
             @if (ViewModel.IsGenerating || !string.IsNullOrEmpty(ViewModel.CurrentResponse))
@@ -176,7 +198,7 @@
         </div>
 
         <div class="chat-composer">
-            @if (ViewModel.HasUnansweredPrompt && !ViewModel.IsBusy)
+            @if (ViewModel.HasUnansweredPrompt && !ViewModel.IsBusy && ViewModel.EditText is null)
             {
                 <div class="chat-notice">
                     The last message has no saved reply.
@@ -186,7 +208,7 @@
             <textarea class="chat-draft" rows="3" maxlength="16000" aria-label="Message"
                       placeholder="Message FoxMem... (Shift+Enter for a new line)"
                       @ref="_draft" @bind="ViewModel.Draft" @bind:event="oninput" @onkeydown="OnDraftKeyAsync"
-                      disabled="@(ViewModel.IsBusy || ViewModel.HasUnansweredPrompt)"></textarea>
+                      disabled="@(ViewModel.IsBusy || ViewModel.HasUnansweredPrompt || ViewModel.EditText is not null)"></textarea>
             <div class="chat-composer-actions">
                 <div class="chat-memory-options">
                     <label title="Retrieve approved memories for this reply">
@@ -224,6 +246,8 @@
     private string? _copyStatus;
     private ElementReference _transcript;
     private ElementReference _draft;
+    private ElementReference _edit;
+    private bool _focusEdit;
     private IJSObjectReference? _module;
     private bool _scrollRequested;
     private bool _forceScroll;
@@ -286,6 +310,33 @@
         RequestScroll();
     }
 
+    private async Task RegenerateAsync()
+    {
+        CancelActions();
+        RequestScroll(force: true);
+        await ViewModel.RegenerateAsync(RenderStreamAsync);
+        RequestScroll();
+    }
+
+    private void BeginEdit()
+    {
+        CancelActions();
+        ViewModel.EditText = ViewModel.LastQuestion?.Content;
+        _focusEdit = true;
+    }
+
+    private async Task SendEditAsync()
+    {
+        CancelActions();
+        RequestScroll(force: true);
+        await ViewModel.SendEditAsync(RenderStreamAsync);
+        RequestScroll();
+    }
+
+    private Task OnEditKeyAsync(KeyboardEventArgs e) =>
+        e is { Key: "Enter", ShiftKey: false, IsComposing: false } && ViewModel.CanSendEdit
+            ? SendEditAsync() : Task.CompletedTask;
+
     private Task RenderStreamAsync()
     {
         if (_disposed) return Task.CompletedTask;
@@ -307,6 +358,12 @@
             {
                 _module = await JS.InvokeAsync<IJSObjectReference>("import", "./chat.js");
                 await _module.InvokeVoidAsync("suppressEnter", _draft);
+                await _module.InvokeVoidAsync("suppressEnter", _transcript);
+            }
+            if (_focusEdit)
+            {
+                _focusEdit = false;
+                await _edit.FocusAsync();
             }
             if (_scrollRequested && _module is not null)
             {
