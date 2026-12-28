@@ -7,7 +7,10 @@ Open [Chat](http://127.0.0.1:5001/chat) in the web interface. Conversations are 
 - The first message sets the title. You can rename a conversation, search by title or delete it.
 - **Stop** ends a reply early and saves what has arrived as a partial response.
 - If a message has no saved reply, select **Retry response** before sending another.
+- Select **Regenerate** under the last reply to replace it. The old reply is not sent to the model, and is deleted once the new one finishes. If you stop the new reply, or it fails, FoxMem keeps the old one. A reply cut off by the length limit only replaces one that was also partial.
+- Select **Edit** under your last message to change it and get a new reply. The original message and its reply are replaced under the same rules, and your new text stays in the editor if they are kept. To change a message that has no reply, edit it in the same way.
 - Messages can be up to 16,000 characters.
+- Replies can be up to 8,192 tokens, or less if the context fills first. Reasoning models think before they answer, and this counts towards the limit. The chat shows **Thinking...** but does not show or save the reasoning.
 - Replies show Markdown headings, lists, quotes, tables, dividers, bold, italic, inline code, code blocks and links. Images and HTML appear as plain text.
 - Only `http` and `https` links can be selected. They open in a new tab. Check the address first, as a link's text can differ from where it goes.
 - Your own messages appear exactly as you typed them.
@@ -21,17 +24,17 @@ Add models and set the default on **Models**. Set the context size and GPU layer
 ## Memory options
 
 - **Retrieve memories** adds up to five relevant approved memories to the request.
-- **Learn memories** lets FoxMem suggest memories from your message. Learning must also be enabled in the launcher. See [Reviewing candidates](Candidates.md).
+- **Learn memories** lets FoxMem suggest memories from your message. Learning must also be enabled in the launcher. See [Reviewing candidates](Candidates.md). Regenerating a complete reply does not learn from your message again. Editing a message can add new suggestions, and any from the original stay on **Candidates**.
 
 ## Long conversations
 
-When a conversation outgrows the model's context, FoxMem leaves out the oldest questions and replies. They stay saved, and the chat shows how many were not sent. They are not summarised.
+When a conversation outgrows the model's context, FoxMem leaves out the oldest questions and replies. They stay saved, and the chat shows how many were not sent. They are not summarised. FoxMem keeps a quarter of the context free for the reply, up to 8,192 tokens.
 
 This needs a `llama-server` that can count chat tokens. Without one, FoxMem sends the whole conversation and shows an error if it does not fit. Increase the context size in **Settings** or start a new chat.
 
 ## Limitations
 
-There are no attachments or tools. You cannot edit messages, regenerate a completed reply, branch a conversation or search message text.
+There are no attachments or tools. You cannot edit earlier messages, regenerate earlier replies, branch a conversation or search message text.
 
 ## API
 
@@ -60,5 +63,8 @@ With trimming on, the `X-FoxMem-Omitted-Messages` response header gives the numb
 | `PUT /api/chat-sessions/{id}/model` | `previous`, `model` |
 | `DELETE /api/chat-sessions/{id}` | |
 | `POST /api/chat-sessions/{id}/messages` | `expectedCount`, `role`, `content`, `isPartial` |
+| `PUT /api/chat-sessions/{id}/reply` | `previous`, `question`, `content`, `isPartial` |
 
 These routes only store conversations. Adding a message does not generate a reply. Messages must alternate between `user` and `assistant`. `expectedCount` is the number of messages already saved, and `previous` is the current model. If either is out of date, the API returns `409` and changes nothing.
+
+`PUT .../reply` replaces the last reply. Its `previous` is the `createdAt` of the last message, and the API also returns `409` if that is out of date. Set the optional `question` to replace the user message as well. It is required if that message has no reply yet. If the title came from the first message, it changes with it.

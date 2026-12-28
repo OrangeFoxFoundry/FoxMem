@@ -13,7 +13,7 @@ dotnet format whitespace --folder . --verify-no-changes
 ```
 
 - Keep `-p:EnableSourceLink=false`. The repository uses SHA-256 commit IDs, which Source Link rejects.
-- The Windows desktop launcher is not in `FoxMem.slnx`. After changing it, also run `dotnet build src/FoxMem.Desktop/FoxMem.Desktop.csproj --configuration Release -p:EnableSourceLink=false`.
+- The Windows desktop launcher is not in `FoxMem.slnx`. After changing it or `FoxMem.Launcher`, also run `dotnet build src/FoxMem.Desktop/FoxMem.Desktop.csproj --configuration Release -p:EnableSourceLink=false`.
 - `Start-FoxMem.ps1` builds and runs Debug. Use Release for checks so a running copy does not lock the output.
 - Tests must not need a model, a GPU or the network.
 - After changing `packaging/windows`, also run `python -m unittest discover packaging/windows`.
@@ -29,7 +29,8 @@ dotnet format whitespace --folder . --verify-no-changes
 | `FoxMem.ModelManagement` | Model library, downloads and the managed chat `llama-server` |
 | `FoxMem.Api` | HTTP API, background workers and dependency injection |
 | `FoxMem.Web` | Blazor interface. Reaches data through the API |
-| `FoxMem.Desktop` | Windows launcher. Downloads the embedding model during setup |
+| `FoxMem.Launcher` | Starts and stops the local services, with their logs and launcher settings. Not tied to Windows |
+| `FoxMem.Desktop` | Windows launcher window, updates and key storage. Downloads the embedding model during setup |
 | `benchmarks/FoxMem.Benchmark` | Measures memory quality with real models. See [the guide](docs/Benchmark.md) |
 
 The API and the web interface run as separate processes. A change to an API response usually needs a matching change in `FoxMem.Web`.
@@ -41,7 +42,7 @@ The API and the web interface run as separate processes. A change to an API resp
 | Port on 127.0.0.1 | Service |
 | --- | --- |
 | 5000 | API. `/health` needs no key |
-| 5001 | Web interface. Use `127.0.0.1`, as `localhost` is rejected |
+| 5001 | Web interface. Use `127.0.0.1`, as `localhost` is rejected. Everything except `/health` needs a [browser sign-in](docs/Windows.md#browser-sign-in). Start with `-NoBrowser` to print a link |
 | 8080 | Chat `llama-server`. The API starts it on demand, so nothing listens until a model loads |
 | 8081 | Embedding `llama-server` |
 

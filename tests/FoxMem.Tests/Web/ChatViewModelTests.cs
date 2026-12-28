@@ -97,6 +97,49 @@ public sealed class ChatViewModelTests
         Assert.Equal([false, true], api.SavedPartial);
     }
 
+    [Theory]
+    [InlineData("reasoning_content", true)]
+    [InlineData("reasoning", true)]
+    [InlineData("reasoning_content", false)]
+    public async Task ExplainsWhenThinkingUsesTheWholeReply(string field, bool stream)
+    {
+        var api = new StubApi { FinishReason = "length", Stream = stream, ReasoningField = field, Reply = "" };
+        var chat = await SendAsync(api);
+        Assert.Contains("while thinking", chat.Error);
+        Assert.False(chat.IsThinking);
+        Assert.Equal(["user"], api.SavedRoles);
+        Assert.Equal(8192, api.Requests.Single()["max_tokens"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task DoesNotBlameThinkingWhenThereWasNone()
+    {
+        var chat = await SendAsync(new StubApi { FinishReason = "length", Stream = true, Reply = "" });
+        Assert.Contains("length limit", chat.Error);
+        Assert.DoesNotContain("thinking", chat.Error);
+    }
+
+    [Fact]
+    public async Task ShowsThinkingOnlyUntilTheAnswerStartsAndNeverSavesIt()
+    {
+        var api = new StubApi { Stream = true, ReasoningField = "reasoning_content" };
+        var chat = Create(api);
+        await chat.InitializeAsync();
+        await chat.OpenAsync(Session.Id);
+        chat.Draft = "Hello";
+        var states = new List<bool>();
+        await chat.SendAsync(() =>
+        {
+            states.Add(chat.IsThinking);
+            return Task.CompletedTask;
+        });
+
+        Assert.Null(chat.Error);
+        Assert.Contains(true, states);
+        Assert.False(states[^1]);
+        Assert.Equal(["Hello", "Reply"], api.SavedContents);
+    }
+
     [Fact]
     public async Task LeavesACompleteReplyUnmarked()
     {
@@ -118,6 +161,239 @@ public sealed class ChatViewModelTests
         Assert.StartsWith(expected, chat.Error);
         Assert.DoesNotContain("upstream detail", chat.Error);
         Assert.Equal(["user"], api.SavedRoles);
+    }
+
+    [Theory]
+    [InlineData(false, "false")]
+    [InlineData(true, "true")]
+    public async Task RegeneratingReplacesTheReplyWithoutSendingTheOldOne(bool wasPartial, string learn)
+    {
+        var api = new StubApi { Stream = true, History = CreateHistory(wasPartial) };
+        var chat = await RegenerateAsync(api);
+
+        Assert.Null(chat.Error);
+        Assert.Null(chat.Status);
+        Assert.Equal(["Question", "Reply"], chat.Messages.Select(m => m.Content));
+        Assert.Equal(["Question", "Reply"], api.History.Select(m => m.Content));
+        Assert.Equal("My draft", chat.Draft);
+        AssertRequest(api.Requests.Single(), "small", "You are small,", "Question");
+        Assert.DoesNotContain("Old reply", api.Requests.Single().ToJsonString());
+        // A complete reply means the message was already used for learning.
+        Assert.Equal([learn], api.LearnHeaders);
+    }
+
+    [Theory]
+    [InlineData("stop", true, HttpStatusCode.OK, "The response could not be read")]
+    [InlineData("length", false, HttpStatusCode.OK, null)]
+    [InlineData("stop", false, HttpStatusCode.InternalServerError, "The API returned HTTP 500")]
+    public async Task KeepsTheOldReplyWhenTheNewOneIsUnfinished(
+        string finishReason, bool cutStream, HttpStatusCode code, string? error)
+    {
+        var api = new StubApi
+        {
+            Stream = true,
+            FinishReason = finishReason,
+            CutStream = cutStream,
+            ChatStatus = code,
+            History = CreateHistory(isPartial: false)
+        };
+        var chat = await RegenerateAsync(api);
+
+        AssertOldReplyKept(chat, api);
+        if (error is null)
+        {
+            Assert.Null(chat.Error);
+        }
+        else
+        {
+            Assert.StartsWith(error, chat.Error);
+        }
+    }
+
+    [Fact]
+    public async Task KeepsTheOldReplyWhenTheNewOneIsEmpty()
+    {
+        var api = new StubApi { Stream = true, Reply = "", History = CreateHistory(isPartial: false) };
+        var chat = await RegenerateAsync(api);
+        AssertOldReplyKept(chat, api);
+        Assert.Contains("no visible text", chat.Error);
+    }
+
+    [Fact]
+    public async Task StoppingARegeneratedReplyKeepsTheOldOne()
+    {
+        var api = new StubApi
+        {
+            Stream = true,
+            ReasoningField = "reasoning_content",
+            History = CreateHistory(isPartial: false)
+        };
+        var chat = Create(api);
+        await chat.InitializeAsync();
+        await chat.OpenAsync(Session.Id);
+        await chat.RegenerateAsync(() =>
+        {
+            if (chat.IsThinking)
+            {
+                chat.Stop();
+            }
+            return Task.CompletedTask;
+        });
+
+        AssertOldReplyKept(chat, api);
+        Assert.StartsWith("Response stopped.", chat.Status);
+        Assert.Null(chat.Error);
+        Assert.True(chat.CanRegenerate);
+    }
+
+    [Fact]
+    public async Task ACutOffReplyCanReplaceAPartialOne()
+    {
+        var api = new StubApi { Stream = true, FinishReason = "length", History = CreateHistory(isPartial: true) };
+        var chat = await RegenerateAsync(api);
+        Assert.Equal("Reply", chat.Messages[^1].Content);
+        Assert.True(chat.Messages[^1].IsPartial);
+        Assert.Contains("length limit", chat.Status);
+    }
+
+    [Fact]
+    public async Task ShowsTheOldReplyWhenAnotherTabChangedTheChat()
+    {
+        var api = new StubApi
+        {
+            Stream = true,
+            ReplaceStatus = HttpStatusCode.Conflict,
+            History = CreateHistory(isPartial: false)
+        };
+        var chat = await RegenerateAsync(api);
+        Assert.Contains("another tab", chat.Error);
+        Assert.Equal(["Question", "Old reply"], chat.Messages.Select(m => m.Content));
+        // The new text stays visible, marked as not saved, so that it can be copied.
+        Assert.Equal("Reply", chat.CurrentResponse);
+    }
+
+    [Fact]
+    public async Task OnlyASavedReplyCanBeRegenerated()
+    {
+        var api = new StubApi { History = CreateHistory(isPartial: false)[..1] };
+        var chat = await RegenerateAsync(api);
+        Assert.False(chat.CanRegenerate);
+        Assert.Empty(api.Requests);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task EditingReplacesTheMessageAndItsReply(bool hasReply)
+    {
+        var api = new StubApi { Stream = true, History = CreateHistory(isPartial: false)[..(hasReply ? 2 : 1)] };
+        var chat = await EditAsync(api);
+
+        Assert.Null(chat.Error);
+        Assert.Null(chat.EditText);
+        Assert.Equal(["Edited", "Reply"], chat.Messages.Select(m => m.Content));
+        Assert.Equal(["Edited", "Reply"], api.History.Select(m => m.Content));
+        AssertRequest(api.Requests.Single(), "small", "You are small,", "Edited");
+        Assert.DoesNotContain("Old reply", api.Requests.Single().ToJsonString());
+        Assert.DoesNotContain("Question", api.Requests.Single().ToJsonString());
+        // The edited text is new, so it can be used for learning.
+        Assert.Equal(["true"], api.LearnHeaders);
+    }
+
+    [Theory]
+    [InlineData("stop", true, "Reply")]
+    [InlineData("length", false, "Reply")]
+    [InlineData("stop", false, "")]
+    public async Task AnUnfinishedEditKeepsTheOriginalAndTheNewText(string finishReason, bool cutStream, string reply)
+    {
+        var api = new StubApi
+        {
+            Stream = true,
+            FinishReason = finishReason,
+            CutStream = cutStream,
+            Reply = reply,
+            History = CreateHistory(isPartial: false)
+        };
+        var chat = await EditAsync(api);
+
+        Assert.Equal(["Question", "Old reply"], chat.Messages.Select(m => m.Content));
+        Assert.Equal(0, api.Replacements);
+        Assert.Contains("Your original message and its reply were kept.", chat.Status);
+        Assert.Equal(" Edited ", chat.EditText);
+        Assert.True(chat.CanSendEdit);
+    }
+
+    [Fact]
+    public async Task AFailedEditOfAnUnansweredMessageKeepsTheOriginal()
+    {
+        var api = new StubApi
+        {
+            ChatStatus = HttpStatusCode.RequestEntityTooLarge,
+            History = CreateHistory(isPartial: false)[..1]
+        };
+        var chat = await EditAsync(api);
+        Assert.Equal(["Question"], chat.Messages.Select(m => m.Content));
+        Assert.StartsWith("The last message is too long", chat.Error);
+        Assert.Equal("Your original message was kept.", chat.Status);
+        Assert.Equal(" Edited ", chat.EditText);
+    }
+
+    [Fact]
+    public async Task EditingBlocksOtherRepliesUntilItEnds()
+    {
+        var api = new StubApi { History = CreateHistory(isPartial: false) };
+        var chat = Create(api);
+        await chat.InitializeAsync();
+        await chat.OpenAsync(Session.Id);
+        chat.Draft = "Next";
+        Assert.True(chat.CanEdit && chat.CanSend && chat.CanRegenerate);
+
+        // Sending an unchanged or empty message would only regenerate the reply or fail.
+        foreach (var text in new[] { "Question", " Question ", " ", new string('x', 16001) })
+        {
+            chat.EditText = text;
+            Assert.False(chat.CanSendEdit || chat.CanSend || chat.CanRegenerate);
+            await chat.SendEditAsync(() => Task.CompletedTask);
+        }
+
+        Assert.Empty(api.Requests);
+        await chat.OpenAsync(Session.Id);
+        Assert.Null(chat.EditText);
+    }
+
+    private static async Task<ChatViewModel> EditAsync(StubApi api)
+    {
+        var chat = Create(api);
+        await chat.InitializeAsync();
+        await chat.OpenAsync(Session.Id);
+        chat.EditText = " Edited ";
+        await chat.SendEditAsync(() => Task.CompletedTask);
+        return chat;
+    }
+
+    private static ChatMessageDto[] CreateHistory(bool isPartial) =>
+    [
+        new(1, "user", "Question", DateTimeOffset.UnixEpoch, false),
+        new(2, "assistant", "Old reply", DateTimeOffset.UnixEpoch.AddTicks(1234567), isPartial)
+    ];
+
+    private static void AssertOldReplyKept(ChatViewModel chat, StubApi api)
+    {
+        Assert.Equal(["Question", "Old reply"], chat.Messages.Select(m => m.Content));
+        Assert.Equal("Old reply", api.History[^1].Content);
+        Assert.Contains("previous reply was kept", chat.Status);
+        Assert.Empty(chat.CurrentResponse);
+        Assert.Equal(0, api.Replacements);
+    }
+
+    private static async Task<ChatViewModel> RegenerateAsync(StubApi api)
+    {
+        var chat = Create(api);
+        await chat.InitializeAsync();
+        await chat.OpenAsync(Session.Id);
+        chat.Draft = "My draft";
+        await chat.RegenerateAsync(() => Task.CompletedTask);
+        return chat;
     }
 
     private static async Task<ChatViewModel> SendAsync(StubApi api)
@@ -155,14 +431,40 @@ public sealed class ChatViewModelTests
         public string ErrorType { get; init; } = "";
         public string FinishReason { get; init; } = "stop";
         public bool Stream { get; init; }
+        public string Reply { get; init; } = "Reply";
+        public string? ReasoningField { get; init; }
         public int Omitted { get; init; }
+        public bool CutStream { get; init; }
+        public HttpStatusCode ReplaceStatus { get; init; } = HttpStatusCode.OK;
+        public ChatMessageDto[] History { get; set; } = [];
+        public int Replacements { get; private set; }
+        public List<string> LearnHeaders { get; } = [];
         public List<bool> SavedPartial { get; } = [];
         public int ModelChanges { get; private set; }
         public List<JsonNode> Requests { get; } = [];
         public List<string> SavedRoles { get; } = [];
+        public List<string> SavedContents { get; } = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
+            if (request.Method == HttpMethod.Put && request.RequestUri!.AbsolutePath.EndsWith("/reply"))
+            {
+                Replacements++;
+                var sent = (await request.Content!.ReadFromJsonAsync<JsonNode>(ct))!;
+                Assert.Equal(History[^1].CreatedAt, sent["previous"]!.GetValue<DateTimeOffset>());
+                if (ReplaceStatus != HttpStatusCode.OK)
+                {
+                    return new HttpResponseMessage(ReplaceStatus);
+                }
+
+                var question = History.Last(m => m.Role == "user");
+                var saved = new ChatMessageDto(question.Sequence + 1, "assistant", sent["content"]!.GetValue<string>(),
+                    DateTimeOffset.UnixEpoch.AddDays(1), sent["isPartial"]!.GetValue<bool>());
+                question = question with { Content = sent["question"]?.GetValue<string>() ?? question.Content };
+                History = [.. History.Where(m => m.Sequence < question.Sequence), question, saved];
+                return new HttpResponseMessage { Content = JsonContent.Create(saved) };
+            }
+
             if (request.Method == HttpMethod.Put)
             {
                 ModelChanges++;
@@ -175,11 +477,13 @@ public sealed class ChatViewModelTests
                 if (request.RequestUri!.AbsolutePath == "/v1/chat/completions")
                 {
                     Requests.Add(sent);
+                    LearnHeaders.Add(request.Headers.GetValues("X-FoxMem-Learn").Single());
                     return CreateReply();
                 }
 
                 var role = sent["role"]!.GetValue<string>();
                 SavedRoles.Add(role);
+                SavedContents.Add(sent["content"]!.GetValue<string>());
                 SavedPartial.Add(sent["isPartial"]!.GetValue<bool>());
                 return new HttpResponseMessage
                 {
@@ -194,7 +498,7 @@ public sealed class ChatViewModelTests
                     Loading == null ? null : new ModelLoad(Loading, DateTimeOffset.UnixEpoch), null, ""),
                 "/v1/models" => new ChatModelList([new("small"), new("large", "Large-Q4.gguf")]),
                 "/api/chat-sessions" => new[] { Session },
-                _ => new ChatSessionDetailDto(Session, [])
+                _ => new ChatSessionDetailDto(Session, History)
             };
             var code = request.RequestUri.AbsolutePath == "/api/models" ? StatusCode : HttpStatusCode.OK;
             return new HttpResponseMessage(code) { Content = JsonContent.Create(body, body.GetType()) };
@@ -208,17 +512,21 @@ public sealed class ChatViewModelTests
                 return new HttpResponseMessage(ChatStatus) { Content = JsonContent.Create(error) };
             }
 
-            var reply = new
+            var message = new JsonObject { ["content"] = Reply };
+            if (ReasoningField is not null)
             {
-                choices = new[] { new { message = new { content = "Reply" }, finish_reason = FinishReason } }
-            };
+                message[ReasoningField] = "Private thoughts";
+            }
+            var reply = new { choices = new[] { new { message, finish_reason = FinishReason } } };
             var response = new HttpResponseMessage { Content = JsonContent.Create(reply) };
             if (Stream)
             {
-                response.Content = new StringContent(
-                    "data: {\"choices\":[{\"delta\":{\"content\":\"Reply\"}}]}\n\n" +
+                var thinking = ReasoningField is null ? "" :
+                    "data: {\"choices\":[{\"delta\":{\"" + ReasoningField + "\":\"Private thoughts\"}}]}\n\n";
+                response.Content = new StringContent(thinking +
+                    "data: {\"choices\":[{\"delta\":{\"content\":\"" + Reply + "\"}}]}\n\n" + (CutStream ? "" :
                     "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"" + FinishReason + "\"}]}\n\n" +
-                    "data: [DONE]\n\n", System.Text.Encoding.UTF8, "text/event-stream");
+                    "data: [DONE]\n\n"), System.Text.Encoding.UTF8, "text/event-stream");
             }
             if (Omitted > 0)
             {

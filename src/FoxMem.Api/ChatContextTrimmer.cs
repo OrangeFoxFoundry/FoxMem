@@ -6,7 +6,8 @@ namespace FoxMem.Api;
 /// <summary>Leaves out the oldest exchanges when a conversation does not fit the model's context.</summary>
 internal static class ChatContextTrimmer
 {
-    private const int MaxReplyTokens = 2048;
+    // Matches the limit that the web interface sends. It covers a reasoning model's thinking as well as its answer.
+    private const int MaxReplyTokens = 8192;
 
     /// <summary>
     /// Removes messages from the request and returns how many, or null when the newest message cannot fit by itself.

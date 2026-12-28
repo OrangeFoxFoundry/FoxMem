@@ -17,6 +17,13 @@ if (string.IsNullOrWhiteSpace(apiKey) || apiKey.Length < 32)
     throw new InvalidOperationException("Set FoxMemWeb__ApiKey to your existing FoxMem API key.");
 }
 
+var launcherKey = builder.Configuration["FoxMemWeb:LauncherKey"];
+
+if (string.IsNullOrWhiteSpace(launcherKey) || launcherKey.Length < 32)
+{
+    throw new InvalidOperationException("Start FoxMem with its launcher, which sets FoxMemWeb__LauncherKey.");
+}
+
 void AddApiClient<TClient>(TimeSpan timeout) where TClient : class
 {
     builder.Services.AddHttpClient<TClient>(client =>
@@ -68,6 +75,9 @@ app.Use(async (context, next) =>
 
     await next(context);
 });
+
+// This must stay ahead of everything that serves pages, files or Blazor's live connection.
+app.Use(new BrowserSignIn(launcherKey, TimeProvider.System).HandleAsync);
 
 app.UseAntiforgery();
 
