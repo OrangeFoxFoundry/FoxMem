@@ -1,0 +1,119 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using FoxMem.Core.Models;
+
+namespace FoxMem.Providers;
+
+/// <summary>
+/// The user's API keys and switches for online models. These are files outside the database, so backups never contain
+/// a key and restoring one cannot turn a provider on. The launcher saves keys and the API reads them.
+/// </summary>
+public sealed class OnlineAccess
+{
+    private readonly string _folder;
+    private readonly Func<byte[], byte[]> _encrypt;
+    private readonly Func<byte[], byte[]> _decrypt;
+    private readonly Lock _lock = new();
+
+    public OnlineAccess(string folder) : this(folder, EncryptForWindowsAccount, DecryptForWindowsAccount)
+    {
+    }
+
+    internal OnlineAccess(string folder, Func<byte[], byte[]> encrypt, Func<byte[], byte[]> decrypt)
+    {
+        _folder = folder;
+        _encrypt = encrypt;
+        _decrypt = decrypt;
+    }
+
+    public static string DefaultFolder { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FoxMem", "Online");
+
+    private string SettingsPath => Path.Combine(_folder, "settings.json");
+
+    /// <summary>Whether chats may be sent to this provider.</summary>
+    public bool IsReady(OnlineProvider provider) => IsOn(provider) && GetKey(provider) is not null;
+
+    /// <summary>Returns null if there is no key, or if this account cannot read it.</summary>
+    public string? GetKey(OnlineProvider provider)
+    {
+        try
+        {
+            var key = Encoding.Unicode.GetString(_decrypt(Convert.FromHexString(File.ReadAllText(KeyPath(provider)).Trim())));
+            return IsPlausible(key) ? key : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException
+            or FormatException or PlatformNotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    public void SaveKey(OnlineProvider provider, string key)
+    {
+        key = key.Trim();
+        if (!IsPlausible(key))
+        {
+            throw new InvalidDataException("That doesn't look like an API key. Paste the whole key and try again.");
+        }
+
+        Write(KeyPath(provider), Convert.ToHexString(_encrypt(Encoding.Unicode.GetBytes(key))));
+    }
+
+    public void RemoveKey(OnlineProvider provider)
+    {
+        if (Directory.Exists(_folder))
+        {
+            File.Delete(KeyPath(provider));
+        }
+    }
+
+    public bool IsOn(OnlineProvider provider) => ReadSettings().On.Contains(provider.Id);
+
+    public void SetOn(OnlineProvider provider, bool isOn)
+    {
+        lock (_lock)
+        {
+            var others = ReadSettings().On.Where(id => id != provider.Id);
+            Write(SettingsPath, JsonSerializer.Serialize(new Settings(isOn ? [.. others, provider.Id] : [.. others])));
+        }
+    }
+
+    // This also keeps out line breaks, which are not allowed in a request header.
+    private static bool IsPlausible(string key) =>
+        key.Length is >= 20 and <= 512 && key.All(c => c is > ' ' and <= '~');
+
+    private string KeyPath(OnlineProvider provider) => Path.Combine(_folder, provider.Id + "-key.dpapi");
+
+    private Settings ReadSettings()
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<Settings>(File.ReadAllText(SettingsPath)) is { On: not null } settings
+                ? settings : new Settings([]);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            // Damaged settings must never leave a provider on.
+            return new Settings([]);
+        }
+    }
+
+    private void Write(string path, string text)
+    {
+        Directory.CreateDirectory(_folder);
+        File.WriteAllText(path + ".tmp", text);
+        File.Move(path + ".tmp", path, true);
+    }
+
+    private static byte[] EncryptForWindowsAccount(byte[] data) => OperatingSystem.IsWindows()
+        ? ProtectedData.Protect(data, null, DataProtectionScope.CurrentUser)
+        : throw new PlatformNotSupportedException("Online models are only available on Windows.");
+
+    private static byte[] DecryptForWindowsAccount(byte[] data) => OperatingSystem.IsWindows()
+        ? ProtectedData.Unprotect(data, null, DataProtectionScope.CurrentUser)
+        : throw new PlatformNotSupportedException("Online models are only available on Windows.");
+
+    private sealed record Settings(string[] On);
+}

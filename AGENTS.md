@@ -24,7 +24,7 @@ dotnet format whitespace --folder . --verify-no-changes
 | --- | --- |
 | `FoxMem.Core` | Models and interfaces. References no other project |
 | `FoxMem.Application` | Memory extraction, retrieval, reranking and resolution |
-| `FoxMem.Providers` | OpenAI-compatible chat and embedding clients |
+| `FoxMem.Providers` | OpenAI-compatible chat and embedding clients, and the keys and switches for online models |
 | `FoxMem.Storage.Sqlite` | Memories, chat sessions, full-text search, vectors and backups |
 | `FoxMem.ModelManagement` | Model library, downloads and the managed chat `llama-server` |
 | `FoxMem.Api` | HTTP API, background workers and dependency injection |

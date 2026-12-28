@@ -1,9 +1,12 @@
 using System.Net;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using FoxMem.Api.Endpoints;
 using FoxMem.Application.Memory;
 using FoxMem.Core.Models;
+using FoxMem.Providers;
 using FoxMem.Providers.Abstractions;
+using FoxMem.Tests.Providers;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -11,6 +14,7 @@ namespace FoxMem.Tests.Integration;
 
 public sealed class OnlineChatTests
 {
+    private const string Key = "sk-test-not-a-real-key-0123456789";
     private const string Reply = """{"choices":[{"finish_reason":"stop","message":{"content":"Online reply"}}]}""";
 
     [Theory]
@@ -20,8 +24,8 @@ public sealed class OnlineChatTests
     {
         var ct = TestContext.Current.CancellationToken;
         using var factory = new FoxMemApiFactory(managed: managed);
-        var chosen = new StubOnlineProvider("openai");
-        var other = new StubOnlineProvider("anthropic");
+        var chosen = new StubOnlineProvider(OnlineProvider.OpenAi);
+        var other = new StubOnlineProvider(OnlineProvider.Anthropic);
         using var client = CreateClient(factory, chosen, other);
         using var saved = await client.PostAsJsonAsync("/api/memories",
             new { content = "Prefers walnut desks", type = "semantic", subject = "desk" }, ct);
@@ -50,7 +54,7 @@ public sealed class OnlineChatTests
     public async Task RefusesOnlineModelsWithoutPermissionOrAProvider(string model, string? header)
     {
         using var factory = new FoxMemApiFactory();
-        var online = new StubOnlineProvider("openai");
+        var online = new StubOnlineProvider(OnlineProvider.OpenAi);
         using var client = CreateClient(factory, online);
         using var response = await SendAsync(client, model, header);
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
@@ -63,7 +67,10 @@ public sealed class OnlineChatTests
     {
         using var factory = new FoxMemApiFactory();
         using var client = factory.CreateAuthenticatedClient();
-        Assert.Empty(factory.Services.GetServices<IOnlineChatProvider>());
+        // The launcher asks for the keys of these providers, so the two lists must match.
+        Assert.Equal(OnlineProvider.Available,
+            factory.Services.GetServices<IOnlineChatProvider>().Select(p => p.Provider));
+        Assert.Equal("[]", await client.GetStringAsync("/api/online", TestContext.Current.CancellationToken));
         using var response = await SendAsync(client, "online:openai/model", "true");
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.Equal(0, factory.Provider.ChatCalls);
@@ -73,7 +80,7 @@ public sealed class OnlineChatTests
     public async Task LocalModelsWithASimilarNameStayLocal()
     {
         using var factory = new FoxMemApiFactory();
-        var online = new StubOnlineProvider("openai");
+        var online = new StubOnlineProvider(OnlineProvider.OpenAi);
         using var client = CreateClient(factory, online);
         using var response = await SendAsync(client, "openai/gpt-oss-20b", "true");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -104,10 +111,141 @@ public sealed class OnlineChatTests
         Assert.Null(OnlineModel.Parse(null));
     }
 
-    private static HttpClient CreateClient(FoxMemApiFactory factory, params IOnlineChatProvider[] providers)
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task RefusesAProviderThatIsOffOrHasNoKey(bool isOn, bool hasKey)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var factory = new FoxMemApiFactory();
+        var access = CreateAccess(factory);
+        access.SetOn(OnlineProvider.OpenAi, isOn);
+        if (!hasKey)
+        {
+            access.RemoveKey(OnlineProvider.OpenAi);
+        }
+
+        var online = new StubOnlineProvider(OnlineProvider.OpenAi);
+        using var client = CreateClient(factory, access, online);
+        using var response = await SendAsync(client, "online:openai/model", "true");
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Empty(online.Requests);
+
+        var listed = await client.GetFromJsonAsync<JsonElement>("/api/online/models", ct);
+        Assert.Empty(listed.GetProperty("models").EnumerateArray());
+        Assert.Empty(listed.GetProperty("failed").EnumerateArray());
+        Assert.Equal(0, online.ModelLists);
+    }
+
+    [Fact]
+    public async Task TurningAProviderOnNeedsAKeyAndTheKeyIsNeverReturned()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var factory = new FoxMemApiFactory();
+        var access = CreateAccess(factory);
+        access.SetOn(OnlineProvider.OpenAi, false);
+        access.RemoveKey(OnlineProvider.OpenAi);
+        using var client = CreateClient(factory, access, new StubOnlineProvider(OnlineProvider.OpenAi));
+
+        using var refused = await client.PutAsJsonAsync("/api/online/openai", new OnlineSwitch(true), ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+        Assert.False(access.IsOn(OnlineProvider.OpenAi));
+
+        access.SaveKey(OnlineProvider.OpenAi, Key);
+        using var accepted = await client.PutAsJsonAsync("/api/online/openai", new OnlineSwitch(true), ct);
+        accepted.EnsureSuccessStatusCode();
+        var text = await client.GetStringAsync("/api/online", ct);
+        Assert.Equal([new OnlineProviderStatus("openai", "OpenAI", HasKey: true, On: true)],
+            JsonSerializer.Deserialize<OnlineProviderStatus[]>(text, JsonSerializerOptions.Web)!);
+        Assert.DoesNotContain(Key, text);
+
+        using var unknown = await client.PutAsJsonAsync("/api/online/anthropic", new OnlineSwitch(true), ct);
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+    }
+
+    [Fact]
+    public async Task ListsModelsFromProvidersThatWorkAndNamesTheRest()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var factory = new FoxMemApiFactory();
+        using var client = CreateClient(factory, new StubOnlineProvider(OnlineProvider.OpenAi),
+            new StubOnlineProvider(OnlineProvider.Anthropic) { FailModels = true });
+        var listed = await client.GetStringAsync("/api/online/models", ct);
+        Assert.Equal("""{"models":[{"id":"online:openai/model","name":"Model"}],"failed":["Anthropic"]}""", listed);
+
+        // Other apps use this list, and they cannot use online models.
+        Assert.DoesNotContain("online:", await client.GetStringAsync("/v1/models", ct));
+    }
+
+    [Theory]
+    [InlineData("local", "online:openai/a", true)]
+    [InlineData("online:openai/a", "online:anthropic/b", true)]
+    [InlineData("openai/gpt-oss-20b", "online:openai/a", true)]
+    [InlineData("online:openai/a", "online:openai/b", false)]
+    [InlineData("online:openai/a", "local", false)]
+    [InlineData("local", "other", false)]
+    public async Task AChatCannotMoveToANewProviderWithoutConfirming(string from, string to, bool needsConfirming)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var factory = new FoxMemApiFactory();
+        using var client = factory.CreateAuthenticatedClient();
+        using var created = await client.PostAsJsonAsync("/api/chat-sessions", new { model = from }, ct);
+        var path = $"/api/chat-sessions/{(await created.Content.ReadFromJsonAsync<ChatSession>(ct))!.Id}";
+
+        using var first = await client.PutAsJsonAsync(path + "/model", new { previous = from, model = to }, ct);
+        Assert.Equal(needsConfirming ? HttpStatusCode.PreconditionRequired : HttpStatusCode.NoContent, first.StatusCode);
+        if (!needsConfirming)
+        {
+            return;
+        }
+
+        // Claiming that the chat already uses the provider must not avoid the question.
+        using var wrong = await client.PutAsJsonAsync(path + "/model", new { previous = to + "x", model = to }, ct);
+        Assert.Equal(HttpStatusCode.Conflict, wrong.StatusCode);
+        Assert.Equal(from, (await client.GetFromJsonAsync<ChatSessionDetail>(path, ct))!.Session.Model);
+
+        using var confirmed = await client.PutAsJsonAsync(path + "/model",
+            new { previous = from, model = to, confirmOnline = true }, ct);
+        Assert.Equal(HttpStatusCode.NoContent, confirmed.StatusCode);
+    }
+
+    [Fact]
+    public async Task ComparingAMemoryInAnOnlineChatNeverLoadsAModelOrGoesOnline()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var factory = new FoxMemApiFactory(managed: true);
+        var online = new StubOnlineProvider(OnlineProvider.OpenAi);
+        using var client = CreateClient(factory, online);
+        using var response = await client.PostAsJsonAsync("/api/memories/compare",
+            new { model = "online:openai/model", content = "Rear axle nut is 88 Nm" }, ct);
+        // Trying to load a model would fail in this test and return a different code.
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Empty(online.Requests);
+    }
+
+    /// <summary>Every provider is on and has a key.</summary>
+    private static OnlineAccess CreateAccess(FoxMemApiFactory factory)
+    {
+        var access = OnlineAccessTests.CreateWithoutEncryption(
+            Path.Combine(Path.GetDirectoryName(factory.DatabasePath)!, "online"));
+        foreach (var provider in new[] { OnlineProvider.OpenAi, OnlineProvider.Anthropic })
+        {
+            access.SaveKey(provider, Key);
+            access.SetOn(provider, true);
+        }
+
+        return access;
+    }
+
+    private static HttpClient CreateClient(FoxMemApiFactory factory, params IOnlineChatProvider[] providers) =>
+        CreateClient(factory, CreateAccess(factory), providers);
+
+    private static HttpClient CreateClient(FoxMemApiFactory factory, OnlineAccess access,
+        params IOnlineChatProvider[] providers)
     {
         var client = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
+            services.AddSingleton(access);
             foreach (var provider in providers)
             {
                 services.AddSingleton(provider);
@@ -130,10 +268,19 @@ public sealed class OnlineChatTests
         return await client.SendAsync(request, TestContext.Current.CancellationToken);
     }
 
-    private sealed class StubOnlineProvider(string id) : IOnlineChatProvider
+    private sealed class StubOnlineProvider(OnlineProvider provider) : IOnlineChatProvider
     {
-        public string Id => id;
+        public OnlineProvider Provider => provider;
+        public bool FailModels { get; init; }
+        public int ModelLists { get; private set; }
         public List<JsonObject> Requests { get; } = [];
+
+        public Task<IReadOnlyList<OnlineModelName>> GetModelsAsync(CancellationToken cancellationToken = default)
+        {
+            ModelLists++;
+            return FailModels ? throw new HttpRequestException("Refused")
+                : Task.FromResult<IReadOnlyList<OnlineModelName>>([new("model", "Model")]);
+        }
 
         public Task<HttpResponseMessage> ChatAsync(JsonObject request, CancellationToken cancellationToken = default)
         {

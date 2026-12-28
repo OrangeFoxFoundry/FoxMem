@@ -1,6 +1,8 @@
 using FoxMem.ModelManagement;
 using System.Text.Json.Nodes;
 using FoxMem.Application.Memory;
+using FoxMem.Core.Models;
+using FoxMem.Providers;
 using FoxMem.Providers.Abstractions;
 using Microsoft.AspNetCore.Http.Features;
 using FoxMem.Api.BackgroundServices;
@@ -79,6 +81,7 @@ public static class GatewayEndpoints
         MemoryContextBuilder memoryBuilder,
         ILlmProvider provider,
         IEnumerable<IOnlineChatProvider> onlineProviders,
+        OnlineAccess onlineAccess,
         MemoryLearningQueue learningQueue,
         HttpContext context,
         ILoggerFactory loggerFactory,
@@ -94,7 +97,7 @@ public static class GatewayEndpoints
         var model = GetString(request["model"]);
         if (OnlineModel.Parse(model) is { } online)
         {
-            await ChatOnlineAsync(request, online, onlineProviders, context);
+            await ChatOnlineAsync(request, online, onlineProviders, onlineAccess, context);
 
             return;
         }
@@ -193,13 +196,14 @@ public static class GatewayEndpoints
     /// Sends a chat to an online provider that the user turned on. Memories are not added and nothing is learned.
     /// </summary>
     private static async Task ChatOnlineAsync(JsonObject request, OnlineModel model,
-        IEnumerable<IOnlineChatProvider> providers, HttpContext context)
+        IEnumerable<IOnlineChatProvider> providers, OnlineAccess access, HttpContext context)
     {
         // Only FoxMem's own chat sends this, after telling the user. Other apps must not spend their money unnoticed.
         var isAllowed = string.Equals(context.Request.Headers["X-FoxMem-Online"].ToString(), "true",
             StringComparison.OrdinalIgnoreCase);
         if (!isAllowed || model.Name.Length == 0 ||
-            providers.FirstOrDefault(p => p.Id == model.Provider) is not { } provider)
+            providers.FirstOrDefault(p => p.Provider.Id == model.Provider) is not { } provider ||
+            !access.IsReady(provider.Provider))
         {
             await WriteErrorAsync(context, 403, "This online model is not available.");
 

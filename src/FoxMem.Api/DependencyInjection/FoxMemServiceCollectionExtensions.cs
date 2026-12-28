@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using FoxMem.Api.BackgroundServices;
 using FoxMem.Application.Memory;
 using FoxMem.Core.Abstractions;
+using FoxMem.Providers;
 using FoxMem.Providers.Abstractions;
 using FoxMem.Providers.OpenAI;
 using FoxMem.Storage.Sqlite;
@@ -57,6 +58,7 @@ public static class FoxMemServiceCollectionExtensions
     public static IServiceCollection AddFoxMemProviders(this IServiceCollection services, IConfiguration configuration)
     {
         RegisterChatProvider(services, configuration);
+        services.AddSingleton(new OnlineAccess(configuration["FoxMem:Online:Folder"] ?? OnlineAccess.DefaultFolder));
 
         var embeddingSection = configuration.GetSection("FoxMem:Embeddings");
 

@@ -155,9 +155,18 @@ public static class MemoryResolutionEndpoints
 
         try
         {
+            var runtime = services.GetService<ModelRuntime>();
+            var isOnline = OnlineModel.Parse(request.Model) is not null;
             // The caller may stop waiting, but its next chat message needs the same model. Let the load finish.
-            using var lease = services.GetService<ModelRuntime>() is { } runtime
-                ? await runtime.AcquireAsync(request.Model, lifetime.ApplicationStopping) : null;
+            // An online chat does not need a local model, so only use one that is already loaded.
+            using var lease = runtime is null ? null
+                : isOnline ? await runtime.TryAcquireLoadedAsync(cancellationToken)
+                : await runtime.AcquireAsync(request.Model, lifetime.ApplicationStopping);
+
+            if (isOnline && runtime is not null && lease is null)
+            {
+                return Results.NotFound(new { error = "No local model is loaded." });
+            }
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(30));
