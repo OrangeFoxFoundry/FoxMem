@@ -26,6 +26,26 @@ Add models and set the default on **Models**. Set the context size and GPU layer
 - **Retrieve memories** adds up to five relevant approved memories to the request.
 - **Learn memories** lets FoxMem suggest memories from your message. Learning must also be enabled in the launcher. See [Reviewing candidates](Candidates.md). Regenerating a complete reply does not learn from your message again. Editing a message can add new suggestions, and any from the original stay on **Candidates**.
 
+## Asking FoxMem to remember something
+
+Start a message or sentence with a phrase such as "please remember that..." or "save this: ...". FoxMem shows the exact text and asks **Save this as a memory?** before you get a reply.
+
+- **Save** adds the memory straight away, without a candidate to review.
+- **Edit** changes the text first. FoxMem can't tell when a detail is missing, so add anything the memory needs to make sense later, such as which motorcycle a torque figure is for.
+- **Cancel** saves nothing.
+
+FoxMem copies your words and never rewrites them, so numbers and units stay as you typed them. "Save this" by itself offers your previous message, not the model's reply. A memory saved this way can be up to 1,000 characters.
+
+With local models running, the chat model looks for related and conflicting memories, and you can save without waiting for it. Its advice can be wrong. If it can't check, FoxMem lists up to three search results as **Possibly related**. Saving never changes an existing memory. If the same text is already saved, FoxMem says so.
+
+This works even if **Learn memories** is off. If it is on, FoxMem doesn't suggest candidates from that message as well.
+
+If your message asks for nothing else, FoxMem writes a short reply itself, labelled **FoxMem**, so there is no wait and it is always right. The label changes to **Assistant** when you leave the chat. FoxMem decides this from the message being a single sentence, or a list after "save this:". Select **Regenerate** if you wanted a reply from the model.
+
+Otherwise the model replies to the rest of your message. It is told whether the memory was saved, but it can still get this wrong. Trust the **Saved as a memory** or **Not saved as a memory** label under your message, which stays until you leave the chat, or check **Memories**. If you leave before choosing, nothing is saved. Open the chat again and select **Retry response** to be asked again.
+
+FoxMem looks for set phrases in English, so it can miss a request or ask when you didn't mean it. You can also select **Add memory** on [Memories](http://127.0.0.1:5001/memories).
+
 ## Long conversations
 
 When a conversation outgrows the model's context, FoxMem leaves out the oldest questions and replies. They stay saved, and the chat shows how many were not sent. They are not summarised. FoxMem keeps a quarter of the context free for the reply, up to 8,192 tokens.

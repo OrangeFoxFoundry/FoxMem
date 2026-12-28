@@ -8,6 +8,8 @@ Select **Suggest new memories from chat** in the Windows launcher, or start `Sta
 
 After a reply, the chat model checks your message in the background. It can suggest up to five candidates. FoxMem skips messages over 4,000 characters and those with terms such as "password" or "API key". This is not a complete check for private information, so read each candidate before approving it.
 
+When you ask FoxMem to remember something, it asks you in the chat instead and doesn't suggest candidates from that message. See [Asking FoxMem to remember something](Chat.md#asking-foxmem-to-remember-something).
+
 ## Review
 
 1. Select **Refresh** and choose a candidate. The page shows the proposed memory and the words it came from.
@@ -26,6 +28,10 @@ FoxMem will not approve a candidate that has the same subject or text as an exis
 
 To use the new information, edit the existing memory and reject the candidate. You can also delete the existing memory, then approve the candidate.
 
+## Adding a memory
+
+Open [Memories](http://127.0.0.1:5001/memories) and select **Add memory**. Only the text is required. FoxMem won't add the same text twice, but this form doesn't check for similar or conflicting memories.
+
 ## Correcting a memory
 
 Open [Memories](http://127.0.0.1:5001/memories) and select **Details** next to the memory.
@@ -39,4 +45,4 @@ Keyword search uses the change straight away. With local models running, FoxMem 
 
 Deleting a memory does not change your chats or the candidate it came from, so the words can still appear there. FoxMem may suggest the memory again if you mention it in chat.
 
-You can also use the API with your FoxMem API key. `DELETE /api/memories/{id}` removes a memory. `PUT /api/memories/{id}` replaces the whole memory, so include every field you want to keep.
+You can also use the API with your FoxMem API key. `POST /api/memories/similar` takes the `content` of a new memory and returns any with the same text and up to three similar ones. `POST /api/memories/compare` also takes a `model` and compares the text using the chat model. Neither saves anything. `DELETE /api/memories/{id}` removes a memory. `PUT /api/memories/{id}` replaces the whole memory, so include every field you want to keep.

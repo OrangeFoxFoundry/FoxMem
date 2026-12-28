@@ -1,7 +1,9 @@
 using System.Text.Json;
+using FoxMem.Api.Contracts;
 using FoxMem.Application.Memory;
 using FoxMem.Core.Abstractions;
 using FoxMem.Core.Models;
+using FoxMem.ModelManagement;
 
 namespace FoxMem.Api.Endpoints;
 
@@ -14,6 +16,8 @@ public static class MemoryResolutionEndpoints
         app.MapPost("/api/memory-candidates/{id:guid}/resolve", ResolveAsync);
 
         app.MapGet("/api/memory-candidates/{id:guid}/resolution", GetResolutionAsync);
+
+        app.MapPost("/api/memories/compare", CompareAsync);
 
         return app;
     }
@@ -91,15 +95,7 @@ public static class MemoryResolutionEndpoints
                 title: "Memory resolution timed out.",
                 statusCode: StatusCodes.Status504GatewayTimeout);
         }
-        catch (Exception exception) when (exception is
-                HttpRequestException or
-                JsonException or
-                InvalidDataException or
-                IOException or
-                InvalidOperationException or
-                KeyNotFoundException or
-                FormatException or
-                OverflowException)
+        catch (Exception exception) when (IsExpected(exception))
         {
             logger.LogWarning(
                 "Memory resolution failed for {CandidateId}: {ExceptionType}.",
@@ -140,5 +136,77 @@ public static class MemoryResolutionEndpoints
             persisted = true
         });
     }
-}
 
+    /// <summary>
+    /// Compares the text of a memory that is not saved yet with existing memories. Nothing is stored.
+    /// </summary>
+    private static async Task<IResult> CompareAsync(
+        SimilarMemoriesRequest request,
+        MemoryResolutionService service,
+        IServiceProvider services,
+        IHostApplicationLifetime lifetime,
+        ILogger<MemoryResolutionService> logger,
+        CancellationToken cancellationToken)
+    {
+        if (request.Validate() is { Count: > 0 } errors)
+        {
+            return Results.ValidationProblem(errors);
+        }
+
+        try
+        {
+            // The caller may stop waiting, but its next chat message needs the same model. Let the load finish.
+            using var lease = services.GetService<ModelRuntime>() is { } runtime
+                ? await runtime.AcquireAsync(request.Model, lifetime.ApplicationStopping) : null;
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(30));
+
+            var content = request.Content!.Trim();
+            var report = await service.ResolveAsync(new StoredMemoryCandidate(
+                Id: Guid.NewGuid(),
+                UserId: UserId,
+                Subject: "",
+                Content: content,
+                Type: "semantic",
+                Tags: [],
+                Evidence: content,
+                Importance: 0.5,
+                Status: CandidateStatus.Pending,
+                CreatedAt: DateTimeOffset.UtcNow), timeout.Token);
+
+            return Results.Ok(new
+            {
+                comparisonLimitReached = report.ComparisonLimitReached,
+                comparisons = report.Comparisons
+            });
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning("Comparing a new memory timed out.");
+
+            return Results.Problem(
+                title: "Memory comparison timed out.",
+                statusCode: StatusCodes.Status504GatewayTimeout);
+        }
+        catch (Exception exception) when (IsExpected(exception))
+        {
+            logger.LogWarning("Comparing a new memory failed: {ExceptionType}.", exception.GetType().Name);
+
+            return Results.Problem(title: "Memory comparison failed.", statusCode: StatusCodes.Status502BadGateway);
+        }
+    }
+
+    private static bool IsExpected(Exception exception) => exception is
+        HttpRequestException or
+        JsonException or
+        InvalidDataException or
+        IOException or
+        InvalidOperationException or
+        KeyNotFoundException or
+        FormatException or
+        OverflowException or
+        TimeoutException or
+        UnauthorizedAccessException or
+        System.ComponentModel.Win32Exception;
+}

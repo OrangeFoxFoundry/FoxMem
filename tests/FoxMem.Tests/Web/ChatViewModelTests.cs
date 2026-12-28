@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json.Nodes;
+using FoxMem.Core.Models;
 using FoxMem.ModelManagement;
 using FoxMem.Web.Contracts;
 using FoxMem.Web.Services;
@@ -361,12 +362,276 @@ public sealed class ChatViewModelTests
         Assert.Null(chat.EditText);
     }
 
-    private static async Task<ChatViewModel> EditAsync(StubApi api)
+    private const string OnlyRequest = "Please remember that the rear nut is 88 Nm";
+    private const string Request = OnlyRequest + "\nWhat is chain slack?";
+    private const string Asked = "the rear nut is 88 Nm";
+
+    [Fact]
+    public async Task ARequestWaitsForSaveAndTellsTheModel()
+    {
+        var api = new StubApi();
+        var chat = await SendAsync(api, Request);
+
+        Assert.Equal(Asked, chat.Proposal!.Text);
+        Assert.Single(chat.Sessions);
+        Assert.Empty(api.Requests);
+        Assert.Empty(api.SavedMemories);
+        Assert.False(chat.IsBusy || chat.CanSend || chat.CanEdit || chat.CanRegenerate);
+
+        await chat.SaveProposalAsync(() => Task.CompletedTask);
+
+        Assert.Null(chat.Error);
+        Assert.Null(chat.Proposal);
+        var memory = Assert.Single(api.SavedMemories);
+        Assert.Equal(Asked, memory["content"]!.GetValue<string>());
+        Assert.Equal(Session.Id.ToString(), memory["sourceConversationId"]!.GetValue<string>());
+        Assert.Equal(Asked, chat.GetOutcome(chat.LastQuestion!)!.SavedText);
+        Assert.Contains("this memory is saved", GetSystemText(api.Requests.Single()));
+        // Learning is on, but would only suggest the same memory again.
+        Assert.Equal(["false"], api.LearnHeaders);
+
+        await chat.RegenerateAsync(() => Task.CompletedTask);
+        Assert.Null(chat.Proposal);
+        Assert.Contains("this memory is saved", GetSystemText(api.Requests[^1]));
+
+        chat.Draft = "What is chain slack?";
+        await chat.SendAsync(() => Task.CompletedTask);
+        Assert.DoesNotContain("this memory is saved", GetSystemText(api.Requests[^1]));
+        Assert.Contains("you cannot save them yourself", GetSystemText(api.Requests[^1]));
+        Assert.Equal("true", api.LearnHeaders[^1]);
+    }
+
+    [Fact]
+    public async Task CancellingSavesNothingAndTellsTheModel()
+    {
+        var api = new StubApi();
+        var chat = await SendAsync(api, Request);
+        await chat.DismissProposalAsync(() => Task.CompletedTask);
+
+        Assert.Empty(api.SavedMemories);
+        Assert.Null(chat.GetOutcome(chat.LastQuestion!)!.SavedText);
+        Assert.Contains("Nothing was saved", GetSystemText(api.Requests.Single()));
+        Assert.Equal(["false"], api.LearnHeaders);
+    }
+
+    [Theory]
+    [InlineData(true, false, "Saved as a memory.")]
+    [InlineData(false, false, "OK, I didn't save that.")]
+    [InlineData(false, true, "That was already saved as a memory.")]
+    public async Task FoxMemRepliesWhenThereIsNothingElseToAnswer(bool save, bool exists, string expected)
+    {
+        var existing = new MemoryDto(Guid.NewGuid(), null, Asked, "semantic", DateTimeOffset.UnixEpoch, null);
+        var api = new StubApi { Similar = new(exists ? existing : null, [], false) };
+        var chat = await SendAsync(api, OnlyRequest);
+        await (save ? chat.SaveProposalAsync(() => Task.CompletedTask)
+            : chat.DismissProposalAsync(() => Task.CompletedTask));
+
+        Assert.Null(chat.Error);
+        Assert.Empty(api.Requests);
+        Assert.Equal(save ? 1 : 0, api.SavedMemories.Count);
+        Assert.Equal([OnlyRequest, expected], api.History.Select(m => m.Content));
+        Assert.Equal(expected, chat.Messages[^1].Content);
+        Assert.True(chat.IsOwnReply(chat.Messages[^1]));
+        Assert.Equal(save || exists, chat.GetOutcome(chat.LastQuestion!)!.SavedText is not null);
+
+        // The model can still be asked, and its reply must not look like FoxMem's.
+        await chat.RegenerateAsync(() => Task.CompletedTask);
+        Assert.Single(api.Requests);
+        Assert.Equal("Reply", chat.Messages[^1].Content);
+        Assert.False(chat.IsOwnReply(chat.Messages[^1]));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.OK)]
+    [InlineData(HttpStatusCode.Conflict)]
+    public async Task FoxMemRepliesToAnEditedRequest(HttpStatusCode code)
+    {
+        var api = new StubApi { ReplaceStatus = code, History = CreateHistory(isPartial: false) };
+        var chat = await EditAsync(api, OnlyRequest);
+        await chat.SaveProposalAsync(() => Task.CompletedTask);
+
+        Assert.Single(api.SavedMemories);
+        Assert.Empty(api.Requests);
+        if (code == HttpStatusCode.OK)
+        {
+            Assert.Null(chat.EditText);
+            Assert.Equal([OnlyRequest, "Saved as a memory."], chat.Messages.Select(m => m.Content));
+            Assert.Equal(Asked, chat.GetOutcome(chat.LastQuestion!)!.SavedText);
+        }
+        else
+        {
+            Assert.Equal(["Question", "Old reply"], chat.Messages.Select(m => m.Content));
+            Assert.Contains("another tab", chat.Error);
+            Assert.Equal("The memory was saved.", chat.Status);
+            Assert.Null(chat.GetOutcome(chat.LastQuestion!));
+        }
+    }
+
+    [Fact]
+    public async Task ChangedTextIsCheckedAndShownBeforeSaving()
+    {
+        var api = new StubApi();
+        var chat = await SendAsync(api, Request);
+        chat.Proposal!.EditText = " the CB500X's rear nut is 88 Nm ";
+        await chat.SaveProposalAsync(() => Task.CompletedTask);
+        Assert.Empty(api.SavedMemories);
+
+        await chat.ApplyProposalEditAsync(() => Task.CompletedTask);
+        Assert.Equal("the CB500X's rear nut is 88 Nm", chat.Proposal.Text);
+        Assert.Equal([Asked, chat.Proposal.Text], api.SimilarChecks);
+        await chat.SaveProposalAsync(() => Task.CompletedTask);
+        Assert.Equal("the CB500X's rear nut is 88 Nm", api.SavedMemories.Single()["content"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData(true, "Question")]
+    [InlineData(false, "")]
+    public async Task SaveThisOffersTheUsersPreviousMessage(bool hasHistory, string expected)
+    {
+        var api = new StubApi { History = hasHistory ? CreateHistory(isPartial: false) : [] };
+        var chat = await SendAsync(api, "Save this");
+        Assert.Equal(expected, chat.Proposal!.Text);
+        Assert.Equal(hasHistory, chat.Proposal.CanSave);
+        Assert.Equal(hasHistory ? null : "", chat.Proposal.EditText);
+    }
+
+    [Fact]
+    public async Task LongTextMustBeShortenedByTheUser()
+    {
+        var chat = await SendAsync(new StubApi(), "Remember this: " + new string('x', 1001));
+        Assert.True(chat.Proposal!.IsTooLong);
+        Assert.False(chat.Proposal.CanSave);
+        Assert.Equal(1001, chat.Proposal.Text.Length);
+    }
+
+    [Fact]
+    public async Task ASavedMemoryIsNotSavedTwice()
+    {
+        var existing = new MemoryDto(Guid.NewGuid(), null, Asked, "semantic", DateTimeOffset.UnixEpoch, null);
+        var api = new StubApi { Similar = new(existing, [], false) };
+        var chat = await SendAsync(api, Request);
+        Assert.False(chat.Proposal!.CanSave);
+        Assert.Equal(0, api.Comparisons);
+
+        await chat.DismissProposalAsync(() => Task.CompletedTask);
+        Assert.Empty(api.SavedMemories);
+        Assert.Contains("this memory is saved", GetSystemText(api.Requests.Single()));
+    }
+
+    [Fact]
+    public async Task ShowsOnlyWhatTheModelSaysIsRelated()
+    {
+        var checking = new TaskCompletionSource();
+        var listed = new MemoryDto(Guid.NewGuid(), null, "Has a lathe", "semantic", DateTimeOffset.UnixEpoch, null);
+        var api = new StubApi
+        {
+            CompareGate = checking.Task,
+            Similar = new(null, [listed], false),
+            Comparison = new([
+                new(listed.Id, listed.Content, MemoryRelationship.Unrelated),
+                new(Guid.NewGuid(), "The rear nut is 98 Nm", MemoryRelationship.Conflict)
+            ], false)
+        };
+        var chat = await SendAsync(api, Request);
+        Assert.Equal(ConflictCheck.Running, chat.Proposal!.Check);
+        Assert.Empty(chat.Proposal.Similar);
+        Assert.True(chat.Proposal.CanSave);
+        checking.SetResult();
+        await chat.Proposal.Comparison;
+
+        Assert.Equal(ConflictCheck.Done, chat.Proposal.Check);
+        Assert.Equal("The rear nut is 98 Nm", Assert.Single(chat.Proposal.Similar).Content);
+        Assert.True(chat.Proposal.CanSave);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound, ConflictCheck.NotAvailable)]
+    [InlineData(HttpStatusCode.BadGateway, ConflictCheck.Failed)]
+    public async Task SavingWorksWithoutTheConflictCheck(HttpStatusCode code, ConflictCheck expected)
+    {
+        var found = new MemoryDto(Guid.NewGuid(), null, "Has a lathe", "semantic", DateTimeOffset.UnixEpoch, null);
+        var api = new StubApi { CompareStatus = code, Similar = new(null, [found], false) };
+        var chat = await SendAsync(api, Request);
+        await chat.Proposal!.Comparison;
+        Assert.Equal(expected, chat.Proposal.Check);
+        Assert.Equal("Has a lathe", Assert.Single(chat.Proposal.Similar).Content);
+        await chat.SaveProposalAsync(() => Task.CompletedTask);
+        Assert.Single(api.SavedMemories);
+    }
+
+    [Fact]
+    public async Task AFailedSaveKeepsAskingAndSendsNothing()
+    {
+        var api = new StubApi { MemoryStatus = HttpStatusCode.InternalServerError };
+        var chat = await SendAsync(api, Request);
+        await chat.SaveProposalAsync(() => Task.CompletedTask);
+
+        Assert.Equal("The memory was not saved. Try again.", chat.Proposal!.Error);
+        Assert.Null(chat.GetOutcome(chat.LastQuestion!));
+        Assert.Empty(api.Requests);
+    }
+
+    [Fact]
+    public async Task ReopeningTheChatAsksAgain()
+    {
+        var api = new StubApi();
+        var chat = await SendAsync(api, Request);
+        await chat.OpenAsync(Session.Id);
+        Assert.Null(chat.Proposal);
+        Assert.True(chat.HasUnansweredPrompt);
+
+        await chat.RetryAsync(() => Task.CompletedTask);
+        Assert.Equal(Asked, chat.Proposal!.Text);
+        Assert.Empty(api.Requests);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EditingAMessageCanAskToo(bool cutStream)
+    {
+        var api = new StubApi { Stream = true, CutStream = cutStream, History = CreateHistory(isPartial: false) };
+        var chat = await EditAsync(api, Request);
+        Assert.Equal(Asked, chat.Proposal!.Text);
+        Assert.Equal("Question", chat.LastQuestion!.Content);
+        Assert.False(chat.CanSendEdit);
+
+        await chat.SaveProposalAsync(() => Task.CompletedTask);
+        Assert.Single(api.SavedMemories);
+        Assert.Contains("this memory is saved", GetSystemText(api.Requests.Single()));
+        if (cutStream)
+        {
+            Assert.Null(chat.GetOutcome(chat.LastQuestion!));
+            Assert.EndsWith("The memory was saved.", chat.Status);
+            Assert.Equal(Request, chat.EditText);
+        }
+        else
+        {
+            Assert.Equal(Request, chat.LastQuestion!.Content);
+            Assert.Equal(Asked, chat.GetOutcome(chat.LastQuestion)!.SavedText);
+        }
+    }
+
+    [Fact]
+    public async Task CancellingAnEditDropsTheQuestion()
+    {
+        var api = new StubApi { History = CreateHistory(isPartial: false) };
+        var chat = await EditAsync(api, Request);
+        chat.CancelEdit();
+        Assert.Null(chat.Proposal);
+        Assert.Null(chat.EditText);
+        Assert.True(chat.CanRegenerate);
+    }
+
+    private static string GetSystemText(JsonNode request) =>
+        request["messages"]![0]!["content"]!.GetValue<string>();
+
+    private static async Task<ChatViewModel> EditAsync(StubApi api, string text = " Edited ")
     {
         var chat = Create(api);
         await chat.InitializeAsync();
         await chat.OpenAsync(Session.Id);
-        chat.EditText = " Edited ";
+        chat.EditText = text;
         await chat.SendEditAsync(() => Task.CompletedTask);
         return chat;
     }
@@ -396,12 +661,12 @@ public sealed class ChatViewModelTests
         return chat;
     }
 
-    private static async Task<ChatViewModel> SendAsync(StubApi api)
+    private static async Task<ChatViewModel> SendAsync(StubApi api, string text = "Hello")
     {
         var chat = Create(api);
         await chat.InitializeAsync();
         await chat.OpenAsync(Session.Id);
-        chat.Draft = "Hello";
+        chat.Draft = text;
         await chat.SendAsync(() => Task.CompletedTask);
         return chat;
     }
@@ -419,7 +684,7 @@ public sealed class ChatViewModelTests
     private static ChatViewModel Create(StubApi api)
     {
         var client = new HttpClient(api) { BaseAddress = new Uri("http://127.0.0.1/") };
-        return new ChatViewModel(new ChatApiClient(client), new ModelApiClient(client));
+        return new ChatViewModel(new ChatApiClient(client), new ModelApiClient(client), new FoxMemApiClient(client));
     }
 
     private sealed class StubApi : HttpMessageHandler
@@ -438,6 +703,14 @@ public sealed class ChatViewModelTests
         public HttpStatusCode ReplaceStatus { get; init; } = HttpStatusCode.OK;
         public ChatMessageDto[] History { get; set; } = [];
         public int Replacements { get; private set; }
+        public SimilarMemoriesDto Similar { get; init; } = new(null, [], false);
+        public MemoryComparisonReport Comparison { get; init; } = new([], false);
+        public HttpStatusCode CompareStatus { get; init; } = HttpStatusCode.OK;
+        public HttpStatusCode MemoryStatus { get; init; } = HttpStatusCode.OK;
+        public Task CompareGate { get; init; } = Task.CompletedTask;
+        public int Comparisons { get; private set; }
+        public List<string> SimilarChecks { get; } = [];
+        public List<JsonNode> SavedMemories { get; } = [];
         public List<string> LearnHeaders { get; } = [];
         public List<bool> SavedPartial { get; } = [];
         public int ModelChanges { get; private set; }
@@ -481,15 +754,31 @@ public sealed class ChatViewModelTests
                     return CreateReply();
                 }
 
+                switch (request.RequestUri.AbsolutePath)
+                {
+                    case "/api/memories/similar":
+                        SimilarChecks.Add(sent["content"]!.GetValue<string>());
+                        return new HttpResponseMessage { Content = JsonContent.Create(Similar) };
+                    case "/api/memories/compare":
+                        Comparisons++;
+                        await CompareGate;
+                        return new HttpResponseMessage(CompareStatus) { Content = JsonContent.Create(Comparison) };
+                    case "/api/memories":
+                        if (MemoryStatus == HttpStatusCode.OK)
+                        {
+                            SavedMemories.Add(sent);
+                        }
+                        return new HttpResponseMessage(MemoryStatus) { Content = JsonContent.Create(sent) };
+                }
+
                 var role = sent["role"]!.GetValue<string>();
                 SavedRoles.Add(role);
                 SavedContents.Add(sent["content"]!.GetValue<string>());
                 SavedPartial.Add(sent["isPartial"]!.GetValue<bool>());
-                return new HttpResponseMessage
-                {
-                    Content = JsonContent.Create(new ChatMessageDto(SavedRoles.Count, role,
-                        sent["content"]!.GetValue<string>(), DateTimeOffset.UnixEpoch, false))
-                };
+                var message = new ChatMessageDto(History.Length + 1, role,
+                    sent["content"]!.GetValue<string>(), DateTimeOffset.UnixEpoch, sent["isPartial"]!.GetValue<bool>());
+                History = [.. History, message];
+                return new HttpResponseMessage { Content = JsonContent.Create(message) };
             }
 
             object body = request.RequestUri!.AbsolutePath switch

@@ -51,6 +51,36 @@ public sealed class MemoriesViewModelTests
     }
 
     [Fact]
+    public async Task AddingSavesOnceAndShowsTheMemory()
+    {
+        using var factory = new FoxMemApiFactory();
+        using var client = factory.CreateAuthenticatedClient();
+        await AddAsync(client);
+        var page = new MemoriesViewModel(new FoxMemApiClient(client));
+        await page.RefreshAsync(TestContext.Current.CancellationToken);
+
+        page.BeginAdd();
+        page.Draft!.Content = " Prefers tea. ";
+        await page.SaveAsync();
+        Assert.Equal("This memory is already saved.", page.ActionError);
+
+        page.Draft.Content = " Rear nut is 88 Nm ";
+        await page.RefreshAsync(TestContext.Current.CancellationToken);
+        Assert.True(page.IsAdding);
+        await page.SaveAsync();
+
+        Assert.Null(page.ActionError);
+        Assert.False(page.IsAdding);
+        Assert.Equal("Rear nut is 88 Nm", page.SelectedMemory!.Content);
+        var saved = Assert.Single(await GetMemoriesAsync(client), m => m.Content == "Rear nut is 88 Nm");
+        Assert.Equal(page.SelectedId, saved.Id);
+        Assert.NotEqual(Guid.Empty, saved.Id);
+        Assert.Null(saved.Subject);
+        Assert.Equal("semantic", saved.Type);
+        Assert.Equal(1, await CountMatchesAsync(client, "88"));
+    }
+
+    [Fact]
     public async Task DeletingNeedsConfirmationAndClearsSearch()
     {
         using var factory = new FoxMemApiFactory();

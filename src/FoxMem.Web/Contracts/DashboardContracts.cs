@@ -16,6 +16,13 @@ public sealed record MemoryDto(
     DateTimeOffset? CreatedAt = null,
     string? SourceConversationId = null);
 
+/// <summary>What FoxMem already holds that is close to a new memory.</summary>
+public sealed record SimilarMemoriesDto(MemoryDto? SameText, MemoryDto[] Similar, bool MentionsSecret);
+
+public sealed record MemoryComparisonDto(Guid MemoryId, string Content, MemoryRelationship Relationship);
+
+public sealed record MemoryComparisonReport(MemoryComparisonDto[] Comparisons, bool ComparisonLimitReached);
+
 public sealed record MemoryCandidateDto(
     Guid Id,
     string Subject,

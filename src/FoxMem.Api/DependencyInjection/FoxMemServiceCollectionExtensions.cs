@@ -12,7 +12,8 @@ namespace FoxMem.Api.DependencyInjection;
 
 public static class FoxMemServiceCollectionExtensions
 {
-    private const string ResolutionCandidates = "resolution-candidates";
+    /// <summary>The key of a memory search that never uses the chat model to rerank its results.</summary>
+    internal const string ResolutionCandidates = "resolution-candidates";
 
     public static IServiceCollection AddFoxMemStorage(this IServiceCollection services, string databasePath)
     {

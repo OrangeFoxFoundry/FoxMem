@@ -26,6 +26,7 @@ public sealed class MemoriesViewModel
     public Guid? SelectedId { get; private set; }
 
     public MemoryDraft? Draft { get; private set; }
+    public bool IsAdding => Draft is { IsNew: true };
     public bool ConfirmDelete { get; private set; }
     public bool IsSaving { get; private set; }
     public string? ActionError { get; private set; }
@@ -122,6 +123,19 @@ public sealed class MemoriesViewModel
         ClearAction();
     }
 
+    public void BeginAdd()
+    {
+        // Keep unsaved changes until they are saved or cancelled.
+        if (IsSaving || Draft is not null)
+        {
+            return;
+        }
+
+        SelectedId = null;
+        ClearAction();
+        Draft = new MemoryDraft();
+    }
+
     public void BeginEdit()
     {
         if (IsSaving || SelectedMemory is not { } memory)
@@ -154,7 +168,7 @@ public sealed class MemoriesViewModel
 
     public Task SaveAsync() => RunActionAsync(async () =>
     {
-        if (SelectedMemory is not { } memory || Draft is not { } draft)
+        if (Draft is not { } draft)
         {
             return;
         }
@@ -165,12 +179,39 @@ public sealed class MemoriesViewModel
             return;
         }
 
+        if (draft.IsNew)
+        {
+            await AddAsync(draft);
+            return;
+        }
+
+        if (SelectedMemory is not { } memory)
+        {
+            return;
+        }
+
         var updated = await _api.UpdateMemoryAsync(draft.ApplyTo(memory));
         Memories = Memories.Select(m => m.Id == updated.Id ? updated : m).ToArray();
         ClearMissingFilters();
         ClearAction();
         Notice = "Memory saved.";
     });
+
+    private async Task AddAsync(MemoryDraft draft)
+    {
+        var memory = draft.ApplyTo(new MemoryDto(Guid.Empty, null, "", "", DateTimeOffset.UtcNow, null));
+        if (Memories.Any(m => m.Content == memory.Content && !IsExpired(m)))
+        {
+            ActionError = "This memory is already saved.";
+            return;
+        }
+
+        var added = await _api.CreateMemoryAsync(memory);
+        Memories = [added, .. Memories];
+        ClearAction();
+        SelectedId = added.Id;
+        Notice = "Memory added.";
+    }
 
     public Task DeleteAsync() => RunActionAsync(async () =>
     {
@@ -266,7 +307,7 @@ public sealed class MemoriesViewModel
         {
             Memories = await _api.GetMemoriesAsync(cancellationToken);
 
-            if (SelectedMemory is null)
+            if (SelectedMemory is null && !IsAdding)
             {
                 SelectedId = null;
                 ClearAction();
@@ -320,6 +361,16 @@ public sealed class MemoriesViewModel
 /// <summary>The fields that can be edited on the Memories page.</summary>
 public sealed class MemoryDraft
 {
+    /// <summary>Starts a new memory.</summary>
+    public MemoryDraft()
+    {
+        IsNew = true;
+        Content = "";
+        Subject = "";
+        Type = "semantic";
+        Tags = "";
+    }
+
     public MemoryDraft(MemoryDto memory)
     {
         Content = memory.Content;
@@ -330,6 +381,7 @@ public sealed class MemoryDraft
         IsPinned = memory.IsPinned;
     }
 
+    public bool IsNew { get; }
     public string Content { get; set; }
     public string Subject { get; set; }
     public string Type { get; set; }

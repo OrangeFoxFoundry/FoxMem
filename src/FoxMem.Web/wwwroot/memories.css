@@ -5,6 +5,7 @@
     gap: 12px;
     align-items: end;
 }
+.memory-page-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .memory-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .memory-field > span { font-size: 12px; color: var(--muted); font-weight: 600; }
 .memory-field input, .memory-field select, .memory-field textarea {
