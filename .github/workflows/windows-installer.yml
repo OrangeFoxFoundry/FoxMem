@@ -36,7 +36,7 @@ jobs:
       - name: Select the installed SDK
         if: hashFiles('global.json') == ''
         run: dotnet new globaljson --sdk-version "${{ steps.dotnet.outputs.dotnet-version }}"
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Test FoxMem
