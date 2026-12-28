@@ -46,6 +46,7 @@ public sealed class FoxMemApiFactory : WebApplicationFactory<Program>
                 {
                     ["FoxMem:ApiKey"] = ApiKey,
                     ["FoxMem:DatabasePath"] = DatabasePath,
+                    ["FoxMem:Online:Folder"] = Path.Combine(_directory, "online"),
                     ["FoxMem:Models:Folder"] = Path.Combine(_directory, "models"),
                     ["FoxMem:Models:Server"] = _managed ? Path.Combine(_directory, "unused-server") : null,
 

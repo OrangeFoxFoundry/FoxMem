@@ -6,7 +6,7 @@ Open [Settings](http://127.0.0.1:5001/settings) and find **Backup**. You do not 
 
 Select **Save a backup**. Your browser downloads one file, such as `FoxMem backup 2026-12-27.foxmem`. Copy it to another drive or computer, because a backup on the same disk is lost if that disk fails.
 
-The file holds your chats, memories, suggestions and review decisions. It leaves out anything you have deleted, as well as your models, settings and API key. It is not encrypted, so anyone who has it can read your chats and memories.
+The file holds your chats, memories, suggestions and review decisions. It leaves out anything you have deleted, as well as your models, settings and API keys. Restoring a backup never turns on an online model. It is not encrypted, so anyone who has it can read your chats and memories.
 
 ## Restore a backup
 

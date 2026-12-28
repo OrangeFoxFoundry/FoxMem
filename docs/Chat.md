@@ -10,7 +10,7 @@ Open [Chat](http://127.0.0.1:5001/chat) in the web interface. Conversations are 
 - Select **Regenerate** under the last reply to replace it. The old reply is not sent to the model, and is deleted once the new one finishes. If you stop the new reply, or it fails, FoxMem keeps the old one. A reply cut off by the length limit only replaces one that was also partial.
 - Select **Edit** under your last message to change it and get a new reply. The original message and its reply are replaced under the same rules, and your new text stays in the editor if they are kept. To change a message that has no reply, edit it in the same way.
 - Messages can be up to 16,000 characters.
-- Replies can be up to 8,192 tokens, or less if the context fills first. Reasoning models think before they answer, and this counts towards the limit. The chat shows **Thinking...** but does not show or save the reasoning.
+- Replies from local models can be up to 8,192 tokens, or less if the context fills first. Reasoning models think before they answer, and this counts towards the limit. The chat shows **Thinking...** but does not show or save the reasoning.
 - Replies show Markdown headings, lists, quotes, tables, dividers, bold, italic, inline code, code blocks and links. Images and HTML appear as plain text.
 - Only `http` and `https` links can be selected. They open in a new tab. Check the address first, as a link's text can differ from where it goes.
 - Your own messages appear exactly as you typed them.
@@ -20,6 +20,30 @@ Open [Chat](http://127.0.0.1:5001/chat) in the web interface. Conversations are 
 Choose a model above the conversation, before or after it starts. The next message uses that model and sends the saved messages with it. With local models enabled, FoxMem loads the model when you send the message, which can take up to three minutes. Only one chat model runs at a time.
 
 Add models and set the default on **Models**. Set the context size and GPU layers in **Settings**. See [Choosing a chat model](Windows.md#choosing-a-chat-model).
+
+## Online models
+
+You can chat with Claude using your own Anthropic API key. It is off until you [add the key in the launcher](Windows.md#online-models) and turn on **Allow Anthropic models in chat** in **Settings**. FoxMem never picks an online model for you. The model list, the chat and each reply say **Online: Anthropic**.
+
+### What is sent
+
+- Each message sends the conversation so far to `api.anthropic.com`, with a short instruction from FoxMem. FoxMem doesn't connect to Anthropic through any other address.
+- FoxMem doesn't add your memories. If the chat started on a local model, earlier replies may already include details from them.
+- FoxMem asks before a chat with messages in it moves to an online provider. You can switch back to a local model or turn Anthropic off at any time, but you can't take back anything already sent.
+- Finding, suggesting and comparing memories stays on your computer. Online chats don't suggest memories. If you ask FoxMem to remember something, it only checks for conflicts if a local model is already loaded.
+
+Anthropic keeps what you send under its own rules. When this was written in December 2026, it said that Claude Opus 5.6 and Claude Fable 5.2 need messages to be kept for 30 days, that messages flagged by its safety systems can be kept for up to two years, and that it doesn't train on them without permission. Check [Anthropic's current policy](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention).
+
+### What it costs
+
+Anthropic charges your API account for each message. A Claude Pro plan doesn't cover this. Max, Ultra and Team plans [include some API credit](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers) that you have to claim. FoxMem can't see your balance, so check it on Anthropic's [Billing page](https://platform.claude.com/spending/billing). Set a spending limit in the [Claude Console](https://platform.claude.com) first, and check the [prices](https://platform.claude.com/docs/en/about-claude/pricing).
+
+- Each reply shows how many tokens it used. FoxMem doesn't work out the price.
+- Every message sends the earlier ones again, so long chats cost more. FoxMem sends up to 50,000 tokens at a time and leaves out the oldest messages past that. You can choose from 25,000 to 100,000 in **Settings**. This is an estimate, so Anthropic's count can differ.
+- A reply can use up to 25,000 tokens, including thinking.
+- If you stop a reply, or Claude refuses to finish one, you may still be charged. FoxMem can't show how much.
+
+If Claude refuses partway through, FoxMem discards the partial reply. It doesn't try another model for you. If a request fails, FoxMem doesn't repeat it until you select **Retry response**.
 
 ## Memory options
 
@@ -50,7 +74,9 @@ FoxMem looks for set phrases in English, so it can miss a request or ask when yo
 
 When a conversation outgrows the model's context, FoxMem leaves out the oldest questions and replies. They stay saved, and the chat shows how many were not sent. They are not summarised. FoxMem keeps a quarter of the context free for the reply, up to 8,192 tokens.
 
-This needs a `llama-server` that can count chat tokens. Without one, FoxMem sends the whole conversation and shows an error if it does not fit. Increase the context size in **Settings** or start a new chat.
+[Online models](#online-models) use the limit in **Settings** instead.
+
+With local models, this needs a `llama-server` that can count chat tokens. Without one, FoxMem sends the whole conversation and shows an error if it does not fit. Increase the context size in **Settings** or start a new chat.
 
 ## Limitations
 
@@ -62,7 +88,7 @@ The API listens on `http://127.0.0.1:5000`. Send the FoxMem API key as a bearer 
 
 ### Chat completions
 
-`GET /v1/models` lists the available models. `POST /v1/chat/completions` accepts OpenAI-compatible requests and adds relevant memories. It does not save a conversation. With local models enabled, `model` must be an ID from the list, and FoxMem loads that model if needed.
+`GET /v1/models` lists the available models. `POST /v1/chat/completions` accepts OpenAI-compatible requests and adds relevant memories. It does not save a conversation. With local models enabled, `model` must be an ID from the list, and FoxMem loads that model if needed. Online models are not in the list, and other apps can't use them.
 
 | Request header | Effect |
 | --- | --- |
@@ -80,12 +106,14 @@ With trimming on, the `X-FoxMem-Omitted-Messages` response header gives the numb
 | `POST /api/chat-sessions` | `model` |
 | `GET /api/chat-sessions/{id}` | |
 | `PUT /api/chat-sessions/{id}` | `title` |
-| `PUT /api/chat-sessions/{id}/model` | `previous`, `model` |
+| `PUT /api/chat-sessions/{id}/model` | `previous`, `model`, `confirmOnline` |
 | `DELETE /api/chat-sessions/{id}` | |
 | `POST /api/chat-sessions/{id}/messages` | `expectedCount`, `role`, `content`, `isPartial`, `model`, `tokens` |
 | `PUT /api/chat-sessions/{id}/reply` | `previous`, `question`, `content`, `isPartial`, `model`, `tokens` |
 
 These routes only store conversations. Adding a message does not generate a reply. Messages must alternate between `user` and `assistant`. `expectedCount` is the number of messages already saved, and `previous` is the current model. If either is out of date, the API returns `409` and changes nothing.
+
+Changing the model returns `428` if it would send the chat to a new online provider. Set `confirmOnline` to `true` once the user has agreed.
 
 For a reply, the optional `model` records which model wrote it. The optional `tokens` records what it used as `input`, `output` and, if known, `reasoning`, which is part of `output`. Replies saved by older versions have neither.
 

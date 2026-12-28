@@ -4,6 +4,7 @@ param(
     [switch]$SkipModels,
     [switch]$EnableLearning,
     [switch]$NoBrowser,
+    [switch]$SetAnthropicKey,
     [string]$LlamaServer = $env:FOXMEM_LLAMA_SERVER,
     [string]$ChatModel = $env:FOXMEM_CHAT_MODEL,
     [string]$EmbeddingModel = $env:FOXMEM_EMBEDDING_MODEL
@@ -65,6 +66,25 @@ function Get-LocalApiKey {
         ConvertFrom-SecureString |
         Set-Content -LiteralPath $keyPath -Encoding ASCII -NoNewline
     return $key
+}
+
+function Set-OnlineKey {
+    param([string]$Id, [string]$Name)
+
+    # The API reads the same file as the desktop launcher writes. See OnlineAccess.cs.
+    $secure = Read-Host "Paste your $Name API key, then press Enter" -AsSecureString
+    $key = [System.Net.NetworkCredential]::new('', $secure).Password.Trim()
+    if ($key -notmatch '^[!-~]{40,512}$') {
+        throw "That isn't a whole API key, so nothing was saved. Provider websites only show the full key once, when you create it. If you can't copy it now, create a new one."
+    }
+    $folder = Join-Path $env:LOCALAPPDATA 'FoxMem\Online'
+    $path = Join-Path $folder "$Id-key.dpapi"
+    New-Item -ItemType Directory -Path $folder -Force | Out-Null
+    ConvertTo-SecureString -String $key -AsPlainText -Force |
+        ConvertFrom-SecureString |
+        Set-Content -LiteralPath $path -Encoding ASCII -NoNewline
+    Write-Host "$Name key saved, encrypted for your Windows account. To remove it, delete $path"
+    Write-Host "Start FoxMem without -SetAnthropicKey, then turn on $Name in Settings."
 }
 
 function Resolve-ModelPath {
@@ -186,6 +206,11 @@ function Open-FoxMem {
         catch { Write-Warning 'Could not open your browser.' }
     }
     Write-Host "Open this link within five minutes. It works once: $link"
+}
+
+if ($SetAnthropicKey) {
+    Set-OnlineKey 'anthropic' 'Anthropic'
+    return
 }
 
 try {

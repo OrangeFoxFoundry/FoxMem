@@ -13,6 +13,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\FoxMem.Launcher\FoxMem.Launcher.csproj" />
+    <ProjectReference Include="..\FoxMem.Providers\FoxMem.Providers.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Velopack" Version="1.2.161" />

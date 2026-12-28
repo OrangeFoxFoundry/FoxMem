@@ -40,7 +40,8 @@ public static class ChatSessionEndpoints
         return session is null ? Results.NotFound() : Results.Ok(session);
     }
 
-    public sealed record ChangeModelRequest(string? Previous, string? Model);
+    /// <summary>ConfirmOnline means the user agreed to send this chat to the new model's provider.</summary>
+    public sealed record ChangeModelRequest(string? Previous, string? Model, bool ConfirmOnline = false);
 
     private static async Task<IResult> ChangeModelAsync(
         Guid id, ChangeModelRequest request, IChatSessionStore store, CancellationToken ct)
@@ -49,6 +50,13 @@ public static class ChatSessionEndpoints
             string.IsNullOrWhiteSpace(request.Previous) || request.Previous.Length > 512)
         {
             return Results.BadRequest();
+        }
+
+        // The store checks Previous, so a wrong value cannot get around this.
+        if (!request.ConfirmOnline && OnlineModel.FindNewRecipient(request.Previous, request.Model.Trim()) is not null)
+        {
+            return Results.Json(new { error = "Confirm that this chat may be sent to the online provider." },
+                statusCode: StatusCodes.Status428PreconditionRequired);
         }
 
         if (await store.ChangeModelAsync(UserId, id, request.Previous, request.Model.Trim(), ct))

@@ -82,6 +82,31 @@ public sealed class ModelRuntime : IDisposable
         }
     }
 
+    /// <summary>Uses the model that is already loaded. Returns null instead of loading one or waiting for it.</summary>
+    public async Task<IDisposable?> TryAcquireLoadedAsync(CancellationToken ct)
+    {
+        // A load holds the gate for up to a few minutes, but everything else releases it quickly.
+        if (!await _gate.WaitAsync(TimeSpan.FromSeconds(1), ct))
+        {
+            return null;
+        }
+
+        try
+        {
+            if (Active == null)
+            {
+                return null;
+            }
+
+            Interlocked.Increment(ref _requests);
+            return new Lease(this);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     private async Task LoadAsync(string id, ModelOptions options, CancellationToken ct)
     {
         var path = _library.Resolve(id);

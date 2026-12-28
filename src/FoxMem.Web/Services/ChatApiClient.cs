@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using FoxMem.Core.Models;
 using FoxMem.Web.Contracts;
 
 namespace FoxMem.Web.Services;
@@ -18,6 +19,8 @@ public sealed class ChatApiClient
     private const string SessionsPath = "api/chat-sessions";
     // Reasoning models think before they answer, and both count towards this. It still stops a model that loops.
     private const int MaxReplyTokens = 8192;
+    // The API writes the message of these errors itself, so it is safe to show.
+    private const string OnlineErrorType = "online_provider_error";
 
     public async Task<ChatSessionDto[]> ListAsync(CancellationToken ct = default) =>
         await ReadAsync<ChatSessionDto[]>(SessionsPath, ct);
@@ -31,9 +34,11 @@ public sealed class ChatApiClient
         return await ReadResponseAsync<ChatSessionDto>(response, ct);
     }
 
-    public async Task ChangeModelAsync(Guid id, string previous, string model)
+    /// <summary>Set confirmOnline once the user agrees that the chat may go to the new model's provider.</summary>
+    public async Task ChangeModelAsync(Guid id, string previous, string model, bool confirmOnline = false)
     {
-        using var response = await _httpClient.PutAsJsonAsync($"{SessionsPath}/{id}/model", new { previous, model });
+        using var response = await _httpClient.PutAsJsonAsync($"{SessionsPath}/{id}/model",
+            new { previous, model, confirmOnline });
         response.EnsureSuccessStatusCode();
     }
 
@@ -83,6 +88,10 @@ public sealed class ChatApiClient
             .DistinctBy(m => m.Id, StringComparer.Ordinal).ToArray();
     }
 
+    /// <summary>Lists the models of each online provider that the user turned on.</summary>
+    public Task<OnlineModelsDto> GetOnlineModelsAsync(CancellationToken ct = default) =>
+        ReadAsync<OnlineModelsDto>("api/online/models", ct);
+
     public async IAsyncEnumerable<ChatReplyChunk> StreamAsync(string model, string modelName,
         IReadOnlyList<ChatMessageDto> messages, bool retrieveMemory, bool learnMemory, MemoryOutcome? outcome = null,
         [EnumeratorCancellation] CancellationToken ct = default)
@@ -90,6 +99,7 @@ public sealed class ChatApiClient
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromMinutes(10));
         var token = timeout.Token;
+        var isOnline = OnlineModel.Parse(model) is not null;
         // Models do not reliably know their own name, and earlier replies may come from a different one.
         var identity = $"You are {modelName}, a language model used through FoxMem. " +
             "If the user asks which model you are, give this exact name, even if earlier replies gave another. " +
@@ -99,7 +109,7 @@ public sealed class ChatApiClient
             "Never say that you have saved something or will remember it, unless told below that FoxMem saved it.";
         if (outcome is not null)
         {
-            identity += "\n\n" + outcome.Describe();
+            identity += "\n\n" + outcome.Describe(includeText: !isOnline);
         }
         using var request = new HttpRequestMessage(HttpMethod.Post, "v1/chat/completions")
         {
@@ -112,21 +122,32 @@ public sealed class ChatApiClient
                 max_tokens = MaxReplyTokens
             })
         };
-        request.Headers.Add("X-FoxMem-Retrieve", retrieveMemory ? "true" : "false");
-        request.Headers.Add("X-FoxMem-Learn", learnMemory ? "true" : "false");
+        request.Headers.Add("X-FoxMem-Retrieve", retrieveMemory && !isOnline ? "true" : "false");
+        request.Headers.Add("X-FoxMem-Learn", learnMemory && !isOnline ? "true" : "false");
+        if (isOnline)
+        {
+            // The page shows that this chat is online. Without this header, the API refuses to send it.
+            request.Headers.Add("X-FoxMem-Online", "true");
+        }
         request.Headers.Add("X-FoxMem-Trim", "true");
         using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
         if (!response.IsSuccessStatusCode)
         {
             if (response.StatusCode == HttpStatusCode.RequestEntityTooLarge)
             {
-                throw new ChatContextException("The last message is too long for the model's context size. " +
+                throw new ChatReplyException("The last message is too long for the model's context size. " +
                     "Increase the context size on the Settings page and retry, or start a new chat.");
             }
-            if (response.StatusCode == HttpStatusCode.BadRequest && await IsContextErrorAsync(response, token))
+            var (errorType, errorMessage) = await ReadErrorAsync(response, token);
+            if (response.StatusCode == HttpStatusCode.BadRequest && errorType == "exceed_context_size_error")
             {
-                throw new ChatContextException("This conversation is too long for the model's context size. " +
+                throw new ChatReplyException("This conversation is too long for the model's context size. " +
                     "Increase the context size on the Settings page and retry, or start a new chat.");
+            }
+
+            if (isOnline && errorType == OnlineErrorType && errorMessage is not null)
+            {
+                throw new ChatReplyException(errorMessage);
             }
 
             // Do not expose arbitrary upstream error bodies in the UI.
@@ -188,8 +209,13 @@ public sealed class ChatApiClient
             {
                 throw new InvalidDataException("Invalid stream event.");
             }
-            if (root.TryGetProperty("error", out _))
+            if (root.TryGetProperty("error", out var error))
             {
+                if (isOnline && ReadError(error) is (OnlineErrorType, { } problem))
+                {
+                    throw new ChatReplyException(problem);
+                }
+
                 throw new InvalidDataException("The chat provider reported a streaming error.");
             }
             // This often arrives last, in an event without choices.
@@ -218,6 +244,13 @@ public sealed class ChatApiClient
                 {
                     yield return new ChatReplyChunk(content.GetString() ?? "");
                 }
+            }
+
+            if (isOnline && choice.TryGetProperty("finish_reason", out var end) &&
+                end.ValueKind == JsonValueKind.String && end.ValueEquals("content_filter"))
+            {
+                throw new ChatReplyException($"{modelName} declined to answer this, so FoxMem discarded the reply. " +
+                    "Edit your message or choose another model. You may still be charged for it.", discardReply: true);
             }
 
             if (ReachedLimit(choice))
@@ -265,21 +298,26 @@ public sealed class ChatApiClient
         item.ValueKind == JsonValueKind.Object && item.TryGetProperty(name, out var value) &&
         value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var count) && count >= 0 ? count : null;
 
-    private static async Task<bool> IsContextErrorAsync(HttpResponseMessage response, CancellationToken ct)
+    private static async Task<(string? Type, string? Message)> ReadErrorAsync(HttpResponseMessage response,
+        CancellationToken ct)
     {
         try
         {
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
             return json.RootElement.ValueKind == JsonValueKind.Object &&
-                json.RootElement.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.Object &&
-                error.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String &&
-                type.ValueEquals("exceed_context_size_error");
+                json.RootElement.TryGetProperty("error", out var error) ? ReadError(error) : default;
         }
         catch (JsonException)
         {
-            return false;
+            return default;
         }
     }
+
+    private static (string? Type, string? Message) ReadError(JsonElement error) =>
+        error.ValueKind == JsonValueKind.Object ? (ReadText(error, "type"), ReadText(error, "message")) : default;
+
+    private static string? ReadText(JsonElement item, string name) =>
+        item.TryGetProperty(name, out var text) && text.ValueKind == JsonValueKind.String ? text.GetString() : null;
 
     private async Task<T> ReadAsync<T>(string path, CancellationToken ct) where T : class =>
         await _httpClient.GetFromJsonAsync<T>(path, ct)

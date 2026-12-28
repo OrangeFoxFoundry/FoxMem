@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using FoxMem.Api.BackgroundServices;
 using FoxMem.Application.Memory;
 using FoxMem.Core.Abstractions;
+using FoxMem.Providers;
 using FoxMem.Providers.Abstractions;
 using FoxMem.Providers.OpenAI;
 using FoxMem.Storage.Sqlite;
@@ -57,6 +58,8 @@ public static class FoxMemServiceCollectionExtensions
     public static IServiceCollection AddFoxMemProviders(this IServiceCollection services, IConfiguration configuration)
     {
         RegisterChatProvider(services, configuration);
+        services.AddSingleton(new OnlineAccess(configuration["FoxMem:Online:Folder"] ?? OnlineAccess.DefaultFolder));
+        RegisterOnlineProviders(services);
 
         var embeddingSection = configuration.GetSection("FoxMem:Embeddings");
 
@@ -176,6 +179,27 @@ public static class FoxMemServiceCollectionExtensions
                 }
             })
             .ConfigurePrimaryHttpMessageHandler(CreateLocalHttpHandler);
+    }
+
+    private static void RegisterOnlineProviders(IServiceCollection services)
+    {
+        // Anthropic's package also reads keys, addresses and extra headers from these. FoxMem must only use its own.
+        foreach (var name in Environment.GetEnvironmentVariables().Keys.Cast<string>()
+            .Where(name => name.StartsWith("ANTHROPIC_", StringComparison.OrdinalIgnoreCase)).ToArray())
+        {
+            Environment.SetEnvironmentVariable(name, null);
+        }
+
+        services.AddSingleton<IOnlineChatProvider>(provider => new AnthropicChatProvider(
+            new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                UseCookies = false,
+                ConnectTimeout = TimeSpan.FromSeconds(30),
+                PooledConnectionLifetime = TimeSpan.FromMinutes(5)
+            },
+            provider.GetRequiredService<OnlineAccess>(),
+            provider.GetRequiredService<ILogger<AnthropicChatProvider>>()));
     }
 
     private static void RegisterEmbeddingProvider(IServiceCollection services, IConfigurationSection section)

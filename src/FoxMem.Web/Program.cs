@@ -44,6 +44,7 @@ AddApiClient<FoxMemApiClient>(TimeSpan.FromSeconds(15));
 AddApiClient<ChatApiClient>(TimeSpan.FromMinutes(10));
 AddApiClient<ModelApiClient>(TimeSpan.FromMinutes(4));
 AddApiClient<CandidateReviewApiClient>(TimeSpan.FromSeconds(45));
+AddApiClient<OnlineApiClient>(TimeSpan.FromSeconds(15));
 AddApiClient<BackupApiClient>(TimeSpan.FromMinutes(10));
 
 builder.Services.AddTransient<DashboardViewModel>();

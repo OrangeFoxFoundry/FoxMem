@@ -6,6 +6,8 @@ namespace FoxMem.Web.ViewModels;
 public enum ConflictCheck
 {
     NotAvailable,
+    /// <summary>An online chat only uses a local model that is already loaded, and none was.</summary>
+    NoLocalModel,
     Running,
     Done,
     Incomplete,
@@ -77,6 +79,8 @@ public sealed class MemoryProposal
     public void BeginCheck() => Check = ConflictCheck.Running;
 
     public void FailCheck() => Check = ConflictCheck.Failed;
+
+    public void SkipCheck() => Check = ConflictCheck.NoLocalModel;
 
     public void Apply(MemoryComparisonReport? report)
     {

@@ -16,6 +16,14 @@ Only select executables you trust. The launcher runs the selected executable as 
 
 Only browsers you open from the launcher can use FoxMem. See [Browser sign-in](#browser-sign-in). Keep ports 5000 and 5001 on loopback. The desktop app shares the PowerShell launcher's DPAPI key file and the API's database selection. It stores launcher preferences separately in `%LOCALAPPDATA%\FoxMem\Launcher\desktop.local.json`. Existing legacy Engram data and an explicit database path still take precedence according to the API. Do not put data or models in the application installation folder.
 
+## Online models
+
+FoxMem works without these. To chat with Claude, select **Online model keys...** in the launcher window and paste your own [Anthropic API key](https://platform.claude.com/keys/api-keys). When you create the key, choose one workspace as its **Scope**, as FoxMem doesn't support **Organization** keys. Copy it straight away, because the full key is only shown once. The key is encrypted for your Windows account and saved in `%LOCALAPPDATA%\FoxMem\Online`, outside the database. Backups never include it, and it is never shown in the browser. Select **Remove** to delete it.
+
+Then turn on **Allow Anthropic models in chat** in **Settings**. Read [Online models](Chat.md#online-models) first, as it explains what is sent and what it costs.
+
+If you use `Start-FoxMem.ps1`, run `.\Start-FoxMem.ps1 -SetAnthropicKey` to save the key. The two launchers share it.
+
 ## Browser sign-in
 
 FoxMem opens your browser with a link that signs it in, so there is no password to remember. Each link works once and expires after five minutes. Bookmarks work in that browser until FoxMem closes, and FoxMem signs it in again the next time it opens.

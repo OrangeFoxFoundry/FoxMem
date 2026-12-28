@@ -5,6 +5,9 @@ using Velopack;
 
 namespace FoxMem.Desktop;
 
+// Inside this namespace, the plain name would mean FoxMem.Application.
+using Application = System.Windows.Forms.Application;
+
 internal static class Program
 {
     [STAThread]

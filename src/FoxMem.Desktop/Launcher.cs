@@ -1,10 +1,15 @@
 using System.Diagnostics;
+using FoxMem.Core.Models;
 using FoxMem.Launcher;
 using FoxMem.ModelManagement;
+using FoxMem.Providers;
 using Velopack;
 using Velopack.Sources;
 
 namespace FoxMem.Desktop;
+
+// Inside this namespace, the plain name would mean FoxMem.Application.
+using Application = System.Windows.Forms.Application;
 
 internal sealed class Launcher : Form
 {
@@ -71,6 +76,13 @@ internal sealed class Launcher : Form
         layout.Controls.Add(_status);
         var actions = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
         actions.Controls.AddRange([_open, _logs]);
+        if (OnlineProvider.Available.Count > 0)
+        {
+            var keys = new Button { Text = "Online model keys...", AutoSize = true };
+            keys.Click += (_, _) => ShowOnlineKeys();
+            actions.Controls.Add(keys);
+        }
+
         layout.Controls.Add(actions);
         layout.Controls.Add(Heading("Chat and memory"));
         _setup.Controls.Add(new Label
@@ -375,6 +387,12 @@ internal sealed class Launcher : Form
         {
             _status.Text = "Could not open your browser. Choose a default browser in Windows and try again.";
         }
+    }
+
+    private void ShowOnlineKeys()
+    {
+        using var window = new OnlineKeysWindow(new OnlineAccess(OnlineAccess.DefaultFolder), OnlineProvider.Available);
+        window.ShowDialog(this);
     }
 
     private void OpenLogs()

@@ -80,6 +80,7 @@ internal sealed class LocalServices : IDisposable
         if (testFolder != null)
         {
             env["FoxMem__DatabasePath"] = Path.Combine(testFolder, "test.db");
+            env["FoxMem__Online__Folder"] = Path.Combine(testFolder, "online");
         }
 
         token.ThrowIfCancellationRequested();
