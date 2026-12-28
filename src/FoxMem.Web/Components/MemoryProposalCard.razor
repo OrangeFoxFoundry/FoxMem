@@ -1,0 +1,110 @@
+@using FoxMem.Core.Models
+
+<section class="chat-memory" aria-labelledby="memory-proposal-title">
+    @if (Proposal.EditText is not null)
+    {
+        <h2 id="memory-proposal-title">What should FoxMem remember?</h2>
+        <textarea class="chat-draft" rows="3" aria-label="Memory text"
+                  @bind="Proposal.EditText" @bind:event="oninput" @onkeydown="OnKeyAsync" disabled="@Disabled"></textarea>
+        <p class="chat-small">@Proposal.EditText.Trim().Length.ToString("N0") of @MemoryProposal.MaxLength.ToString("N0") characters</p>
+        <div class="chat-actions">
+            <button type="button" class="chat-primary" disabled="@(Disabled || !Proposal.CanApplyEdit)" @onclick="OnApplyEdit">Continue</button>
+            @if (Proposal.Text.Length > 0)
+            {
+                <button type="button" class="foxmem-button" disabled="@Disabled" @onclick="() => Proposal.EditText = null">Back</button>
+            }
+            else
+            {
+                <button type="button" class="foxmem-button" disabled="@Disabled" @onclick="OnDismiss">Don't save</button>
+            }
+        </div>
+    }
+    else
+    {
+        <h2 id="memory-proposal-title" role="status">
+            @(Proposal.SameText is null ? "Save this as a memory?" : "This memory is already saved")
+        </h2>
+        <blockquote class="chat-plain">@Proposal.Text</blockquote>
+        @if (Proposal.IsTooLong)
+        {
+            <p class="chat-error-text" role="alert">
+                This is @Proposal.Text.Length.ToString("N0") characters long. Select Edit and shorten it to
+                @MemoryProposal.MaxLength.ToString("N0") or fewer.
+            </p>
+        }
+        else if (Proposal.SameText is null)
+        {
+            <p>Will this make sense by itself later? If not, edit it to add what is missing, such as which motorcycle a torque figure is for.</p>
+        }
+        @if (Proposal.MentionsSecret && Proposal.SameText is null)
+        {
+            <p class="chat-error-text">This may contain a password or key. Memories are not encrypted, and FoxMem can add them to any chat.</p>
+        }
+        @if (Proposal.SameText is null && Proposal.Similar.Count > 0)
+        {
+            <div>
+                <strong>Similar memories</strong>
+                <ul>
+                    @foreach (var memory in Proposal.Similar)
+                    {
+                        <li @key="memory.Id">
+                            @if (memory.Relationship == MemoryRelationship.Conflict)
+                            {
+                                <span class="foxmem-tag chat-conflict">May conflict</span>
+                            }
+                            else if (memory.Relationship == MemoryRelationship.Duplicate)
+                            {
+                                <span class="foxmem-tag">May say the same</span>
+                            }
+                            @memory.Content
+                        </li>
+                    }
+                </ul>
+                <p>Saving keeps these as they are. Change or delete them on <a href="/memories">Memories</a>.</p>
+            </div>
+        }
+        @if (Proposal.SameText is null && CheckText is { } check)
+        {
+            <p role="status">@check</p>
+        }
+        @if (Proposal.Error is { } error)
+        {
+            <p class="chat-error-text" role="alert">@error</p>
+        }
+        <div class="chat-actions">
+            @if (Proposal.SameText is null)
+            {
+                <button type="button" class="chat-primary" disabled="@(Disabled || !Proposal.CanSave)" @onclick="OnSave">Save</button>
+                <button type="button" class="foxmem-button" disabled="@Disabled" @onclick="() => Proposal.EditText = Proposal.Text">Edit</button>
+                <button type="button" class="foxmem-button" disabled="@Disabled" @onclick="OnDismiss">Cancel</button>
+            }
+            else
+            {
+                <button type="button" class="chat-primary" disabled="@Disabled" @onclick="OnDismiss">Continue</button>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public MemoryProposal Proposal { get; set; } = default!;
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback OnSave { get; set; }
+    [Parameter] public EventCallback OnDismiss { get; set; }
+    [Parameter] public EventCallback OnApplyEdit { get; set; }
+
+    private string? CheckText => Proposal.Check switch
+    {
+        ConflictCheck.Running => "Checking for conflicts. You don't have to wait.",
+        ConflictCheck.Done when !HasConflict => "The chat model found no conflicts.",
+        ConflictCheck.Incomplete => "The chat model could not compare every memory, so there may be other conflicts.",
+        ConflictCheck.Failed => "FoxMem could not check for conflicts.",
+        _ => null
+    };
+
+    private bool HasConflict => Proposal.Similar.Any(m => m.Relationship == MemoryRelationship.Conflict);
+
+    private Task OnKeyAsync(KeyboardEventArgs e) =>
+        e is { Key: "Enter", ShiftKey: false, IsComposing: false } && !Disabled && Proposal.CanApplyEdit
+            ? OnApplyEdit.InvokeAsync() : Task.CompletedTask;
+}

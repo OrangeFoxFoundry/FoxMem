@@ -41,7 +41,7 @@ These links work in the browser that FoxMem opened. In any other, FoxMem asks yo
 3. Review the suggestion, select **Approve memory**, then **Confirm approval**.
 4. Check [Memories](http://127.0.0.1:5001/memories), start a **New chat** and ask about it.
 
-You can switch **Learn memories** and **Retrieve memories** on or off independently in chat. Learning also needs to be enabled in the launcher. Suggestions and retrieval can both miss things.
+You can switch **Learn memories** and **Retrieve memories** on or off independently in chat. Learning also needs to be enabled in the launcher. To save something straight away, start a message with "please remember that..." and FoxMem [asks before saving it](docs/Chat.md#asking-foxmem-to-remember-something). Suggestions and retrieval can both miss things.
 
 You can change a conversation's model between messages. See [Chat](docs/Chat.md), [Reviewing candidates](docs/Candidates.md) and [Backing up and restoring](docs/Backup.md) for more.
 

@@ -65,6 +65,17 @@ public sealed class ChatApiClient
         return await ReadResponseAsync<ChatMessageDto>(response, ct);
     }
 
+    /// <summary>
+    /// Asks the chat model whether a new memory conflicts with existing ones. This is here because it may have to load
+    /// the model first. Returns null when the check is not available.
+    /// </summary>
+    public async Task<MemoryComparisonReport?> CompareMemoryAsync(string model, string content, CancellationToken ct)
+    {
+        using var response = await _httpClient.PostAsJsonAsync("api/memories/compare", new { model, content }, ct);
+        return response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed
+            ? null : await ReadResponseAsync<MemoryComparisonReport>(response, ct);
+    }
+
     public async Task<ChatProviderModel[]> GetModelsAsync(CancellationToken ct = default)
     {
         var result = await ReadAsync<ChatModelList>("v1/models", ct);
@@ -73,7 +84,7 @@ public sealed class ChatApiClient
     }
 
     public async IAsyncEnumerable<ChatReplyChunk> StreamAsync(string model, string modelName,
-        IReadOnlyList<ChatMessageDto> messages, bool retrieveMemory, bool learnMemory,
+        IReadOnlyList<ChatMessageDto> messages, bool retrieveMemory, bool learnMemory, MemoryOutcome? outcome = null,
         [EnumeratorCancellation] CancellationToken ct = default)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -82,7 +93,13 @@ public sealed class ChatApiClient
         // Models do not reliably know their own name, and earlier replies may come from a different one.
         var identity = $"You are {modelName}, a language model used through FoxMem. " +
             "If the user asks which model you are, give this exact name, even if earlier replies gave another. " +
-            "Otherwise do not mention it.";
+            "Otherwise do not mention it.\n\n" +
+            "You cannot save memories. Only FoxMem can, after asking the user. " +
+            "Never say that you have saved something or will remember it, unless told below that FoxMem saved it.";
+        if (outcome is not null)
+        {
+            identity += "\n\n" + outcome.Describe();
+        }
         using var request = new HttpRequestMessage(HttpMethod.Post, "v1/chat/completions")
         {
             Content = JsonContent.Create(new

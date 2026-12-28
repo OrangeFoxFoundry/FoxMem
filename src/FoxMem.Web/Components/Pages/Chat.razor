@@ -40,7 +40,7 @@
                 <h1>@(ViewModel.ActiveSession?.Title ?? "New chat")</h1>
                 <label class="chat-model-label">
                     <span>Model</span>
-                    <select class="chat-input" aria-label="Chat model" disabled="@ViewModel.IsBusy"
+                    <select class="chat-input" aria-label="Chat model" disabled="@(ViewModel.IsBusy || ViewModel.Proposal is not null)"
                             @bind:get="ViewModel.CurrentModel" @bind:set="ViewModel.ChangeModelAsync">
                         @if (!ViewModel.HasModel)
                         {
@@ -86,7 +86,7 @@
         {
             <div class="chat-notice" role="status">@providerError <a href="/setup">Set up chat</a></div>
         }
-        @if (!ViewModel.IsBusy && ViewModel.HasModel && ViewModel.OtherServerModel is { } other)
+        @if (!ViewModel.IsBusy && ViewModel.Proposal is null && ViewModel.HasModel && ViewModel.OtherServerModel is { } other)
         {
             var current = ViewModel.Models.First(m => m.Id == ViewModel.CurrentModel);
             <div class="chat-notice" role="status">
@@ -152,7 +152,7 @@
                             <p class="chat-small">The new reply replaces this message and any reply below it.</p>
                             <div class="chat-actions">
                                 <button type="button" class="chat-primary" disabled="@(!ViewModel.CanSendEdit)" @onclick="SendEditAsync">Send edit</button>
-                                <button type="button" class="foxmem-button" disabled="@ViewModel.IsBusy" @onclick="() => ViewModel.EditText = null">Cancel</button>
+                                <button type="button" class="foxmem-button" disabled="@ViewModel.IsBusy" @onclick="ViewModel.CancelEdit">Cancel</button>
                             </div>
                         }
                         else if (message.Role == "user")
@@ -164,6 +164,19 @@
                             <ChatMessageContent Content="@message.Content" />
                         }
                     </div>
+                    @if (ViewModel.GetOutcome(message) is { } outcome)
+                    {
+                        <p class="chat-memory-label" role="status">
+                            @if (outcome.SavedText is { } saved)
+                            {
+                                <strong>Saved as a memory: </strong>@saved
+                            }
+                            else
+                            {
+                                <strong>Not saved as a memory</strong>
+                            }
+                        </p>
+                    }
                     <button class="chat-copy" type="button" @onclick="() => CopyAsync(message.Content)">Copy</button>
                     @if (isLastQuestion && ViewModel.CanEdit)
                     {
@@ -176,6 +189,11 @@
                                 @onclick="RegenerateAsync">Regenerate</button>
                     }
                 </article>
+                @if (isLastQuestion && ViewModel.Proposal is { } proposal)
+                {
+                    <MemoryProposalCard Proposal="proposal" Disabled="@ViewModel.IsBusy" OnSave="SaveProposalAsync"
+                                        OnDismiss="DismissProposalAsync" OnApplyEdit="ApplyProposalEditAsync" />
+                }
             }
             @if (ViewModel.IsGenerating || !string.IsNullOrEmpty(ViewModel.CurrentResponse))
             {
@@ -198,7 +216,7 @@
         </div>
 
         <div class="chat-composer">
-            @if (ViewModel.HasUnansweredPrompt && !ViewModel.IsBusy && ViewModel.EditText is null)
+            @if (ViewModel.HasUnansweredPrompt && !ViewModel.IsBusy && ViewModel.EditText is null && ViewModel.Proposal is null)
             {
                 <div class="chat-notice">
                     The last message has no saved reply.
@@ -330,6 +348,18 @@
         CancelActions();
         RequestScroll(force: true);
         await ViewModel.SendEditAsync(RenderStreamAsync);
+        RequestScroll();
+    }
+
+    private Task SaveProposalAsync() => RunProposalAsync(ViewModel.SaveProposalAsync);
+    private Task DismissProposalAsync() => RunProposalAsync(ViewModel.DismissProposalAsync);
+    private Task ApplyProposalEditAsync() => RunProposalAsync(ViewModel.ApplyProposalEditAsync);
+
+    private async Task RunProposalAsync(Func<Func<Task>, Task> action)
+    {
+        CancelActions();
+        RequestScroll(force: true);
+        await action(RenderStreamAsync);
         RequestScroll();
     }
 

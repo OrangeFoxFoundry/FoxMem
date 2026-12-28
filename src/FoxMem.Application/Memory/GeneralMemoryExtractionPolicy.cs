@@ -15,8 +15,11 @@ public sealed class GeneralMemoryExtractionPolicy
 
     public bool CanProcess(string? message)
     {
-        return !string.IsNullOrWhiteSpace(message) && message.Length <= 4000 && !SecretPattern.IsMatch(message);
+        return !string.IsNullOrWhiteSpace(message) && message.Length <= 4000 && !MentionsSecret(message);
     }
+
+    /// <summary>Looks for terms such as "password". This is not a complete check for private information.</summary>
+    public static bool MentionsSecret(string text) => SecretPattern.IsMatch(text);
 
     public GeneralMemoryCandidate? Validate(string originalMessage, GeneralMemoryCandidate candidate)
     {

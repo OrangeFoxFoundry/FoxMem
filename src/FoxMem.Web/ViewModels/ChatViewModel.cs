@@ -8,12 +8,15 @@ public sealed class ChatViewModel
 {
     private readonly ChatApiClient _api;
     private readonly ModelApiClient _modelApi;
+    private readonly FoxMemApiClient _memoryApi;
+    private readonly Dictionary<int, MemoryOutcome> _outcomes = [];
     private string? _serverModel;
 
-    public ChatViewModel(ChatApiClient api, ModelApiClient modelApi)
+    public ChatViewModel(ChatApiClient api, ModelApiClient modelApi, FoxMemApiClient memoryApi)
     {
         _api = api;
         _modelApi = modelApi;
+        _memoryApi = memoryApi;
     }
 
     public ChatSessionDto[] Sessions { get; private set; } = [];
@@ -25,6 +28,8 @@ public sealed class ChatViewModel
     public string Draft { get; set; } = "";
     /// <summary>The new text for the last message, or null when it is not being edited.</summary>
     public string? EditText { get; set; }
+    /// <summary>A memory the user asked for. The reply waits until they save or dismiss it.</summary>
+    public MemoryProposal? Proposal { get; private set; }
     public bool RetrieveMemory { get; set; } = true;
     public bool LearnMemory { get; set; } = true;
     public bool IsBusy { get; private set; }
@@ -43,14 +48,20 @@ public sealed class ChatViewModel
     /// <summary>The model the server has loaded or is loading, when this chat would replace it.</summary>
     public ChatProviderModel? OtherServerModel => _serverModel == CurrentModel
         ? null : Models.FirstOrDefault(m => m.Id == _serverModel);
-    public bool CanSend => HasModel && !IsBusy && !HasUnansweredPrompt && EditText is null &&
+    private bool CanAct => HasModel && !IsBusy && Proposal is null;
+    public bool CanSend => CanAct && !HasUnansweredPrompt && EditText is null &&
         !string.IsNullOrWhiteSpace(Draft);
-    public bool CanRegenerate => HasModel && !IsBusy && EditText is null &&
+    public bool CanRegenerate => CanAct && EditText is null &&
         Messages.LastOrDefault()?.Role == "assistant";
     public ChatMessageDto? LastQuestion => Messages.LastOrDefault(m => m.Role == "user");
-    public bool CanEdit => HasModel && !IsBusy && EditText is null && LastQuestion is not null;
-    public bool CanSendEdit => HasModel && !IsBusy && !string.IsNullOrWhiteSpace(EditText) &&
+    public bool CanEdit => CanAct && EditText is null && LastQuestion is not null;
+    public bool CanSendEdit => CanAct && !string.IsNullOrWhiteSpace(EditText) &&
         EditText.Trim() is { Length: <= 16000 } text && text != LastQuestion?.Content;
+
+    /// <summary>
+    /// What happened to a memory that this message asked for, or null when it did not ask or the chat was reopened.
+    /// </summary>
+    public MemoryOutcome? GetOutcome(ChatMessageDto message) => _outcomes.GetValueOrDefault(message.Sequence);
 
     public IEnumerable<ChatSessionDto> VisibleSessions => Sessions.Where(s =>
         string.IsNullOrWhiteSpace(Search) || s.Title.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -119,6 +130,7 @@ public sealed class ChatViewModel
 
         ActiveSession = null;
         Messages.Clear();
+        ClearProposals();
         CurrentResponse = "";
         OmittedMessages = 0;
         Draft = "";
@@ -133,6 +145,7 @@ public sealed class ChatViewModel
     {
         var detail = await _api.GetAsync(id);
         ActiveSession = detail.Session;
+        ClearProposals();
         Messages.Clear();
         Messages.AddRange(detail.Messages);
         Draft = "";
@@ -143,7 +156,8 @@ public sealed class ChatViewModel
 
     public Task ChangeModelAsync(string model) => RunAsync(async () =>
     {
-        if (!Models.Any(m => m.Id == model) || CurrentModel == model)
+        // The conflict check may be using the current model.
+        if (Proposal is not null || !Models.Any(m => m.Id == model) || CurrentModel == model)
         {
             return;
         }
@@ -180,6 +194,7 @@ public sealed class ChatViewModel
 
         await _api.DeleteAsync(ActiveSession.Id);
         ActiveSession = null;
+        ClearProposals();
         Messages.Clear();
         Draft = "";
         EditText = null;
@@ -216,29 +231,204 @@ public sealed class ChatViewModel
         Messages.Add(message);
         Draft = "";
         await render();
-        await GenerateAsync(render);
+        await AskOrGenerateAsync(render);
     });
 
     public Task RetryAsync(Func<Task> render) => RunAsync(async () =>
     {
-        if (HasUnansweredPrompt && ActiveSession is not null)
+        if (HasUnansweredPrompt && ActiveSession is not null && Proposal is null)
         {
-            await GenerateAsync(render);
+            await AskOrGenerateAsync(render);
         }
     });
 
+    private async Task AskOrGenerateAsync(Func<Task> render)
+    {
+        var message = Messages[^1];
+        if (GetOutcome(message) is null && RememberPhrase.Find(message.Content) is { } text)
+        {
+            // The message is already saved, so a new chat should be listed while FoxMem waits for an answer.
+            await RefreshSessionsAsync();
+            ActiveSession = Sessions.FirstOrDefault(s => s.Id == ActiveSession!.Id) ?? ActiveSession;
+            await ProposeAsync(text, Messages.SkipLast(1), null, render);
+            return;
+        }
+
+        await GenerateAsync(render);
+    }
+
+    private async Task ProposeAsync(string text, IEnumerable<ChatMessageDto> earlier, string? editedMessage,
+        Func<Task> render)
+    {
+        if (text.Length == 0)
+        {
+            // "Save this" means the user's own words. A reply could be wrong.
+            text = earlier.LastOrDefault(m => m.Role == "user")?.Content.Trim() ?? "";
+        }
+
+        await ShowProposalAsync(new MemoryProposal(text, editedMessage), render);
+    }
+
+    private async Task ShowProposalAsync(MemoryProposal proposal, Func<Task> render)
+    {
+        Proposal = proposal;
+        if (proposal.EditText is not null || proposal.IsTooLong)
+        {
+            return;
+        }
+
+        await render();
+        await FindSimilarAsync(proposal);
+        if (proposal.SameText is null)
+        {
+            proposal.BeginCheck();
+            proposal.Comparison = CompareAsync(proposal, CurrentModel, render);
+        }
+    }
+
+    private async Task<bool> FindSimilarAsync(MemoryProposal proposal)
+    {
+        try
+        {
+            proposal.Apply(await _memoryApi.FindSimilarAsync(proposal.Text));
+            return true;
+        }
+        catch (Exception ex) when (IsExpected(ex))
+        {
+            proposal.Error = "FoxMem could not look for similar memories.";
+            return false;
+        }
+    }
+
+    private async Task CompareAsync(MemoryProposal proposal, string model, Func<Task> render)
+    {
+        try
+        {
+            var report = await _api.CompareMemoryAsync(model, proposal.Text, proposal.Cancelled);
+            if (proposal.Cancelled.IsCancellationRequested)
+            {
+                return;
+            }
+
+            proposal.Apply(report);
+        }
+        catch (Exception ex) when (IsExpected(ex))
+        {
+            if (proposal.Cancelled.IsCancellationRequested)
+            {
+                return;
+            }
+
+            proposal.FailCheck();
+        }
+
+        await render();
+    }
+
+    public Task ApplyProposalEditAsync(Func<Task> render) => RunAsync(async () =>
+    {
+        if (Proposal is { CanApplyEdit: true } proposal)
+        {
+            await ShowProposalAsync(proposal.ApplyEdit(), render);
+        }
+    });
+
+    public Task SaveProposalAsync(Func<Task> render) => RunAsync(async () =>
+    {
+        if (Proposal is not { CanSave: true } proposal)
+        {
+            return;
+        }
+
+        proposal.Error = null;
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            await _memoryApi.CreateMemoryAsync(new MemoryDto(Guid.Empty, null, proposal.Text, "semantic",
+                DateTimeOffset.UtcNow, null, SourceConversationId: ActiveSession?.Id.ToString()), timeout.Token);
+        }
+        catch (Exception ex) when (IsExpected(ex))
+        {
+            // The request may have arrived even though the answer did not. Look before offering to save again.
+            if (!await FindSimilarAsync(proposal))
+            {
+                proposal.Error = "FoxMem could not confirm that the memory was saved. " +
+                    "Check the Memories page before you try again.";
+            }
+            else if (proposal.SameText is null)
+            {
+                proposal.Error = "The memory was not saved. Try again.";
+            }
+
+            return;
+        }
+
+        await ContinueAsync(proposal, new MemoryOutcome(proposal.Text), render);
+    });
+
+    /// <summary>Continues without saving, or after finding that the same memory is already saved.</summary>
+    public Task DismissProposalAsync(Func<Task> render) => RunAsync(async () =>
+    {
+        if (Proposal is { } proposal)
+        {
+            await ContinueAsync(proposal, new MemoryOutcome(proposal.SameText?.Content), render);
+        }
+    });
+
+    private async Task ContinueAsync(MemoryProposal proposal, MemoryOutcome outcome, Func<Task> render)
+    {
+        proposal.Cancel();
+        Proposal = null;
+        if (proposal.EditedMessage is { } question)
+        {
+            await ReplaceAsync(question, outcome, render);
+            return;
+        }
+
+        _outcomes[Messages[^1].Sequence] = outcome;
+        await GenerateAsync(render);
+    }
+
+    private void ClearProposals()
+    {
+        Proposal?.Cancel();
+        Proposal = null;
+        _outcomes.Clear();
+    }
+
     /// <summary>Writes the last reply again. The saved one stays until a finished reply replaces it.</summary>
     public Task RegenerateAsync(Func<Task> render) =>
-        CanRegenerate ? ReplaceAsync(null, render) : Task.CompletedTask;
+        CanRegenerate ? RunAsync(() => ReplaceAsync(null, null, render)) : Task.CompletedTask;
 
     /// <summary>
     /// Sends <see cref="EditText"/> in place of the last message. The saved message and reply stay until a finished
     /// reply replaces them, and the text stays in the editor so that it can be sent again.
     /// </summary>
-    public Task SendEditAsync(Func<Task> render) =>
-        CanSendEdit ? ReplaceAsync(EditText!.Trim(), render) : Task.CompletedTask;
+    public Task SendEditAsync(Func<Task> render) => !CanSendEdit ? Task.CompletedTask : RunAsync(async () =>
+    {
+        var question = EditText!.Trim();
+        if (RememberPhrase.Find(question) is { } text)
+        {
+            await ProposeAsync(text, Messages.TakeWhile(m => m != LastQuestion), question, render);
+            return;
+        }
 
-    private Task ReplaceAsync(string? question, Func<Task> render) => RunAsync(async () =>
+        await ReplaceAsync(question, null, render);
+    });
+
+    public void CancelEdit()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        EditText = null;
+        Proposal?.Cancel();
+        Proposal = null;
+    }
+
+    private async Task ReplaceAsync(string? question, MemoryOutcome? outcome, Func<Task> render)
     {
         var original = Messages.ToArray();
         var omitted = OmittedMessages;
@@ -255,7 +445,7 @@ public sealed class ChatViewModel
 
         try
         {
-            await GenerateAsync(render, new Replacement(original[^1], question));
+            await GenerateAsync(render, new Replacement(original[^1], question, outcome));
         }
         finally
         {
@@ -264,16 +454,29 @@ public sealed class ChatViewModel
                 Messages.Clear();
                 Messages.AddRange(original);
                 OmittedMessages = omitted;
+                if (outcome?.SavedText is not null)
+                {
+                    // The label belongs to the edited message, which was not kept.
+                    Status = $"{Status} The memory was saved.".TrimStart();
+                }
             }
             else
             {
                 EditText = null;
+                if (question is not null && LastQuestion is { } edited)
+                {
+                    _outcomes.Remove(edited.Sequence);
+                    if (outcome is not null)
+                    {
+                        _outcomes[edited.Sequence] = outcome;
+                    }
+                }
             }
         }
-    });
+    }
 
     /// <summary>What a new reply replaces. Last is the last saved message, which may not have a reply.</summary>
-    private sealed record Replacement(ChatMessageDto Last, string? Question)
+    private sealed record Replacement(ChatMessageDto Last, string? Question, MemoryOutcome? Outcome)
     {
         public ChatMessageDto? Reply => Last.Role == "assistant" ? Last : null;
         public string KeptStatus => (Question, Reply) switch
@@ -284,13 +487,20 @@ public sealed class ChatViewModel
         };
     }
 
-    public void Stop() => _generation?.Cancel();
+    public void Stop()
+    {
+        _generation?.Cancel();
+        Proposal?.Cancel();
+    }
 
     private async Task GenerateAsync(Func<Task> render, Replacement? replacement = null)
     {
         var previous = replacement?.Reply;
         // A complete reply means FoxMem has already had the chance to learn from this message, unless it was edited.
-        var learn = LearnMemory && (replacement?.Question is not null || previous is not { IsPartial: false });
+        // If the message asked for a memory, the user has already decided what to save from it.
+        var learn = LearnMemory && (replacement?.Question is not null || previous is not { IsPartial: false }) &&
+            RememberPhrase.Find(Messages[^1].Content) is null;
+        var outcome = replacement?.Question is null ? GetOutcome(Messages[^1]) : replacement.Outcome;
         var session = ActiveSession!;
         var response = new StringBuilder();
         bool partial = false;
@@ -311,7 +521,7 @@ public sealed class ChatViewModel
         {
             await render();
             await foreach (var chunk in _api.StreamAsync(session.Model, name, Messages.ToArray(),
-                RetrieveMemory, learn, cts.Token))
+                RetrieveMemory, learn, outcome, cts.Token))
             {
                 if (chunk.OmittedMessages > 0)
                 {

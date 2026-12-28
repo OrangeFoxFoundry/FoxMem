@@ -20,6 +20,25 @@ public sealed class FoxMemApiClient
             ?? throw new InvalidDataException("Empty memory response.");
     }
 
+    /// <summary>Saves a new memory. The API chooses its ID and dates.</summary>
+    public async Task<MemoryDto> CreateMemoryAsync(MemoryDto memory, CancellationToken cancellationToken = default)
+    {
+        using var response = await _httpClient.PostAsJsonAsync("api/memories", memory, cancellationToken);
+        response.EnsureSuccessStatusCode();
+
+        return await response.Content.ReadFromJsonAsync<MemoryDto>(cancellationToken)
+            ?? throw new InvalidDataException("Empty memory response.");
+    }
+
+    public async Task<SimilarMemoriesDto> FindSimilarAsync(string content, CancellationToken cancellationToken = default)
+    {
+        using var response = await _httpClient.PostAsJsonAsync("api/memories/similar", new { content }, cancellationToken);
+        response.EnsureSuccessStatusCode();
+
+        return await response.Content.ReadFromJsonAsync<SimilarMemoriesDto>(cancellationToken)
+            ?? throw new InvalidDataException("Empty memory response.");
+    }
+
     /// <summary>
     /// Replaces the whole memory. Pass a copy of the loaded record, as the API resets any field that is left out.
     /// </summary>

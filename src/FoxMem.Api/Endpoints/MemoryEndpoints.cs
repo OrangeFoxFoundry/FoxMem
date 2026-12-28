@@ -1,4 +1,6 @@
 using FoxMem.Api.Contracts;
+using FoxMem.Api.DependencyInjection;
+using FoxMem.Application.Memory;
 using FoxMem.Core.Abstractions;
 
 namespace FoxMem.Api.Endpoints;
@@ -17,6 +19,7 @@ public static class MemoryEndpoints
         group.MapPut("/{id:guid}", UpdateAsync);
         group.MapDelete("/{id:guid}", DeleteAsync);
         group.MapPost("/search", SearchAsync);
+        group.MapPost("/similar", FindSimilarAsync);
 
         return app;
     }
@@ -116,5 +119,32 @@ public static class MemoryEndpoints
         var results = await retriever.SearchAsync(UserId, request.Query!, request.Limit, ct);
 
         return Results.Ok(results);
+    }
+
+    /// <summary>Looks for memories like a new one before it is saved. This does not use the chat model.</summary>
+    private static async Task<IResult> FindSimilarAsync(
+        SimilarMemoriesRequest request,
+        IMemoryStore store,
+        [FromKeyedServices(FoxMemServiceCollectionExtensions.ResolutionCandidates)] IMemoryRetriever retriever,
+        CancellationToken ct)
+    {
+        if (request.Validate() is { Count: > 0 } errors)
+        {
+            return Results.ValidationProblem(errors);
+        }
+
+        var content = request.Content!.Trim();
+        var now = DateTimeOffset.UtcNow;
+        var memories = await store.GetAllAsync(UserId, ct);
+        // Letter case can matter, for example in units.
+        var sameText = memories.FirstOrDefault(memory => !memory.IsExpired(now) && memory.Content == content);
+        var results = await retriever.SearchAsync(UserId, content, limit: 4, cancellationToken: ct);
+
+        return Results.Ok(new
+        {
+            sameText,
+            similar = results.Select(result => result.Memory).Where(memory => memory.Id != sameText?.Id).Take(3),
+            mentionsSecret = GeneralMemoryExtractionPolicy.MentionsSecret(content)
+        });
     }
 }
