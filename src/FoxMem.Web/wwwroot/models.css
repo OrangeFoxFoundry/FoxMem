@@ -58,7 +58,9 @@
 .online-provider { border-top: 1px solid var(--border); margin-block: 18px; padding-top: 18px; }
 .online-provider label { display: flex; align-items: center; gap: 8px; font-weight: 550; cursor: pointer; }
 .online-provider input { accent-color: var(--accent); }
+.online-provider label { flex-wrap: wrap; }
 .online-provider select { width: auto; padding: 6px 8px; }
+.online-provider input[type=number] { width: 100px; padding: 6px 8px; }
 .backup-confirm { border-top: 1px solid var(--border); margin-top: 18px; padding-top: 18px; }
 .model-list .backup-save { margin-left: 0; color: var(--text); }
 .model-list .backup-save:hover { text-decoration: none; }

@@ -4,7 +4,7 @@ namespace FoxMem.Storage.Sqlite;
 
 internal static class SqliteSchema
 {
-    internal const int CurrentVersion = 7;
+    internal const int CurrentVersion = 8;
 
     public static void Initialise(string connectionString)
     {
@@ -85,6 +85,12 @@ internal static class SqliteSchema
         if (version == 6)
         {
             MigrateToVersion7(connection, transaction);
+            version = 7;
+        }
+
+        if (version == 7)
+        {
+            MigrateToVersion8(connection, transaction);
         }
 
         transaction.Commit();
@@ -396,6 +402,19 @@ internal static class SqliteSchema
             ALTER TABLE chat_messages ADD COLUMN reasoning_tokens INTEGER CHECK (reasoning_tokens >= 0);
 
             PRAGMA user_version = 7;
+            """;
+        command.ExecuteNonQuery();
+    }
+
+    private static void MigrateToVersion8(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        // Prices change, so a reply keeps the cost that was estimated when it was written.
+        command.CommandText = """
+            ALTER TABLE chat_messages ADD COLUMN cost REAL CHECK (cost >= 0);
+
+            PRAGMA user_version = 8;
             """;
         command.ExecuteNonQuery();
     }

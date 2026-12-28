@@ -78,11 +78,28 @@ public sealed class OnlineAccess
         return settings with { On = isOn ? [.. others, provider.Id] : [.. others] };
     });
 
-    /// <summary>The most tokens to send with one message, counting the earlier messages that go with it.</summary>
-    public int SendLimit => ReadSettings().SendLimit is { } limit && OnlineSendLimit.Choices.Contains(limit)
-        ? limit : OnlineSendLimit.Default;
+    public OnlineLimits Limits
+    {
+        get
+        {
+            var saved = ReadSettings();
+            var limits = new OnlineLimits();
+            limits = limits with { SendTokens = saved.SendLimit ?? limits.SendTokens };
+            limits = limits.IsValid ? limits : new OnlineLimits();
+            var budgeted = limits with { MonthlyBudget = saved.MonthlyBudget };
+            return (budgeted.IsValid ? budgeted : limits) with
+            {
+                ReuseMessages = saved.ReuseMessages ?? limits.ReuseMessages
+            };
+        }
+    }
 
-    public void SetSendLimit(int tokens) => Change(settings => settings with { SendLimit = tokens });
+    public void SetLimits(OnlineLimits limits) => Change(settings => settings with
+    {
+        SendLimit = limits.SendTokens,
+        MonthlyBudget = limits.MonthlyBudget,
+        ReuseMessages = limits.ReuseMessages
+    });
 
     private void Change(Func<Settings, Settings> change)
     {
@@ -128,5 +145,6 @@ public sealed class OnlineAccess
         ? ProtectedData.Unprotect(data, null, DataProtectionScope.CurrentUser)
         : throw new PlatformNotSupportedException("Online models are only available on Windows.");
 
-    private sealed record Settings(string[] On, int? SendLimit = null);
+    private sealed record Settings(string[] On, int? SendLimit = null, decimal? MonthlyBudget = null,
+        bool? ReuseMessages = null);
 }

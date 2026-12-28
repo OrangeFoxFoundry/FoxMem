@@ -8,8 +8,10 @@ public sealed record ChatSession(
 public sealed record ChatMessage(int Sequence, string Role, string Content, DateTimeOffset CreatedAt, bool IsPartial,
     string? Model = null, TokenUse? Tokens = null);
 
-/// <summary>What a reply used, as reported by the provider. Output includes Reasoning.</summary>
-public sealed record TokenUse(int Input, int Output, int? Reasoning = null);
+/// <summary>
+/// What a reply used, as reported by the provider. Output includes Reasoning. Cost is FoxMem's estimate in US dollars.
+/// </summary>
+public sealed record TokenUse(int Input, int Output, int? Reasoning = null, decimal? Cost = null);
 
 /// <summary>Which model wrote a reply and what it used.</summary>
 public sealed record ReplyDetails(string? Model, TokenUse? Tokens);

@@ -21,4 +21,5 @@ public interface IOnlineChatProvider
     Task<HttpResponseMessage> ChatAsync(JsonObject request, CancellationToken cancellationToken = default);
 }
 
-public sealed record OnlineModelName(string Id, string Name);
+/// <summary>Price is null if FoxMem does not know it.</summary>
+public sealed record OnlineModelName(string Id, string Name, OnlinePrice? Price = null);

@@ -762,7 +762,7 @@ public sealed class ChatViewModelTests
 
         await foreach (var _ in new ChatApiClient(new HttpClient(api) { BaseAddress = new Uri("http://127.0.0.1/") })
             .StreamAsync(OpenAi.Id, "Model", [], true, true, new MemoryOutcome("Private detail"),
-                TestContext.Current.CancellationToken))
+                ct: TestContext.Current.CancellationToken))
         {
         }
 
@@ -842,6 +842,77 @@ public sealed class ChatViewModelTests
         Assert.Equal("Response stopped. OpenAI may still charge you for it.", chat.Status);
     }
 
+    [Theory]
+    [InlineData("send")]
+    [InlineData("regenerate")]
+    [InlineData("edit")]
+    public async Task SendsAMessageOverTheBudgetOnlyIfTheUserAgrees(string action)
+    {
+        var api = new StubApi { Online = [OpenAi], BudgetUsed = true };
+        var chat = await OpenOnlineAsync(api, action != "send");
+        if (action == "edit")
+        {
+            chat.EditText = "Changed";
+        }
+
+        Func<Task> render = () => Task.CompletedTask;
+        await (action switch
+        {
+            "send" => chat.SendAsync(render),
+            "regenerate" => chat.RegenerateAsync(render),
+            _ => chat.SendEditAsync(render)
+        });
+        Assert.True(chat.IsOverBudget);
+        Assert.StartsWith("Nothing was sent", chat.Error);
+        Assert.DoesNotContain("assistant", api.SavedRoles);
+        Assert.Equal(0, api.Replacements);
+
+        await chat.SendAnywayAsync(render);
+        Assert.False(chat.IsOverBudget);
+        Assert.Null(chat.Error);
+        Assert.Equal("Reply", chat.Messages[^1].Content);
+        if (action == "edit")
+        {
+            Assert.Equal("Changed", chat.LastQuestion!.Content);
+        }
+
+        // Agreeing covers one message only.
+        await chat.RegenerateAsync(render);
+        Assert.True(chat.IsOverBudget);
+        await chat.OpenAsync(Session.Id);
+        Assert.False(chat.IsOverBudget);
+    }
+
+    [Fact]
+    public async Task ShowsWhatTheNextMessageAndTheChatCost()
+    {
+        var api = new StubApi { Online = [OpenAi with { Price = new OnlinePrice(4, 20) }] };
+        api.History = [new(1, "user", new string('a', 25_000), DateTimeOffset.UnixEpoch, false),
+            new(2, "assistant", "", DateTimeOffset.UnixEpoch, false, OpenAi.Id, new TokenUseDto(1, 1, null, 0.05m)),
+            new(3, "user", "", DateTimeOffset.UnixEpoch, false),
+            new(4, "assistant", "", DateTimeOffset.UnixEpoch, false, OpenAi.Id, new TokenUseDto(1, 1, null, 0.02m))];
+        var chat = await OpenOnlineAsync(api, false);
+        chat.Draft = "";
+        Assert.Equal(new OnlineLimitStatus(new OnlineLimits(MonthlyBudget: 10), 8), chat.Limits);
+        Assert.Equal(0.07m, chat.ChatCost);
+        Assert.Equal(10_290, chat.NextTokens);
+        Assert.Equal(0.04116m, chat.NextCost);
+
+        // FoxMem leaves out old messages past the limit, so the cost stops rising there.
+        chat.Draft = new string('a', 16_000);
+        api.History = [];
+        Assert.Equal(16_700, chat.NextTokens);
+    }
+
+    [Theory]
+    [InlineData(0, "$0.00")]
+    [InlineData(0.00001, "less than $0.0001")]
+    [InlineData(0.00035, "about $0.0004")]
+    [InlineData(0.014, "about $0.01")]
+    [InlineData(1234.5, "about $1,234.50")]
+    public void DescribesCosts(double dollars, string expected) =>
+        Assert.Equal(expected, Money.Describe((decimal)dollars));
+
     private static async Task<ChatViewModel> OpenOnlineAsync(StubApi api, bool hasHistory)
     {
         if (hasHistory)
@@ -897,6 +968,7 @@ public sealed class ChatViewModelTests
         public ChatProviderModel[] Online { get; init; } = [];
         public string[] FailedProviders { get; init; } = [];
         public bool NoLocalModels { get; init; }
+        public bool BudgetUsed { get; init; }
         public List<string[]> FoxMemHeaders { get; } = [];
         public HttpStatusCode StatusCode { get; init; } = HttpStatusCode.OK;
         public HttpStatusCode ChatStatus { get; init; } = HttpStatusCode.OK;
@@ -967,7 +1039,12 @@ public sealed class ChatViewModelTests
                         .Where(h => h.Key is "X-FoxMem-Learn" or "X-FoxMem-Online" or "X-FoxMem-Retrieve")
                         .Select(h => $"{h.Key["X-FoxMem-".Length..]}={h.Value.Single()}").Order()]);
                     LearnHeaders.Add(request.Headers.GetValues("X-FoxMem-Learn").Single());
-                    return CreateReply();
+                    return BudgetUsed && request.Headers.GetValues("X-FoxMem-Over-Budget").Single() != "true"
+                        ? new HttpResponseMessage(HttpStatusCode.PreconditionRequired)
+                        {
+                            Content = JsonContent.Create(new { error = new { type = "online_budget_reached" } })
+                        }
+                        : CreateReply();
                 }
 
                 switch (request.RequestUri.AbsolutePath)
@@ -1003,6 +1080,7 @@ public sealed class ChatViewModelTests
                 "/api/models" => new ModelStatus([], Active, new ModelOptions(), [], 0, 0, Loading != null,
                     Loading == null ? null : new ModelLoad(Loading, DateTimeOffset.UnixEpoch), null, ""),
                 "/v1/models" => new ChatModelList(NoLocalModels ? [] : [new("small"), new("large", "Large-Q4.gguf")]),
+                "/api/online/limits" => new OnlineLimitStatus(new OnlineLimits(MonthlyBudget: 10), 8),
                 "/api/online/models" => new OnlineModelsDto(Online, FailedProviders),
                 "/api/chat-sessions" => new[] { _session },
                 _ => new ChatSessionDetailDto(_session, History)

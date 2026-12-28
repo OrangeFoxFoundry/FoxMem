@@ -8,7 +8,8 @@ public partial class OnlineSection : IDisposable
 {
     private readonly CancellationTokenSource _stop = new();
     private OnlineProviderStatus[] _providers = [];
-    private int _sendLimit = OnlineSendLimit.Default;
+    private OnlineLimitStatus? _status;
+    private decimal? _budget;
     private bool _busy;
     private string? _error;
 
@@ -18,8 +19,16 @@ public partial class OnlineSection : IDisposable
 
     private Task SetAsync(OnlineProviderStatus provider) => RunAsync(ct => Api.SetAsync(provider.Id, !provider.On, ct));
 
-    private Task SetSendLimitAsync(ChangeEventArgs change) => RunAsync(ct =>
-        int.TryParse(change.Value?.ToString(), out var tokens) ? Api.SetSendLimitAsync(tokens, ct) : Task.CompletedTask);
+    private Task SetSendTokensAsync(ChangeEventArgs change) => int.TryParse(change.Value?.ToString(), out var tokens)
+        ? SetLimitsAsync(limits => limits with { SendTokens = tokens }) : Task.CompletedTask;
+
+    private Task SetBudgetAsync() => SetLimitsAsync(limits => limits with { MonthlyBudget = _budget });
+
+    private Task SetReuseAsync() => SetLimitsAsync(limits => limits with { ReuseMessages = !limits.ReuseMessages });
+
+    // Start from what is saved now, in case another tab changed a different setting.
+    private Task SetLimitsAsync(Func<OnlineLimits, OnlineLimits> change) => RunAsync(async ct =>
+        await Api.SetLimitsAsync(change((await Api.GetLimitsAsync(ct)).Limits), ct));
 
     private async Task RunAsync(Func<CancellationToken, Task> action)
     {
@@ -43,7 +52,8 @@ public partial class OnlineSection : IDisposable
 
             // Show what is really saved, even if the change failed.
             _providers = await Api.GetAsync(_stop.Token);
-            _sendLimit = await Api.GetSendLimitAsync(_stop.Token);
+            _status = await Api.GetLimitsAsync(_stop.Token);
+            _budget = _status.Limits.MonthlyBudget;
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException)
         {

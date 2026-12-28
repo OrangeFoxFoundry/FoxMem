@@ -13,8 +13,12 @@ public static class OnlineEndpoints
         group.MapGet("", List);
         group.MapPut("/{id}", Change);
         group.MapGet("/models", GetModelsAsync);
-        group.MapGet("/send-limit", (OnlineAccess access) => new OnlineSendLimit(access.SendLimit));
-        group.MapPut("/send-limit", ChangeSendLimit);
+        group.MapGet("/limits", (OnlineAccess access, OnlineSpending spending) =>
+            new OnlineLimitStatus(access.Limits, spending.ThisMonth));
+        group.MapPut("/limits", (OnlineLimits limits, OnlineAccess access) => limits.IsValid
+            ? Save(() => access.SetLimits(limits))
+            : Results.Problem($"Choose a budget from $1 to ${OnlineLimits.MaxBudget:N0}, and one of the listed limits.",
+                statusCode: 422));
     }
 
     private static IEnumerable<OnlineProviderStatus> List(IEnumerable<IOnlineChatProvider> providers,
@@ -36,11 +40,6 @@ public static class OnlineEndpoints
 
         return Save(() => access.SetOn(provider, request.On));
     }
-
-    private static IResult ChangeSendLimit(OnlineSendLimit request, OnlineAccess access) =>
-        OnlineSendLimit.Choices.Contains(request.Tokens)
-            ? Save(() => access.SetSendLimit(request.Tokens))
-            : Results.Problem("Choose one of the listed limits.", statusCode: 422);
 
     private static IResult Save(Action change)
     {
@@ -67,7 +66,7 @@ public static class OnlineEndpoints
             try
             {
                 models.AddRange((await provider.GetModelsAsync(timeout.Token))
-                    .Select(m => new OnlineModelName(new OnlineModel(provider.Provider.Id, m.Id).ToString(), m.Name)));
+                    .Select(m => m with { Id = new OnlineModel(provider.Provider.Id, m.Id).ToString() }));
             }
             catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException
                 or System.Text.Json.JsonException ||

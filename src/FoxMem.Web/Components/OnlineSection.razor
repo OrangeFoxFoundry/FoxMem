@@ -31,13 +31,28 @@
                     </p>
                 </div>
             }
-            @if (_providers.Length > 0)
+            @if (_providers.Length > 0 && _status is { } status)
             {
                 <div class="online-provider">
                     <label>
+                        Monthly budget in US dollars
+                        <input type="number" min="1" max="@OnlineLimits.MaxBudget" step="1" placeholder="None"
+                               disabled="@_busy" @bind="_budget" />
+                        <button type="button" disabled="@(_busy || _budget == status.Limits.MonthlyBudget)"
+                                @onclick="SetBudgetAsync">Save</button>
+                    </label>
+                    <p class="muted">
+                        Used this month: @Money.Describe(status.Spent). Chat warns you at 80%, and asks before each
+                        message once the budget is used up. One reply can still go a little over. This is FoxMem's own
+                        estimate, using prices from December 2026. It doesn't include other apps, or all of a stopped
+                        reply, so check your <a href="https://platform.claude.com/spending/billing" target="_blank" rel="noopener noreferrer">balance with Anthropic</a> too. Leave it blank for no budget.
+                    </p>
+                </div>
+                <div class="online-provider">
+                    <label>
                         Send up to
-                        <select value="@_sendLimit" disabled="@_busy" @onchange="SetSendLimitAsync">
-                            @foreach (var tokens in OnlineSendLimit.Choices)
+                        <select value="@status.Limits.SendTokens" disabled="@_busy" @onchange="SetSendTokensAsync">
+                            @foreach (var tokens in OnlineLimits.SendChoices)
                             {
                                 <option value="@tokens">@tokens.ToString("N0")</option>
                             }
@@ -48,6 +63,18 @@
                         Each message sends the earlier ones again, so long chats cost more. Past this limit, FoxMem leaves
                         out the oldest messages and tells you in the chat. It estimates the number, so the provider's own
                         count can differ. Replies can use up to 25,000 more, including the model's thinking.
+                    </p>
+                </div>
+                <div class="online-provider">
+                    <label>
+                        <input type="checkbox" checked="@status.Limits.ReuseMessages" disabled="@_busy"
+                               @onchange="SetReuseAsync" />
+                        Reuse earlier messages to cut costs
+                    </label>
+                    <p class="muted">
+                        Asks the provider to keep the chat ready for five minutes after each message. Sending it again in
+                        that time costs much less. If you usually wait longer between messages, turn this off, as storing
+                        the chat costs a quarter more than sending it. Short chats cost the same either way.
                     </p>
                 </div>
             }

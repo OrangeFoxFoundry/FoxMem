@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using FoxMem.Api;
 using FoxMem.Api.Endpoints;
 using FoxMem.Application.Memory;
 using FoxMem.Core.Models;
@@ -178,7 +179,7 @@ public sealed class OnlineChatTests
         using var client = CreateClient(factory, new StubOnlineProvider(OnlineProvider.OpenAi),
             new StubOnlineProvider(OnlineProvider.Anthropic) { FailModels = true });
         var listed = await client.GetStringAsync("/api/online/models", ct);
-        Assert.Equal("""{"models":[{"id":"online:openai/model","name":"Model"}],"failed":["Anthropic"]}""", listed);
+        Assert.Equal("""{"models":[{"id":"online:openai/model","name":"Model","price":null}],"failed":["Anthropic"]}""", listed);
 
         // Other apps use this list, and they cannot use online models.
         Assert.DoesNotContain("online:", await client.GetStringAsync("/v1/models", ct));
@@ -255,7 +256,7 @@ public sealed class OnlineChatTests
         using var client = CreateClient(factory, online);
         if (limit is not null)
         {
-            using var changed = await client.PutAsJsonAsync("/api/online/send-limit", new OnlineSendLimit(limit.Value), ct);
+            using var changed = await client.PutAsJsonAsync("/api/online/limits", new OnlineLimits(limit.Value), ct);
             changed.EnsureSuccessStatusCode();
         }
 
@@ -278,14 +279,75 @@ public sealed class OnlineChatTests
     }
 
     [Fact]
-    public async Task RefusesASendLimitThatIsNotListed()
+    public async Task RefusesLimitsThatAreNotAllowed()
     {
         var ct = TestContext.Current.CancellationToken;
         using var factory = new FoxMemApiFactory();
         using var client = CreateClient(factory);
-        using var response = await client.PutAsJsonAsync("/api/online/send-limit", new OnlineSendLimit(1_000_000), ct);
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
-        Assert.Equal(new OnlineSendLimit(50_000), await client.GetFromJsonAsync<OnlineSendLimit>("/api/online/send-limit", ct));
+        foreach (var limits in new OnlineLimits[] { new(1_000_000), new(MonthlyBudget: 0), new(MonthlyBudget: 1_000_000) })
+        {
+            using var response = await client.PutAsJsonAsync("/api/online/limits", limits, ct);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        }
+
+        Assert.Equal(new OnlineLimitStatus(new OnlineLimits(), 0),
+            await client.GetFromJsonAsync<OnlineLimitStatus>("/api/online/limits", ct));
+    }
+
+    [Fact]
+    public async Task AsksBeforeEachMessageOnceTheBudgetIsUsedUp()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var factory = new FoxMemApiFactory();
+        var online = new StubOnlineProvider(OnlineProvider.OpenAi);
+        using var client = CreateClient(factory, online);
+        using var saved = await client.PutAsJsonAsync("/api/online/limits", new OnlineLimits(MonthlyBudget: 2), ct);
+        saved.EnsureSuccessStatusCode();
+        var spending = new OnlineSpending(
+            Path.Combine(Path.GetDirectoryName(factory.DatabasePath)!, "online"), TimeProvider.System);
+
+        spending.Add(1.99m);
+        using var under = await SendAsync(client, "online:openai/model", "true");
+        Assert.Equal(HttpStatusCode.OK, under.StatusCode);
+
+        spending.Add(0.01m);
+        using var refused = await SendAsync(client, "online:openai/model", "true");
+        Assert.Equal(HttpStatusCode.PreconditionRequired, refused.StatusCode);
+        Assert.Contains("online_budget_reached", await refused.Content.ReadAsStringAsync(ct));
+        Assert.Single(online.Requests);
+
+        client.DefaultRequestHeaders.Add("X-FoxMem-Over-Budget", "true");
+        using var agreed = await SendAsync(client, "online:openai/model", "true");
+        Assert.Equal(HttpStatusCode.OK, agreed.StatusCode);
+    }
+
+    [Fact]
+    public void KeepsTheStartOfALongChatTheSameSoThatItCanBeReused()
+    {
+        // Each message is about 1,000 tokens, so this passes the limit of 25,000 at message 25.
+        var starts = new List<int>();
+        for (var count = 1; count <= 61; count += 2)
+        {
+            var request = new JsonObject
+            {
+                ["messages"] = new JsonArray([new JsonObject { ["role"] = "system", ["content"] = "Rules" },
+                    .. Enumerable.Range(0, count).Select(i => new JsonObject
+                    {
+                        ["role"] = i % 2 == 0 ? "user" : "assistant", ["content"] = $"{i,-2500}"
+                    })])
+            };
+            var omitted = ChatContextTrimmer.Trim(request, 25_000);
+            var messages = request["messages"]!.AsArray();
+            Assert.Equal("system", messages[0]!["role"]!.GetValue<string>());
+            Assert.Equal("user", messages[1]!["role"]!.GetValue<string>());
+            Assert.True(messages.Sum(m => OnlineLimits.EstimateTokens(m!["content"]!.GetValue<string>())) <= 25_000);
+            Assert.Equal(count - omitted, messages.Count - 1);
+            starts.Add(omitted!.Value);
+        }
+
+        // Moving the start on every message would make each one cost more, not less.
+        Assert.Equal(0, starts[0]);
+        Assert.InRange(starts.Distinct().Count(), 6, 8);
     }
 
     internal static HttpClient CreateClient(FoxMemApiFactory factory, params IOnlineChatProvider[] providers) =>

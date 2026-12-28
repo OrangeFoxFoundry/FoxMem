@@ -58,7 +58,9 @@ public static class FoxMemServiceCollectionExtensions
     public static IServiceCollection AddFoxMemProviders(this IServiceCollection services, IConfiguration configuration)
     {
         RegisterChatProvider(services, configuration);
-        services.AddSingleton(new OnlineAccess(configuration["FoxMem:Online:Folder"] ?? OnlineAccess.DefaultFolder));
+        var onlineFolder = configuration["FoxMem:Online:Folder"] ?? OnlineAccess.DefaultFolder;
+        services.AddSingleton(new OnlineAccess(onlineFolder));
+        services.AddSingleton(new OnlineSpending(onlineFolder, TimeProvider.System));
         RegisterOnlineProviders(services);
 
         var embeddingSection = configuration.GetSection("FoxMem:Embeddings");
@@ -199,6 +201,7 @@ public static class FoxMemServiceCollectionExtensions
                 PooledConnectionLifetime = TimeSpan.FromMinutes(5)
             },
             provider.GetRequiredService<OnlineAccess>(),
+            provider.GetRequiredService<OnlineSpending>(),
             provider.GetRequiredService<ILogger<AnthropicChatProvider>>()));
     }
 

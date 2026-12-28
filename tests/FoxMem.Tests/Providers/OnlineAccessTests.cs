@@ -89,19 +89,48 @@ public sealed class OnlineAccessTests : IDisposable
     }
 
     [Fact]
-    public void KeepsTheSendLimitAndTheSwitchesApart()
+    public void KeepsTheLimitsAndTheSwitchesApart()
     {
         var access = CreateWithoutEncryption(_folder);
-        Assert.Equal(50_000, access.SendLimit);
+        Assert.Equal(new OnlineLimits(50_000, null, true), access.Limits);
+        var limits = new OnlineLimits(100_000, 12.5m, false);
         access.SetOn(OnlineProvider.OpenAi, true);
-        access.SetSendLimit(100_000);
+        access.SetLimits(limits);
         Assert.True(access.IsOn(OnlineProvider.OpenAi));
         access.SetOn(OnlineProvider.OpenAi, false);
-        Assert.Equal(100_000, access.SendLimit);
+        Assert.Equal(limits, access.Limits);
 
         // A damaged limit must not let a chat cost more than the user expects.
-        File.WriteAllText(Path.Combine(_folder, "settings.json"), """{"On":[],"SendLimit":9000000}""");
-        Assert.Equal(50_000, access.SendLimit);
+        File.WriteAllText(Path.Combine(_folder, "settings.json"), """{"On":[],"SendLimit":9000000,"MonthlyBudget":5}""");
+        Assert.Equal(new OnlineLimits(50_000, 5), access.Limits);
+        File.WriteAllText(Path.Combine(_folder, "settings.json"), """{"On":[],"SendLimit":25000,"MonthlyBudget":-1}""");
+        Assert.Equal(new OnlineLimits(25_000), access.Limits);
+    }
+
+    [Fact]
+    public void AddsUpSpendingUntilTheMonthEnds()
+    {
+        var clock = new StubClock(new DateTimeOffset(2026, 12, 31, 23, 0, 0, TimeSpan.Zero));
+        var spending = new OnlineSpending(_folder, clock);
+        Assert.Equal(0, spending.ThisMonth);
+        spending.Add(0.25m);
+        spending.Add(0.000375m);
+        Assert.Equal(0.250375m, new OnlineSpending(_folder, clock).ThisMonth);
+
+        clock.Now = clock.Now.AddHours(2);
+        Assert.Equal(0, spending.ThisMonth);
+        spending.Add(1);
+        Assert.Equal(1, spending.ThisMonth);
+
+        File.WriteAllText(Path.Combine(_folder, "spending.json"), "damaged");
+        Assert.Equal(0, spending.ThisMonth);
+    }
+
+    private sealed class StubClock(DateTimeOffset now) : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = now;
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+        public override DateTimeOffset GetUtcNow() => Now;
     }
 
     /// <summary>Windows encryption is not available on every system that runs the tests.</summary>

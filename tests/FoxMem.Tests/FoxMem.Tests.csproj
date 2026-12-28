@@ -28,6 +28,7 @@
     <Using Include="System.Net.Http.Json" />
     <Compile Include="../../src/FoxMem.Web/Components/ChatMarkdown.cs" Link="Web/ChatMarkdown.cs" />
     <Compile Include="../../src/FoxMem.Web/Contracts/ChatContracts.cs" Link="Web/ChatContracts.cs" />
+    <Compile Include="../../src/FoxMem.Web/Contracts/Money.cs" Link="Web/Money.cs" />
     <Compile Include="../../src/FoxMem.Web/Services/BrowserSignIn.cs" Link="Web/BrowserSignIn.cs" />
     <Compile Include="../../src/FoxMem.Web/Services/ChatApiClient.cs" Link="Web/ChatApiClient.cs" />
     <Compile Include="../../src/FoxMem.Web/Services/ModelApiClient.cs" Link="Web/ModelApiClient.cs" />

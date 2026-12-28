@@ -23,13 +23,16 @@ public sealed class AnthropicChatProviderTests : IDisposable
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "FoxMem.Tests", Guid.NewGuid().ToString("N"));
     private readonly StubNetwork _network = new();
     private readonly StubLogger _logger = new();
+    private readonly OnlineAccess _access;
+    private readonly OnlineSpending _spending;
     private readonly AnthropicChatProvider _provider;
 
     public AnthropicChatProviderTests()
     {
-        var access = OnlineAccessTests.CreateWithoutEncryption(_folder);
-        access.SaveKey(OnlineProvider.Anthropic, Key);
-        _provider = new AnthropicChatProvider(_network, access, _logger);
+        _access = OnlineAccessTests.CreateWithoutEncryption(_folder);
+        _access.SaveKey(OnlineProvider.Anthropic, Key);
+        _spending = new OnlineSpending(_folder, TimeProvider.System);
+        _provider = new AnthropicChatProvider(_network, _access, _spending, _logger);
     }
 
     public void Dispose()
@@ -54,7 +57,7 @@ public sealed class AnthropicChatProviderTests : IDisposable
         Assert.Contains(Key, headers);
         var sent = JsonNode.Parse(body)!.AsObject();
         // Anything else, such as fallback models or sampling settings, would need a decision first.
-        Assert.Equal(["max_tokens", "messages", "model", "output_config", "stream", "system"],
+        Assert.Equal(["cache_control", "max_tokens", "messages", "model", "output_config", "stream", "system"],
             sent.Select(p => p.Key).Order());
         Assert.Equal("claude-opus-5-6", sent["model"]!.GetValue<string>());
         Assert.Equal(25_000, sent["max_tokens"]!.GetValue<int>());
@@ -68,8 +71,9 @@ public sealed class AnthropicChatProviderTests : IDisposable
         Assert.Equal("Hello", chunks[1]["choices"]![0]!["delta"]!["content"]!.GetValue<string>());
         Assert.Equal("stop", chunks[2]["choices"]![0]!["finish_reason"]!.GetValue<string>());
         // Cached tokens are charged too, so they count.
-        Assert.Equal("""{"prompt_tokens":30,"completion_tokens":15,"completion_tokens_details":{"reasoning_tokens":4}}""",
+        Assert.Equal("""{"prompt_tokens":30,"completion_tokens":15,"completion_tokens_details":{"reasoning_tokens":4},"cost":0.00041060}""",
             chunks[2]["usage"]!.ToJsonString());
+        Assert.Equal(0.0004106m, _spending.ThisMonth);
     }
 
     [Theory]
@@ -150,6 +154,35 @@ public sealed class AnthropicChatProviderTests : IDisposable
         Assert.True(await stream.ReadAsync(new byte[1024], stop.Token) > 0);
         await stop.CancelAsync();
         await upstream.Closed.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        // Anthropic charges for what it had read and written by then.
+        Assert.True(SpinWait.SpinUntil(() => _spending.ThisMonth > 0, TimeSpan.FromSeconds(10)));
+        Assert.InRange(_spending.ThisMonth, 0.00011m, 0.0003m);
+    }
+
+    [Theory]
+    [InlineData("claude-opus-5-6", 100_000, 0.42)]
+    [InlineData("claude-sonnet-5-6", 100_000, 0.21)]
+    [InlineData("claude-fable-5-2", 100_000, 0.84)]
+    [InlineData("claude-haiku-5-5", 100_000, 0.0105)]
+    // Haiku costs five times as much once the prompt is longer than this.
+    [InlineData("claude-haiku-5-5", 100_001, 0.0525005)]
+    public async Task EstimatesWhatEachModelCosts(string model, int input, double expected)
+    {
+        _network.Reply = Events(
+            $$$$$"""{"type":"message_start","message":{"id":"m","type":"message","role":"assistant","content":[],"model":"m","stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":{{{{{input}}}}},"output_tokens":1}}}""",
+            Text, """{"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":1000}}""", Stop);
+        var chunks = await ReadAsync(await ChatAsync(model, ("user", "Hi")));
+        Assert.Equal((decimal)expected, chunks[^1]["usage"]!["cost"]!.GetValue<decimal>());
+    }
+
+    [Fact]
+    public async Task TheUserCanTurnOffReusingMessages()
+    {
+        _access.SetLimits(new OnlineLimits(ReuseMessages: false));
+        _network.Reply = Events(Start, Text, End("end_turn"), Stop);
+        using var response = await ChatAsync("claude-opus-5-6", ("user", "Hi"));
+        Assert.DoesNotContain("cache_control", Assert.Single(_network.Requests).Body);
     }
 
     [Theory]
@@ -167,7 +200,8 @@ public sealed class AnthropicChatProviderTests : IDisposable
     public async Task ListsOnlyKnownModelsThatTheKeyCanUse()
     {
         _network.Reply = """{"data":[{"type":"model","id":"claude-haiku-5-5","display_name":"x","created_at":"2026-01-01T00:00:00Z"},{"type":"model","id":"claude-old","display_name":"x","created_at":"2025-01-01T00:00:00Z"},{"type":"model","id":"claude-opus-5-6","display_name":"x","created_at":"2026-01-01T00:00:00Z"}],"has_more":false,"first_id":"a","last_id":"b"}""";
-        Assert.Equal([new("claude-opus-5-6", "Claude Opus 5.6"), new("claude-haiku-5-5", "Claude Haiku 5.5")],
+        Assert.Equal([new("claude-opus-5-6", "Claude Opus 5.6", new(4, 20)),
+            new("claude-haiku-5-5", "Claude Haiku 5.5", new(0.10m, 0.50m))],
             await _provider.GetModelsAsync(TestContext.Current.CancellationToken));
 
         _network.Status = HttpStatusCode.Unauthorized;
@@ -217,7 +251,7 @@ public sealed class AnthropicChatProviderTests : IDisposable
 
         Assert.Equal("Hello", string.Concat(chunks.Select(c => c.Text)));
         Assert.Contains(chunks, c => c.IsThinking);
-        Assert.Contains(new TokenUseDto(30, 15, 4), chunks.Select(c => c.Tokens));
+        Assert.Contains(new TokenUseDto(30, 15, 4, 0.0004106m), chunks.Select(c => c.Tokens));
 
         _network.Status = HttpStatusCode.PaymentRequired;
         _network.Reply = "{}";
