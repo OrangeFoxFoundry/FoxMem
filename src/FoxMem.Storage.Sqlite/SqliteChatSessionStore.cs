@@ -204,17 +204,100 @@ public sealed class SqliteChatSessionStore : IChatSessionStore
             """;
         if (count == 0 && title == "New chat")
         {
-            var clean = string.Join(" ", content.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-            title = clean.Length > 72 ? clean[..72].TrimEnd() + "…" : clean;
-            // Avoid splitting a Unicode surrogate pair.
-            if (title.Length >= 2 && char.IsHighSurrogate(title[^2]))
-            {
-                title = title[..^2] + "…";
-            }
+            title = CreateTitle(content);
         }
         command.Parameters.AddWithValue("$title", title);
         command.ExecuteNonQuery();
         transaction.Commit();
         return Task.FromResult(new ChatAppendResult(ChatAppendStatus.Added, message));
+    }
+
+    private static string CreateTitle(string content)
+    {
+        var clean = string.Join(" ", content.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var title = clean.Length > 72 ? clean[..72].TrimEnd() + "…" : clean;
+        // Avoid splitting a Unicode surrogate pair.
+        return title.Length >= 2 && char.IsHighSurrogate(title[^2]) ? title[..^2] + "…" : title;
+    }
+
+    public Task<ChatAppendResult> ReplaceReplyAsync(string userId, Guid id, DateTimeOffset previous, string? question,
+        string content, bool isPartial, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction(deferred: false);
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        var now = DateTimeOffset.UtcNow;
+        command.Parameters.AddWithValue("$user", userId);
+        command.Parameters.AddWithValue("$id", id.ToString());
+        command.Parameters.AddWithValue("$now", Timestamp(now));
+        command.CommandText = "UPDATE chat_sessions SET updated_at = $now WHERE user_id = $user AND id = $id;";
+        if (command.ExecuteNonQuery() == 0)
+        {
+            return Task.FromResult(new ChatAppendResult(ChatAppendStatus.NotFound));
+        }
+
+        command.CommandText = """
+            SELECT sequence, role, created_at FROM chat_messages
+            WHERE user_id = $user AND session_id = $id ORDER BY sequence DESC LIMIT 1;
+            """;
+        int sequence;
+        using (var reader = command.ExecuteReader())
+        {
+            // The time identifies the message, so another tab cannot replace one that it has not shown.
+            if (!reader.Read() || reader.GetString(2) != Timestamp(previous) ||
+                (reader.GetString(1) == "user" && question is null))
+            {
+                return Task.FromResult(new ChatAppendResult(ChatAppendStatus.Conflict));
+            }
+
+            sequence = reader.GetInt32(0) + (reader.GetString(1) == "user" ? 1 : 0);
+        }
+
+        command.Parameters.AddWithValue("$sequence", sequence);
+        if (question is not null)
+        {
+            ReplaceQuestion(command, question, isFirst: sequence == 2);
+        }
+
+        command.CommandText = """
+            INSERT INTO chat_messages(user_id, session_id, sequence, role, content, created_at, is_partial)
+            VALUES ($user, $id, $sequence, 'assistant', $content, $now, $partial)
+            ON CONFLICT (user_id, session_id, sequence) DO UPDATE
+                SET content = excluded.content, created_at = excluded.created_at, is_partial = excluded.is_partial;
+            """;
+        command.Parameters.AddWithValue("$content", content);
+        command.Parameters.AddWithValue("$partial", isPartial ? 1 : 0);
+        command.ExecuteNonQuery();
+        transaction.Commit();
+        return Task.FromResult(new ChatAppendResult(ChatAppendStatus.Added,
+            new ChatMessage(sequence, "assistant", content, now, isPartial)));
+    }
+
+    private static void ReplaceQuestion(SqliteCommand command, string question, bool isFirst)
+    {
+        command.Parameters.AddWithValue("$question", question);
+        if (isFirst)
+        {
+            command.CommandText = """
+                SELECT content FROM chat_messages
+                WHERE user_id = $user AND session_id = $id AND sequence = $sequence - 1;
+                """;
+            // Only a title that came from the old message follows the change. Keep one that the user chose.
+            command.Parameters.AddWithValue("$oldTitle", CreateTitle((string)command.ExecuteScalar()!));
+            command.Parameters.AddWithValue("$newTitle", CreateTitle(question));
+            command.CommandText = """
+                UPDATE chat_sessions SET title = $newTitle
+                WHERE user_id = $user AND id = $id AND title = $oldTitle;
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        command.CommandText = """
+            UPDATE chat_messages SET content = $question
+            WHERE user_id = $user AND session_id = $id AND sequence = $sequence - 1;
+            """;
+        command.ExecuteNonQuery();
     }
 }

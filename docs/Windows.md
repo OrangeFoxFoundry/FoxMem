@@ -14,7 +14,20 @@ This x64 preview uses a desktop launcher to run FoxMem locally. The installer in
 
 Only select executables you trust. The launcher runs the selected executable as your Windows user. The installer contains no model weights. The launcher can prefill paths from the three FOXMEM model environment variables used by Start-FoxMem.ps1. If a model fails to load, untick the models option and restart the services to return to the memory browser.
 
-Use the launcher on a trusted, single-user machine. Other processes on the machine can reach the local web interface. Keep ports 5000 and 5001 on loopback. The desktop app shares the PowerShell launcher's DPAPI key file and the API's database selection. It stores launcher preferences separately in `%LOCALAPPDATA%\FoxMem\Launcher\desktop.local.json`. Existing legacy Engram data and an explicit database path still take precedence according to the API. Do not put data or models in the application installation folder.
+Only browsers you open from the launcher can use FoxMem. See [Browser sign-in](#browser-sign-in). Keep ports 5000 and 5001 on loopback. The desktop app shares the PowerShell launcher's DPAPI key file and the API's database selection. It stores launcher preferences separately in `%LOCALAPPDATA%\FoxMem\Launcher\desktop.local.json`. Existing legacy Engram data and an explicit database path still take precedence according to the API. Do not put data or models in the application installation folder.
+
+## Browser sign-in
+
+FoxMem opens your browser with a link that signs it in, so there is no password to remember. Each link works once and expires after five minutes. Bookmarks work in that browser until FoxMem closes, and FoxMem signs it in again the next time it opens.
+
+If a page says **Open FoxMem from its launcher**, select **Open FoxMem** in the launcher window. This signs in your default browser. If you use `Start-FoxMem.ps1`, press **O** in its window instead. To use a different browser, start it with `-NoBrowser` and paste the link that it prints.
+
+| Sign-in stops | Sign-in does not stop |
+| --- | --- |
+| Other Windows accounts on the computer opening your chats, memories or backups while FoxMem runs | Administrators, or programs running under your own account |
+| Someone using an old link, or a sign-in from before FoxMem last closed | Another account that runs its own site on this computer and gets you to open it. Browsers share cookies between ports, so it could copy your sign-in until FoxMem closes |
+
+The API on port 5000 needs the FoxMem API key instead.
 
 ## Using your own files
 
@@ -62,7 +75,7 @@ The repository and its release permissions are the trust boundary. SHA-256 check
 
 ## Build and release
 
-The desktop project is built separately from the cross-platform solution. Open `src/FoxMem.Desktop/FoxMem.Desktop.csproj` directly in Rider. The policy tests run in the existing solution. The Windows installer workflow runs a Windows smoke test on the published application before packaging. It uses a temporary database and key, verifies authentication and web assets, and needs no models.
+The desktop project is built separately from the cross-platform solution. Open `src/FoxMem.Desktop/FoxMem.Desktop.csproj` directly in Rider. The policy tests run in the existing solution. The Windows installer workflow runs a Windows smoke test on the published application before packaging. It uses a temporary database and key, verifies the API key, browser sign-in and web assets, and needs no models.
 
 For a local maintainer build use .NET 10, Python 3.11 or newer and an internet connection for NuGet. Install the [GitHub CLI](https://cli.github.com/) and sign in with `gh auth login`, because the build uses it to check llama-server. Make sure ports 5000 and 5001 are free. Run from a clean repository root.
 
@@ -97,6 +110,7 @@ If a pinned build turns out to be unsafe, delete the affected FoxMem release so 
 ## Windows acceptance checks
 
 - Install without an SDK, open the browser and confirm the dashboard and memory list load. Close FoxMem and verify the two ports are released. Reopen it, end `FoxMem.exe` in Task Manager and check they are released again.
+- Copy the address of an open FoxMem page into a different browser and confirm it asks you to open FoxMem from its launcher. If you can, repeat from another Windows account.
 - Reopen under the same account. Confirm saved settings survive, a test memory is still visible and the local key remains valid. Confirm a second launcher cannot start duplicate services.
 - On a PC without the Visual C++ runtime, install FoxMem and select **Set up chat**. Pause and continue the download, choose a chat model and get a reply. Repeat on Windows 10, and on a PC without a dedicated graphics card.
 - Configure local models with spaces in their paths, start a chat and optionally approve a candidate. Close and reopen the launcher. Confirm an occupied model port leaves the existing process alone.

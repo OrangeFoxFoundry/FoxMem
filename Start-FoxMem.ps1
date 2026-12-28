@@ -23,6 +23,16 @@ if (-not (Test-Path -LiteralPath $keyPath -PathType Leaf) -and
 $logDir = Join-Path $stateDir ('logs\' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + $PID)
 $managed = New-Object 'System.Collections.Generic.List[System.Diagnostics.Process]'
 
+function New-RandomKey {
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try {
+        $bytes = New-Object byte[] 32
+        $rng.GetBytes($bytes)
+        return [BitConverter]::ToString($bytes).Replace('-', '')
+    }
+    finally { $rng.Dispose() }
+}
+
 function Get-LocalApiKey {
     if (Test-Path -LiteralPath $keyPath -PathType Leaf) {
         # Set-Content in older launcher versions appended a newline.
@@ -47,13 +57,7 @@ function Get-LocalApiKey {
         $key = $env:FoxMemWeb__ApiKey
     }
     if ([string]::IsNullOrWhiteSpace($key) -or $key.Length -lt 32) {
-        $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-        try {
-            $bytes = New-Object byte[] 32
-            $rng.GetBytes($bytes)
-            $key = [BitConverter]::ToString($bytes).Replace('-', '')
-        }
-        finally { $rng.Dispose() }
+        $key = New-RandomKey
     }
 
     # On Windows, ConvertFrom-SecureString without -Key uses user-scoped DPAPI.
@@ -162,6 +166,28 @@ function Wait-Healthy {
     throw "$Name failed its health check within $TimeoutSeconds seconds. See $logDir."
 }
 
+function Open-FoxMem {
+    try {
+        $token = Invoke-RestMethod -Uri 'http://127.0.0.1:5001/sign-in/link' -Method Post `
+            -Headers @{ 'X-FoxMem-Launcher-Key' = $launcherKey } -TimeoutSec 15
+        # Escaping keeps the address on FoxMem even if another program has taken the port.
+        $link = 'http://127.0.0.1:5001/sign-in?token=' + [Uri]::EscapeDataString($token)
+    }
+    catch {
+        Write-Warning "Could not create a sign-in link: $($_.Exception.Message)"
+        return
+    }
+
+    if (-not $NoBrowser) {
+        try {
+            Start-Process $link
+            return
+        }
+        catch { Write-Warning 'Could not open your browser.' }
+    }
+    Write-Host "Open this link within five minutes. It works once: $link"
+}
+
 try {
     if ($SkipModels -and $EnableLearning) {
         throw '-EnableLearning requires the model servers. Do not combine it with -SkipModels.'
@@ -253,30 +279,42 @@ try {
     Invoke-RestMethod -Uri 'http://127.0.0.1:5000/api/memories' -Headers $headers -TimeoutSec 15 | Out-Null
     Invoke-RestMethod -Uri 'http://127.0.0.1:5000/api/memory-candidates?status=pending&limit=1' -Headers $headers -TimeoutSec 15 | Out-Null
 
+    $launcherKey = New-RandomKey
     $webEnvironment = @{
         'FoxMemWeb__ApiKey' = $apiKey
+        'FoxMemWeb__LauncherKey' = $launcherKey
         'ASPNETCORE_ENVIRONMENT' = 'Development'
         'DOTNET_ENVIRONMENT' = 'Development'
     }
     $web = Start-ManagedProcess -Name 'web' -Executable $dotnet `
         -WorkingDirectory $webDir -Arguments @('"' + $webDll + '"') `
         -ChildEnvironment $webEnvironment
-    Wait-Healthy -Name 'FoxMem Web' -Url 'http://127.0.0.1:5001/' -Process $web -TimeoutSeconds 60
+    Wait-Healthy -Name 'FoxMem Web' -Url 'http://127.0.0.1:5001/health' -Process $web -TimeoutSeconds 60
 
     Write-Host ''
     Write-Host 'FoxMem is ready: http://127.0.0.1:5001/' -ForegroundColor Green
     Write-Host 'Press Ctrl+C in this terminal to stop the processes started by this script.'
     if ($SkipModels) { Write-Host 'Database-only mode: inference features are disabled.' -ForegroundColor Yellow }
-    if (-not $NoBrowser) { Start-Process 'http://127.0.0.1:5001/' }
+    # Reading keys fails when the launcher has no console, such as when its input is redirected.
+    try {
+        $null = [Console]::KeyAvailable
+        $canReadKeys = $true
+        Write-Host $(if ($NoBrowser) { 'Press O for a new link.' } else { 'Press O to open FoxMem again.' })
+    }
+    catch { $canReadKeys = $false }
+    Open-FoxMem
 
     while ($true) {
+        while ($canReadKeys -and [Console]::KeyAvailable) {
+            if ([Console]::ReadKey($true).Key -eq 'O') { Open-FoxMem }
+        }
         foreach ($process in $managed) {
             $process.Refresh()
             if ($process.HasExited) {
                 throw "Managed process $($process.Id) exited with code $($process.ExitCode). See $logDir."
             }
         }
-        Start-Sleep -Seconds 2
+        Start-Sleep -Milliseconds 500
     }
 }
 finally {
