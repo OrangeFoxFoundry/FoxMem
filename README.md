@@ -34,6 +34,8 @@ The [Windows x64 preview](docs/Windows.md) includes everything needed to run Fox
 
 To chat, select **Set up chat** in the FoxMem window. It downloads a 274 MB model for finding memories, then suggests a chat model that suits your computer. Chat opens when the download finishes. If you already have model files, select **I already have model files** instead.
 
+These links work in the browser that FoxMem opened. In any other, FoxMem asks you to [open it from its launcher](docs/Windows.md#browser-sign-in).
+
 1. Open [Chat](http://127.0.0.1:5001/chat) and tell the model something you'd like it to remember.
 2. Open [Candidates](http://127.0.0.1:5001/candidates) and select **Refresh** once the background worker has had a moment to process your message.
 3. Review the suggestion, select **Approve memory**, then **Confirm approval**.
@@ -53,7 +55,7 @@ From the repository root, run the launcher without loading any models.
 .\Start-FoxMem.ps1 -SkipModels
 ```
 
-Open [FoxMem](http://127.0.0.1:5001/) to browse stored memories and review candidates. A new database starts empty. Chat needs a running model. Press Ctrl+C in the launcher window to stop the services it started.
+Your browser opens so you can browse stored memories and review candidates. A new database starts empty. Chat needs a running model. In the launcher window, press O to open FoxMem again or Ctrl+C to stop the services it started.
 
 <details>
 <summary><strong>Start with local models and memory suggestions</strong></summary>

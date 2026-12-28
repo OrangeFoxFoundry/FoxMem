@@ -42,7 +42,7 @@ The API and the web interface run as separate processes. A change to an API resp
 | Port on 127.0.0.1 | Service |
 | --- | --- |
 | 5000 | API. `/health` needs no key |
-| 5001 | Web interface. Use `127.0.0.1`, as `localhost` is rejected |
+| 5001 | Web interface. Use `127.0.0.1`, as `localhost` is rejected. Everything except `/health` needs a [browser sign-in](docs/Windows.md#browser-sign-in). Start with `-NoBrowser` to print a link |
 | 8080 | Chat `llama-server`. The API starts it on demand, so nothing listens until a model loads |
 | 8081 | Embedding `llama-server` |
 
