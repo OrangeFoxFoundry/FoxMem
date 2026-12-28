@@ -23,6 +23,8 @@ public sealed class ChatViewModel
     public string SelectedModel { get; private set; } = "";
     public string Search { get; set; } = "";
     public string Draft { get; set; } = "";
+    /// <summary>The new text for the last message, or null when it is not being edited.</summary>
+    public string? EditText { get; set; }
     public bool RetrieveMemory { get; set; } = true;
     public bool LearnMemory { get; set; } = true;
     public bool IsBusy { get; private set; }
@@ -41,8 +43,14 @@ public sealed class ChatViewModel
     /// <summary>The model the server has loaded or is loading, when this chat would replace it.</summary>
     public ChatProviderModel? OtherServerModel => _serverModel == CurrentModel
         ? null : Models.FirstOrDefault(m => m.Id == _serverModel);
-    public bool CanSend => HasModel && !IsBusy && !HasUnansweredPrompt &&
+    public bool CanSend => HasModel && !IsBusy && !HasUnansweredPrompt && EditText is null &&
         !string.IsNullOrWhiteSpace(Draft);
+    public bool CanRegenerate => HasModel && !IsBusy && EditText is null &&
+        Messages.LastOrDefault()?.Role == "assistant";
+    public ChatMessageDto? LastQuestion => Messages.LastOrDefault(m => m.Role == "user");
+    public bool CanEdit => HasModel && !IsBusy && EditText is null && LastQuestion is not null;
+    public bool CanSendEdit => HasModel && !IsBusy && !string.IsNullOrWhiteSpace(EditText) &&
+        EditText.Trim() is { Length: <= 16000 } text && text != LastQuestion?.Content;
 
     public IEnumerable<ChatSessionDto> VisibleSessions => Sessions.Where(s =>
         string.IsNullOrWhiteSpace(Search) || s.Title.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -114,6 +122,7 @@ public sealed class ChatViewModel
         CurrentResponse = "";
         OmittedMessages = 0;
         Draft = "";
+        EditText = null;
         Error = null;
         Status = null;
     }
@@ -127,6 +136,7 @@ public sealed class ChatViewModel
         Messages.Clear();
         Messages.AddRange(detail.Messages);
         Draft = "";
+        EditText = null;
         CurrentResponse = "";
         OmittedMessages = 0;
     }
@@ -172,6 +182,7 @@ public sealed class ChatViewModel
         ActiveSession = null;
         Messages.Clear();
         Draft = "";
+        EditText = null;
         CurrentResponse = "";
         OmittedMessages = 0;
         await RefreshSessionsAsync();
@@ -216,10 +227,70 @@ public sealed class ChatViewModel
         }
     });
 
+    /// <summary>Writes the last reply again. The saved one stays until a finished reply replaces it.</summary>
+    public Task RegenerateAsync(Func<Task> render) =>
+        CanRegenerate ? ReplaceAsync(null, render) : Task.CompletedTask;
+
+    /// <summary>
+    /// Sends <see cref="EditText"/> in place of the last message. The saved message and reply stay until a finished
+    /// reply replaces them, and the text stays in the editor so that it can be sent again.
+    /// </summary>
+    public Task SendEditAsync(Func<Task> render) =>
+        CanSendEdit ? ReplaceAsync(EditText!.Trim(), render) : Task.CompletedTask;
+
+    private Task ReplaceAsync(string? question, Func<Task> render) => RunAsync(async () =>
+    {
+        var original = Messages.ToArray();
+        var omitted = OmittedMessages;
+        // The model must not see the old reply, as a bad one can set it off again.
+        if (!HasUnansweredPrompt)
+        {
+            Messages.RemoveAt(Messages.Count - 1);
+        }
+
+        if (question is not null)
+        {
+            Messages[^1] = Messages[^1] with { Content = question };
+        }
+
+        try
+        {
+            await GenerateAsync(render, new Replacement(original[^1], question));
+        }
+        finally
+        {
+            if (HasUnansweredPrompt)
+            {
+                Messages.Clear();
+                Messages.AddRange(original);
+                OmittedMessages = omitted;
+            }
+            else
+            {
+                EditText = null;
+            }
+        }
+    });
+
+    /// <summary>What a new reply replaces. Last is the last saved message, which may not have a reply.</summary>
+    private sealed record Replacement(ChatMessageDto Last, string? Question)
+    {
+        public ChatMessageDto? Reply => Last.Role == "assistant" ? Last : null;
+        public string KeptStatus => (Question, Reply) switch
+        {
+            (null, _) => "The previous reply was kept.",
+            (_, null) => "Your original message was kept.",
+            _ => "Your original message and its reply were kept."
+        };
+    }
+
     public void Stop() => _generation?.Cancel();
 
-    private async Task GenerateAsync(Func<Task> render)
+    private async Task GenerateAsync(Func<Task> render, Replacement? replacement = null)
     {
+        var previous = replacement?.Reply;
+        // A complete reply means FoxMem has already had the chance to learn from this message, unless it was edited.
+        var learn = LearnMemory && (replacement?.Question is not null || previous is not { IsPartial: false });
         var session = ActiveSession!;
         var response = new StringBuilder();
         bool partial = false;
@@ -240,7 +311,7 @@ public sealed class ChatViewModel
         {
             await render();
             await foreach (var chunk in _api.StreamAsync(session.Model, name, Messages.ToArray(),
-                RetrieveMemory, LearnMemory, cts.Token))
+                RetrieveMemory, learn, cts.Token))
             {
                 if (chunk.OmittedMessages > 0)
                 {
@@ -266,6 +337,11 @@ public sealed class ChatViewModel
                     await render();
                     lastRender.Restart();
                 }
+            }
+            if (previous is not null)
+            {
+                // The rest of a reply can arrive as Stop is pressed. Stop must still keep the old one.
+                cts.Token.ThrowIfCancellationRequested();
             }
         }
         catch (OperationCanceledException)
@@ -301,6 +377,22 @@ public sealed class ChatViewModel
             }
 
             CurrentResponse = "";
+            if (replacement is not null)
+            {
+                Status = $"{Status} {replacement.KeptStatus}".TrimStart();
+                return;
+            }
+        }
+        else if (previous is not null && (partial || (reachedLimit && !previous.IsPartial)))
+        {
+            CurrentResponse = "";
+            if (!partial)
+            {
+                Status = "The new reply was cut off because it reached the length limit.";
+            }
+
+            Status = $"{Status} {replacement!.KeptStatus}".TrimStart();
+            return;
         }
         else
         {
@@ -312,8 +404,11 @@ public sealed class ChatViewModel
 
             // Use a fresh timeout so that stopping the stream doesn't cancel persistence.
             using var saveTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            var saved = await _api.AppendAsync(session.Id, Messages.Count,
-                "assistant", CurrentResponse, partial, saveTimeout.Token);
+            var saved = replacement is null
+                ? await _api.AppendAsync(session.Id, Messages.Count,
+                    "assistant", CurrentResponse, partial, saveTimeout.Token)
+                : await _api.ReplaceReplyAsync(session.Id, replacement.Last.CreatedAt, replacement.Question,
+                    CurrentResponse, partial, saveTimeout.Token);
             Messages.Add(saved);
             CurrentResponse = "";
         }

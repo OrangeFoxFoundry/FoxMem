@@ -57,6 +57,14 @@ public sealed class ChatApiClient
         return await ReadResponseAsync<ChatMessageDto>(response, ct);
     }
 
+    public async Task<ChatMessageDto> ReplaceReplyAsync(Guid id, DateTimeOffset previous, string? question,
+        string content, bool isPartial, CancellationToken ct = default)
+    {
+        using var response = await _httpClient.PutAsJsonAsync($"{SessionsPath}/{id}/reply",
+            new { previous, question, content, isPartial }, ct);
+        return await ReadResponseAsync<ChatMessageDto>(response, ct);
+    }
+
     public async Task<ChatProviderModel[]> GetModelsAsync(CancellationToken ct = default)
     {
         var result = await ReadAsync<ChatModelList>("v1/models", ct);

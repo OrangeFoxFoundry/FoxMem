@@ -34,8 +34,33 @@ public sealed class ChatSessionApiTests
             new { expectedCount = 1, role = "assistant", content = "Hi" }, ct);
         Assert.Equal(HttpStatusCode.OK, assistant.StatusCode);
 
+        var reply = await assistant.Content.ReadFromJsonAsync<ChatMessage>(ct);
+        var replacement = new { previous = reply!.CreatedAt, content = "Hello again" };
+        using var replaced = await client.PutAsJsonAsync(path + "/reply", replacement, ct);
+        Assert.Equal(HttpStatusCode.OK, replaced.StatusCode);
+        using var replacedTwice = await client.PutAsJsonAsync(path + "/reply", replacement, ct);
+        Assert.Equal(HttpStatusCode.Conflict, replacedTwice.StatusCode);
+        using var unidentified = await client.PutAsJsonAsync(path + "/reply", new { content = "Hi" }, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, unidentified.StatusCode);
+        using var empty = await client.PutAsJsonAsync(path + "/reply", replacement with { content = " " }, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, empty.StatusCode);
+        using var unknown = await client.PutAsJsonAsync($"/api/chat-sessions/{Guid.NewGuid()}/reply", replacement, ct);
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+
+        foreach (var question in new[] { " ", new string('x', 16001) })
+        {
+            using var badQuestion = await client.PutAsJsonAsync(path + "/reply",
+                new { replacement.previous, question, replacement.content }, ct);
+            Assert.Equal(HttpStatusCode.BadRequest, badQuestion.StatusCode);
+        }
+        var current = await replaced.Content.ReadFromJsonAsync<ChatMessage>(ct);
+        using var edited = await client.PutAsJsonAsync(path + "/reply",
+            new { previous = current!.CreatedAt, question = "Hello there", replacement.content }, ct);
+        Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
+
         var detail = await client.GetFromJsonAsync<ChatSessionDetail>(path, ct);
         Assert.NotNull(detail);
+        Assert.Equal(["Hello there", "Hello again"], detail.Messages.Select(m => m.Content));
         Assert.Equal(2, detail.Messages.Count);
         var change = new { previous = session.Model, model = "another-model" };
         using var switched = await client.PutAsJsonAsync(path + "/model", change, ct);
