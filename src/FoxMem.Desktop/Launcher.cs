@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using FoxMem.Launcher;
 using FoxMem.ModelManagement;
 using Velopack;
 using Velopack.Sources;
@@ -429,7 +430,7 @@ internal sealed class Launcher : Form
                 _settings.Save();
             }
 
-            await _services.StartAsync(_settings, LauncherSettings.GetApiKey(), text => _status.Text = text,
+            await _services.StartAsync(_settings, ApiKeyStore.GetOrCreate(), text => _status.Text = text,
                 _closing.Token);
             if (_closing.IsCancellationRequested)
             {

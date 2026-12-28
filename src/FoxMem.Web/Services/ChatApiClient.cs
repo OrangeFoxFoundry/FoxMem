@@ -16,6 +16,8 @@ public sealed class ChatApiClient
     }
 
     private const string SessionsPath = "api/chat-sessions";
+    // Reasoning models think before they answer, and both count towards this. It still stops a model that loops.
+    private const int MaxReplyTokens = 8192;
 
     public async Task<ChatSessionDto[]> ListAsync(CancellationToken ct = default) =>
         await ReadAsync<ChatSessionDto[]>(SessionsPath, ct);
@@ -81,7 +83,7 @@ public sealed class ChatApiClient
                 messages = messages.Select(m => new { role = m.Role, content = m.Content })
                     .Prepend(new { role = "system", content = identity }),
                 stream = true,
-                max_tokens = 2048
+                max_tokens = MaxReplyTokens
             })
         };
         request.Headers.Add("X-FoxMem-Retrieve", retrieveMemory ? "true" : "false");
@@ -126,7 +128,8 @@ public sealed class ChatApiClient
                 message.TryGetProperty("content", out var content) &&
                 content.ValueKind == JsonValueKind.String)
             {
-                yield return new ChatReplyChunk(content.GetString() ?? "", ReachedLimit: ReachedLimit(choices[0]));
+                yield return new ChatReplyChunk(content.GetString() ?? "", ReachedLimit: ReachedLimit(choices[0]),
+                    IsThinking: HasReasoning(message));
                 yield break;
             }
             throw new InvalidDataException("The provider returned no text completion.");
@@ -174,11 +177,16 @@ public sealed class ChatApiClient
             {
                 throw new InvalidDataException("Invalid stream choice.");
             }
-            if (choice.TryGetProperty("delta", out var delta) && delta.ValueKind == JsonValueKind.Object &&
-                delta.TryGetProperty("content", out var content) &&
-                content.ValueKind == JsonValueKind.String)
+            if (choice.TryGetProperty("delta", out var delta) && delta.ValueKind == JsonValueKind.Object)
             {
-                yield return new ChatReplyChunk(content.GetString() ?? "");
+                if (HasReasoning(delta))
+                {
+                    yield return new ChatReplyChunk("", IsThinking: true);
+                }
+                if (delta.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.String)
+                {
+                    yield return new ChatReplyChunk(content.GetString() ?? "");
+                }
             }
 
             if (ReachedLimit(choice))
@@ -201,6 +209,14 @@ public sealed class ChatApiClient
     private static bool ReachedLimit(JsonElement choice) =>
         choice.TryGetProperty("finish_reason", out var reason) && reason.ValueKind == JsonValueKind.String &&
         reason.ValueEquals("length");
+
+    // llama-server sends reasoning_content. Some other providers call it reasoning.
+    private static bool HasReasoning(JsonElement message) =>
+        HasText(message, "reasoning_content") || HasText(message, "reasoning");
+
+    private static bool HasText(JsonElement message, string name) =>
+        message.TryGetProperty(name, out var text) && text.ValueKind == JsonValueKind.String &&
+        !text.ValueEquals("");
 
     private static async Task<bool> IsContextErrorAsync(HttpResponseMessage response, CancellationToken ct)
     {

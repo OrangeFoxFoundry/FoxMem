@@ -3,7 +3,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Security.Cryptography;
 
-namespace FoxMem.Desktop;
+namespace FoxMem.Launcher;
 
 internal sealed class LocalServices : IDisposable
 {
@@ -11,7 +11,7 @@ internal sealed class LocalServices : IDisposable
     private const string Api = "http://127.0.0.1:5000/";
     private readonly List<Process> _processes = [];
     private readonly List<Task> _logs = [];
-    private readonly ProcessJob _job = new();
+    private readonly ProcessJob? _job = OperatingSystem.IsWindows() ? new() : null;
     private readonly HttpClient _client = new(new HttpClientHandler
     {
         AllowAutoRedirect = false,
@@ -43,7 +43,8 @@ internal sealed class LocalServices : IDisposable
         {
             if (!File.Exists(settings.ServerPath) || !File.Exists(settings.EmbeddingsPath))
             {
-                throw new InvalidOperationException("The files for chat are missing. Set up chat, or choose llama-server.exe and the Nomic model.");
+                throw new InvalidOperationException("The files for chat are missing. Set up chat, or choose " +
+                    $"{Executable("llama-server")} and the Nomic model.");
             }
 
             status("Loading Nomic...");
@@ -55,7 +56,7 @@ internal sealed class LocalServices : IDisposable
         }
 
         status("Starting the memory service...");
-        var api = CreateStartInfo(Path.Combine(AppContext.BaseDirectory, "Api", "FoxMem.Api.exe"));
+        var api = CreateStartInfo(Path.Combine(AppContext.BaseDirectory, "Api", Executable("FoxMem.Api")));
         api.RedirectStandardInput = true;
         api.Environment["FOXMEM_DESKTOP_PIPE"] = "1";
         var env = api.Environment;
@@ -94,7 +95,7 @@ internal sealed class LocalServices : IDisposable
 
         status("Opening FoxMem...");
         token.ThrowIfCancellationRequested();
-        var web = CreateStartInfo(Path.Combine(AppContext.BaseDirectory, "Web", "FoxMem.Web.exe"));
+        var web = CreateStartInfo(Path.Combine(AppContext.BaseDirectory, "Web", Executable("FoxMem.Web")));
         web.RedirectStandardInput = true;
         web.Environment["FOXMEM_DESKTOP_PIPE"] = "1";
         web.Environment["FoxMemWeb__ApiKey"] = key;
@@ -114,6 +115,8 @@ internal sealed class LocalServices : IDisposable
         // Escaping keeps the address on FoxMem even if another program has taken the port.
         return Home + "sign-in?token=" + Uri.EscapeDataString(await response.Content.ReadAsStringAsync(token));
     }
+
+    public static string Executable(string name) => OperatingSystem.IsWindows() ? name + ".exe" : name;
 
     private static ProcessStartInfo CreateStartInfo(string path)
     {
@@ -151,7 +154,7 @@ internal sealed class LocalServices : IDisposable
         var process = Process.Start(info) ?? throw new InvalidOperationException("Could not start the local service.");
         _processes.Add(process);
         // Stop still ends the process if Windows refuses, so this only matters after a crash.
-        _job.TryAdd(process);
+        _job?.TryAdd(process);
         var path = Path.Combine(LogFolder!, name);
         _logs.Add(ServiceLogs.CopyAsync(process.StandardOutput.BaseStream, path + ".stdout.log"));
         _logs.Add(ServiceLogs.CopyAsync(process.StandardError.BaseStream, path + ".stderr.log"));
@@ -235,7 +238,7 @@ internal sealed class LocalServices : IDisposable
         }
         finally
         {
-            _job.Dispose();
+            _job?.Dispose();
             _client.Dispose();
         }
     }

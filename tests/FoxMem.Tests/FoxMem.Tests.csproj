@@ -24,8 +24,6 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <Compile Include="../../benchmarks/FoxMem.Benchmark/BenchmarkData.cs" Link="Benchmark/BenchmarkData.cs" />
-    <Compile Include="../../src/FoxMem.Desktop/ProcessJob.cs" Link="Desktop/ProcessJob.cs" />
-    <Compile Include="../../src/FoxMem.Desktop/ServiceLogs.cs" Link="Desktop/ServiceLogs.cs" />
     <Compile Include="../../src/FoxMem.Desktop/UpdatePolicy.cs" Link="Desktop/UpdatePolicy.cs" />
     <Using Include="System.Net.Http.Json" />
     <Compile Include="../../src/FoxMem.Web/Components/ChatMarkdown.cs" Link="Web/ChatMarkdown.cs" />
@@ -47,6 +45,7 @@
     <ProjectReference Include="..\..\src\FoxMem.Application\FoxMem.Application.csproj" />
     <ProjectReference Include="..\..\src\FoxMem.Providers\FoxMem.Providers.csproj" />
     <ProjectReference Include="..\..\src\FoxMem.Api\FoxMem.Api.csproj" />
+    <ProjectReference Include="..\..\src\FoxMem.Launcher\FoxMem.Launcher.csproj" />
   </ItemGroup>
 
 </Project>
