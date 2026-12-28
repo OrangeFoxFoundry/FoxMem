@@ -6,7 +6,7 @@ namespace FoxMem.Tests.Providers;
 
 public sealed class OnlineAccessTests : IDisposable
 {
-    private const string Key = "sk-test-not-a-real-key-0123456789";
+    private const string Key = "sk-test-not-a-real-key-0123456789-0123456789";
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "FoxMem.Online", Guid.NewGuid().ToString("N"));
 
     [Fact]
@@ -31,9 +31,10 @@ public sealed class OnlineAccessTests : IDisposable
     [Theory]
     [InlineData("")]
     [InlineData("too-short")]
-    [InlineData("sk-test-key-with a space in it")]
-    [InlineData("sk-test-key-with\r\nX-Header: injected")]
-    [InlineData("sk-test-key-with-an-accent-é-in-it")]
+    [InlineData("sk-ant-api03-abc...wxyz")]
+    [InlineData("sk-test-key-with a space in it-0123456789-0123456789")]
+    [InlineData("sk-test-key-with\r\nX-Header:injected-0123456789-0123456789")]
+    [InlineData("sk-test-key-with-an-accent-é-in-it-0123456789-0123456789")]
     public void RefusesTextThatIsNotAKeyAndKeepsTheOldOne(string text)
     {
         var access = CreateWithoutEncryption(_folder);
@@ -85,6 +86,22 @@ public sealed class OnlineAccessTests : IDisposable
         Assert.False(access.IsOn(OnlineProvider.OpenAi));
         access.SetOn(OnlineProvider.OpenAi, true);
         Assert.True(access.IsOn(OnlineProvider.OpenAi));
+    }
+
+    [Fact]
+    public void KeepsTheSendLimitAndTheSwitchesApart()
+    {
+        var access = CreateWithoutEncryption(_folder);
+        Assert.Equal(50_000, access.SendLimit);
+        access.SetOn(OnlineProvider.OpenAi, true);
+        access.SetSendLimit(100_000);
+        Assert.True(access.IsOn(OnlineProvider.OpenAi));
+        access.SetOn(OnlineProvider.OpenAi, false);
+        Assert.Equal(100_000, access.SendLimit);
+
+        // A damaged limit must not let a chat cost more than the user expects.
+        File.WriteAllText(Path.Combine(_folder, "settings.json"), """{"On":[],"SendLimit":9000000}""");
+        Assert.Equal(50_000, access.SendLimit);
     }
 
     /// <summary>Windows encryption is not available on every system that runs the tests.</summary>

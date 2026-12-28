@@ -161,17 +161,10 @@ public static class GatewayEndpoints
         if (string.Equals(context.Request.Headers["X-FoxMem-Trim"].ToString(), "true",
             StringComparison.OrdinalIgnoreCase))
         {
-            if (await ChatContextTrimmer.TrimAsync(request, provider, cancellationToken) is not { } omitted)
+            if (!await ReportOmittedAsync(context,
+                await ChatContextTrimmer.TrimAsync(request, provider, cancellationToken)))
             {
-                await WriteErrorAsync(context, 413, "The last message is too long for the model's context size.");
-
                 return;
-            }
-
-            if (omitted > 0)
-            {
-                context.Response.Headers["X-FoxMem-Omitted-Messages"] =
-                    omitted.ToString(System.Globalization.CultureInfo.InvariantCulture);
             }
         }
 
@@ -211,7 +204,29 @@ public static class GatewayEndpoints
         }
 
         request["model"] = model.Name;
-        await ForwardAsync(context, ct => provider.ChatAsync(request, ct));
+        if (await ReportOmittedAsync(context, await ChatContextTrimmer.TrimAsync(request, access.SendLimit)))
+        {
+            await ForwardAsync(context, ct => provider.ChatAsync(request, ct));
+        }
+    }
+
+    /// <summary>Returns false after sending an error, if not even the last message fits.</summary>
+    private static async Task<bool> ReportOmittedAsync(HttpContext context, int? omitted)
+    {
+        if (omitted is null)
+        {
+            await WriteErrorAsync(context, 413, "The last message is too long for the model's context size.");
+
+            return false;
+        }
+
+        if (omitted > 0)
+        {
+            context.Response.Headers["X-FoxMem-Omitted-Messages"] =
+                omitted.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        return true;
     }
 
     private static string? GetString(JsonNode? node)

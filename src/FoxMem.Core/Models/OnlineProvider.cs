@@ -10,7 +10,7 @@ public sealed record OnlineProvider(string Id, string Name)
     /// The providers that chat works with. The launcher only asks for these keys, so add a provider here when its
     /// chat client is registered, not before.
     /// </summary>
-    public static IReadOnlyList<OnlineProvider> Available { get; } = [];
+    public static IReadOnlyList<OnlineProvider> Available { get; } = [Anthropic];
 
     public static string GetName(string id) =>
         new[] { OpenAi, Anthropic }.FirstOrDefault(p => p.Id == id)?.Name ?? "unknown provider";

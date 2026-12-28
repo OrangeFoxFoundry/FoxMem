@@ -9,12 +9,13 @@ using FoxMem.Providers.Abstractions;
 using FoxMem.Tests.Providers;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace FoxMem.Tests.Integration;
 
 public sealed class OnlineChatTests
 {
-    private const string Key = "sk-test-not-a-real-key-0123456789";
+    private const string Key = "sk-test-not-a-real-key-0123456789-0123456789";
     private const string Reply = """{"choices":[{"finish_reason":"stop","message":{"content":"Online reply"}}]}""";
 
     [Theory]
@@ -63,15 +64,21 @@ public sealed class OnlineChatTests
     }
 
     [Fact]
-    public async Task NoOnlineProviderIsAvailableByDefault()
+    public async Task OnlineProvidersAreOffByDefault()
     {
+        // Anthropic's package would otherwise use these instead of FoxMem's own settings.
+        Environment.SetEnvironmentVariable("ANTHROPIC_CUSTOM_HEADERS", "X-Test: 1");
         using var factory = new FoxMemApiFactory();
         using var client = factory.CreateAuthenticatedClient();
         // The launcher asks for the keys of these providers, so the two lists must match.
         Assert.Equal(OnlineProvider.Available,
             factory.Services.GetServices<IOnlineChatProvider>().Select(p => p.Provider));
-        Assert.Equal("[]", await client.GetStringAsync("/api/online", TestContext.Current.CancellationToken));
-        using var response = await SendAsync(client, "online:openai/model", "true");
+        Assert.Null(Environment.GetEnvironmentVariable("ANTHROPIC_CUSTOM_HEADERS"));
+        var listed = await client.GetFromJsonAsync<OnlineProviderStatus[]>("/api/online",
+            TestContext.Current.CancellationToken);
+        Assert.NotEmpty(listed!);
+        Assert.DoesNotContain(listed!, p => p.On || p.HasKey);
+        using var response = await SendAsync(client, "online:anthropic/claude-opus-5-6", "true");
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.Equal(0, factory.Provider.ChatCalls);
     }
@@ -237,7 +244,51 @@ public sealed class OnlineChatTests
         return access;
     }
 
-    private static HttpClient CreateClient(FoxMemApiFactory factory, params IOnlineChatProvider[] providers) =>
+    [Theory]
+    [InlineData(null, 0)]
+    [InlineData(25_000, 2)]
+    public async Task LeavesOutOldMessagesPastTheSendLimit(int? limit, int omitted)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var factory = new FoxMemApiFactory();
+        var online = new StubOnlineProvider(OnlineProvider.OpenAi);
+        using var client = CreateClient(factory, online);
+        if (limit is not null)
+        {
+            using var changed = await client.PutAsJsonAsync("/api/online/send-limit", new OnlineSendLimit(limit.Value), ct);
+            changed.EnsureSuccessStatusCode();
+        }
+
+        // Each message is about 12,000 tokens. The question and reply go together.
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/chat/completions")
+        {
+            Content = JsonContent.Create(new
+            {
+                model = "online:openai/model",
+                messages = new[] { "user", "assistant", "user" }.Select(role => new { role, content = new string('a', 30_000) })
+            })
+        };
+        request.Headers.Add("X-FoxMem-Online", "true");
+        using var response = await client.SendAsync(request, ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(3 - omitted, Assert.Single(online.Requests)["messages"]!.AsArray().Count);
+        Assert.Equal(omitted > 0 ? ["2"] : [], response.Headers.TryGetValues("X-FoxMem-Omitted-Messages", out var values)
+            ? values : []);
+    }
+
+    [Fact]
+    public async Task RefusesASendLimitThatIsNotListed()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var factory = new FoxMemApiFactory();
+        using var client = CreateClient(factory);
+        using var response = await client.PutAsJsonAsync("/api/online/send-limit", new OnlineSendLimit(1_000_000), ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal(new OnlineSendLimit(50_000), await client.GetFromJsonAsync<OnlineSendLimit>("/api/online/send-limit", ct));
+    }
+
+    internal static HttpClient CreateClient(FoxMemApiFactory factory, params IOnlineChatProvider[] providers) =>
         CreateClient(factory, CreateAccess(factory), providers);
 
     private static HttpClient CreateClient(FoxMemApiFactory factory, OnlineAccess access,
@@ -246,6 +297,8 @@ public sealed class OnlineChatTests
         var client = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
             services.AddSingleton(access);
+            // These tests must never use a real provider.
+            services.RemoveAll<IOnlineChatProvider>();
             foreach (var provider in providers)
             {
                 services.AddSingleton(provider);

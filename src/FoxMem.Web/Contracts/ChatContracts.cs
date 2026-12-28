@@ -24,5 +24,9 @@ public sealed record OnlineModelsDto(ChatProviderModel[] Models, string[] Failed
 public sealed record ChatReplyChunk(string Text, int OmittedMessages = 0, bool ReachedLimit = false,
     bool IsThinking = false, TokenUseDto? Tokens = null);
 
-/// <summary>The request does not fit the model's context. The message is safe to show.</summary>
-public sealed class ChatContextException(string message) : Exception(message);
+/// <summary>The model could not reply. The message is safe to show.</summary>
+public sealed class ChatReplyException(string message, bool discardReply = false) : Exception(message)
+{
+    /// <summary>Whether to throw away the part of the reply that arrived, because the model refused to finish it.</summary>
+    public bool DiscardReply => discardReply;
+}

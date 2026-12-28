@@ -1,4 +1,5 @@
 @namespace FoxMem.Web.Components
+@using FoxMem.Core.Models
 @inject OnlineApiClient Api
 
 @if (_providers.Length > 0 || _error != null)
@@ -8,7 +9,7 @@
             <h2 id="online-heading">Online models</h2>
             <p class="muted">
                 These are off by default. If you choose an online model for a chat, that chat's messages are sent to the
-                provider. Finding, suggesting and comparing memories always stays on this computer.
+                provider, which can keep them under its own rules. Finding, suggesting and comparing memories always stays on this computer.
             </p>
             @foreach (var provider in _providers)
             {
@@ -27,6 +28,26 @@
                     <p class="muted">
                         @provider.Name charges your account for what you use, so set a spending limit there first.
                         Turning this off stops new messages. It can't take back anything already sent.
+                    </p>
+                </div>
+            }
+            @if (_providers.Length > 0)
+            {
+                <div class="online-provider">
+                    <label>
+                        Send up to
+                        <select value="@_sendLimit" disabled="@_busy" @onchange="SetSendLimitAsync">
+                            @foreach (var tokens in OnlineSendLimit.Choices)
+                            {
+                                <option value="@tokens">@tokens.ToString("N0")</option>
+                            }
+                        </select>
+                        tokens with each message
+                    </label>
+                    <p class="muted">
+                        Each message sends the earlier ones again, so long chats cost more. Past this limit, FoxMem leaves
+                        out the oldest messages and tells you in the chat. It estimates the number, so the provider's own
+                        count can differ. Replies can use up to 25,000 more, including the model's thinking.
                     </p>
                 </div>
             }

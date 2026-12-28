@@ -53,7 +53,8 @@ def add_notices(stage):
         lines.extend([f"{identifier} {version} ({licence})", meta.findtext("{*}copyright", default=""),
                       f"https://www.nuget.org/packages/{identifier}/{version}", ""])
         for item in folder.iterdir():
-            if item.is_file() and item.stem.lower() in {"license", "licence", "third-party-notices", "notice"}:
+            if item.is_file() and item.stem.lower() in {
+                    "license", "license-mit", "licence", "third-party-notices", "notice"}:
                 shutil.copy(item, notices / f"{identifier}-{item.name}")
 
     (notices / "Dependencies.txt").write_text("\n".join(lines), encoding="utf-8")
@@ -74,7 +75,8 @@ def verify(releases, version):
                     "Api/e_sqlite3.dll", "Web/wwwroot/app.css", "Web/wwwroot/_framework/blazor.web.js",
                     "Engine/llama-server.exe", "Engine/ggml-vulkan.dll", "Notices/llama.cpp-LICENSES.txt",
                     "LICENSE.txt", "Notices/Dependencies.txt", "Notices/Markdig-LICENSE.txt",
-                    "Notices/Velopack-LICENSE.txt"]
+                    "Notices/Velopack-LICENSE.txt",
+                    "Api/Anthropic.dll", "Notices/Anthropic-LICENSE", "Notices/Anthropic-LICENSE-MIT"]
         for folder in ("", "Api/", "Web/"):
             required.extend(folder + file for file in ["coreclr.dll", "hostfxr.dll"])
         for file in required:

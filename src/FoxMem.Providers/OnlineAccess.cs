@@ -55,7 +55,8 @@ public sealed class OnlineAccess
         key = key.Trim();
         if (!IsPlausible(key))
         {
-            throw new InvalidDataException("That doesn't look like an API key. Paste the whole key and try again.");
+            throw new InvalidDataException("That isn't a whole API key. Provider websites only show the " +
+                "full key once, when you create it. If you can't copy it now, create a new one.");
         }
 
         Write(KeyPath(provider), Convert.ToHexString(_encrypt(Encoding.Unicode.GetBytes(key))));
@@ -71,18 +72,30 @@ public sealed class OnlineAccess
 
     public bool IsOn(OnlineProvider provider) => ReadSettings().On.Contains(provider.Id);
 
-    public void SetOn(OnlineProvider provider, bool isOn)
+    public void SetOn(OnlineProvider provider, bool isOn) => Change(settings =>
+    {
+        var others = settings.On.Where(id => id != provider.Id);
+        return settings with { On = isOn ? [.. others, provider.Id] : [.. others] };
+    });
+
+    /// <summary>The most tokens to send with one message, counting the earlier messages that go with it.</summary>
+    public int SendLimit => ReadSettings().SendLimit is { } limit && OnlineSendLimit.Choices.Contains(limit)
+        ? limit : OnlineSendLimit.Default;
+
+    public void SetSendLimit(int tokens) => Change(settings => settings with { SendLimit = tokens });
+
+    private void Change(Func<Settings, Settings> change)
     {
         lock (_lock)
         {
-            var others = ReadSettings().On.Where(id => id != provider.Id);
-            Write(SettingsPath, JsonSerializer.Serialize(new Settings(isOn ? [.. others, provider.Id] : [.. others])));
+            Write(SettingsPath, JsonSerializer.Serialize(change(ReadSettings())));
         }
     }
 
+    // Real keys are longer than this. Provider websites list a shortened copy of each key, which does not work.
     // This also keeps out line breaks, which are not allowed in a request header.
     private static bool IsPlausible(string key) =>
-        key.Length is >= 20 and <= 512 && key.All(c => c is > ' ' and <= '~');
+        key.Length is >= 40 and <= 512 && key.All(c => c is > ' ' and <= '~');
 
     private string KeyPath(OnlineProvider provider) => Path.Combine(_folder, provider.Id + "-key.dpapi");
 
@@ -115,5 +128,5 @@ public sealed class OnlineAccess
         ? ProtectedData.Unprotect(data, null, DataProtectionScope.CurrentUser)
         : throw new PlatformNotSupportedException("Online models are only available on Windows.");
 
-    private sealed record Settings(string[] On);
+    private sealed record Settings(string[] On, int? SendLimit = null);
 }

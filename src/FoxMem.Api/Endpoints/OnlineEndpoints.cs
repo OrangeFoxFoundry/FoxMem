@@ -13,6 +13,8 @@ public static class OnlineEndpoints
         group.MapGet("", List);
         group.MapPut("/{id}", Change);
         group.MapGet("/models", GetModelsAsync);
+        group.MapGet("/send-limit", (OnlineAccess access) => new OnlineSendLimit(access.SendLimit));
+        group.MapPut("/send-limit", ChangeSendLimit);
     }
 
     private static IEnumerable<OnlineProviderStatus> List(IEnumerable<IOnlineChatProvider> providers,
@@ -32,9 +34,19 @@ public static class OnlineEndpoints
             return Results.Problem($"Add your {provider.Name} API key in the FoxMem launcher first.", statusCode: 422);
         }
 
+        return Save(() => access.SetOn(provider, request.On));
+    }
+
+    private static IResult ChangeSendLimit(OnlineSendLimit request, OnlineAccess access) =>
+        OnlineSendLimit.Choices.Contains(request.Tokens)
+            ? Save(() => access.SetSendLimit(request.Tokens))
+            : Results.Problem("Choose one of the listed limits.", statusCode: 422);
+
+    private static IResult Save(Action change)
+    {
         try
         {
-            access.SetOn(provider, request.On);
+            change();
             return Results.NoContent();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

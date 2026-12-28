@@ -793,6 +793,72 @@ public sealed class ChatViewModelTests
         Assert.Empty(api.Requests);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DiscardsAReplyThatTheModelRefusedToFinish(bool regenerate)
+    {
+        var api = new StubApi { Online = [OpenAi], Stream = true, Reply = "Partial", FinishReason = "content_filter" };
+        var chat = await OpenOnlineAsync(api, regenerate);
+        await (regenerate ? chat.RegenerateAsync(() => Task.CompletedTask) : chat.SendAsync(() => Task.CompletedTask));
+
+        Assert.StartsWith("Model A declined", chat.Error);
+        Assert.Equal("", chat.CurrentResponse);
+        Assert.DoesNotContain("assistant", api.SavedRoles);
+        Assert.Equal(0, api.Replacements);
+        Assert.Equal(!regenerate, chat.HasUnansweredPrompt);
+        Assert.Equal(regenerate ? "The previous reply was kept." : null, chat.Status);
+    }
+
+    [Theory]
+    [InlineData(true, "online_provider_error", true)]
+    [InlineData(true, "other_error", false)]
+    [InlineData(false, "online_provider_error", false)]
+    public async Task ShowsOnlyErrorsThatFoxMemWrote(bool isOnline, string type, bool shown)
+    {
+        var api = new StubApi { Online = [OpenAi], ChatStatus = HttpStatusCode.BadGateway, ErrorType = type };
+        var chat = isOnline ? await OpenOnlineAsync(api, false) : Create(api);
+        if (!isOnline)
+        {
+            await chat.InitializeAsync();
+            await chat.OpenAsync(Session.Id);
+            chat.Draft = "Hello";
+        }
+
+        await chat.SendAsync(() => Task.CompletedTask);
+        Assert.Equal(shown, chat.Error == "upstream detail");
+        Assert.NotNull(chat.Error);
+    }
+
+    [Fact]
+    public async Task SaysThatAStoppedOnlineReplyMayBeCharged()
+    {
+        var chat = await OpenOnlineAsync(new StubApi { Online = [OpenAi], Stream = true }, false);
+        await chat.SendAsync(() =>
+        {
+            chat.Stop();
+            return Task.CompletedTask;
+        });
+        Assert.Equal("Response stopped. OpenAI may still charge you for it.", chat.Status);
+    }
+
+    private static async Task<ChatViewModel> OpenOnlineAsync(StubApi api, bool hasHistory)
+    {
+        if (hasHistory)
+        {
+            api.History = [new(1, "user", "Hello", DateTimeOffset.UnixEpoch, false),
+                new(2, "assistant", "Old reply", DateTimeOffset.UnixEpoch, false)];
+        }
+
+        var chat = Create(api);
+        await chat.InitializeAsync();
+        await chat.OpenAsync(Session.Id);
+        await chat.ChangeModelAsync(OpenAi.Id);
+        await chat.ConfirmPendingModelAsync();
+        chat.Draft = "Hello";
+        return chat;
+    }
+
     private static readonly ChatProviderModel OpenAi = new("online:openai/a", "Model A");
     private static readonly ChatProviderModel OtherOpenAi = new("online:openai/b", "Model B");
     private static readonly ChatProviderModel Anthropic = new("online:anthropic/c", "Model C");

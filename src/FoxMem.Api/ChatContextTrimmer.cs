@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json.Nodes;
 using FoxMem.Providers.Abstractions;
 
@@ -15,13 +16,32 @@ internal static class ChatContextTrimmer
     /// </summary>
     public static async Task<int?> TrimAsync(JsonObject request, ILlmProvider provider, CancellationToken ct)
     {
-        if (await provider.GetContextSizeAsync(ct) is not { } contextSize ||
-            await provider.CountTokensAsync(request, ct) is not { } total)
+        return await provider.GetContextSizeAsync(ct) is { } contextSize
+            ? await TrimAsync(request, contextSize - Math.Min(MaxReplyTokens, contextSize / 4), contextSize,
+                chat => provider.CountTokensAsync(chat, ct))
+            : 0;
+    }
+
+    /// <summary>
+    /// Keeps a chat with an online model within the user's limit, which also limits what it costs. Tokens are
+    /// estimated, because asking the provider to count them would send it the messages that are about to be left out.
+    /// </summary>
+    public static Task<int?> TrimAsync(JsonObject request, int limit) =>
+        TrimAsync(request, limit, limit + 1, chat => Task.FromResult<int?>(EstimateTokens(chat)));
+
+    // Claude uses about one token for every 2.5 letters of English. Counting bytes allows for other alphabets.
+    private static int EstimateTokens(JsonObject request) => request["messages"]!.AsArray()
+        .Sum(message => 10 + (message is JsonObject item && item["content"] is JsonValue content &&
+            content.TryGetValue<string>(out var text) ? Encoding.UTF8.GetByteCount(text) * 2 / 5 : 0));
+
+    private static async Task<int?> TrimAsync(JsonObject request, int budget, int contextSize,
+        Func<JsonObject, Task<int?>> countAsync)
+    {
+        if (await countAsync(request) is not { } total)
         {
             return 0;
         }
 
-        var budget = contextSize - Math.Min(MaxReplyTokens, contextSize / 4);
         if (total <= budget)
         {
             return 0;
@@ -39,7 +59,7 @@ internal static class ChatContextTrimmer
         while (low < high)
         {
             var middle = (low + high) / 2;
-            if (await provider.CountTokensAsync(Without(request, first, cuts[middle]), ct) is not { } count)
+            if (await countAsync(Without(request, first, cuts[middle])) is not { } count)
             {
                 return 0;
             }
@@ -56,7 +76,7 @@ internal static class ChatContextTrimmer
 
         var omitted = cuts.Length == 0 ? 0 : cuts[low];
         var trimmed = Without(request, first, omitted);
-        if (await provider.CountTokensAsync(trimmed, ct) is not { } remaining)
+        if (await countAsync(trimmed) is not { } remaining)
         {
             return 0;
         }

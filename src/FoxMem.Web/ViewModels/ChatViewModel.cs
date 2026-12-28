@@ -689,11 +689,19 @@ public sealed class ChatViewModel
         {
             partial = true;
             Status = cts.IsCancellationRequested ? "Response stopped." : "Response timed out.";
+            if (Online is not null)
+            {
+                Status += $" {Online.ProviderName} may still charge you for it.";
+            }
         }
         catch (Exception ex) when (IsExpected(ex))
         {
             partial = true;
             Error = Describe(ex);
+            if (ex is ChatReplyException { DiscardReply: true })
+            {
+                response.Clear();
+            }
         }
         finally
         {
@@ -709,6 +717,8 @@ public sealed class ChatViewModel
             {
                 Error = (reachedLimit, hasThought) switch
                 {
+                    (true, _) when Online is not null => "The model reached its length limit before it wrote an " +
+                        "answer. Retry, or choose another model.",
                     (true, true) => "The model reached its length limit while thinking and did not write an answer. " +
                         "Retry, choose another model, or increase the context size if it is small.",
                     (true, false) => "The model reached its length limit before writing a reply. " +
@@ -790,11 +800,11 @@ public sealed class ChatViewModel
 
     private static bool IsExpected(Exception ex) =>
         ex is HttpRequestException or IOException or InvalidDataException or System.Text.Json.JsonException
-            or OperationCanceledException or ChatContextException;
+            or OperationCanceledException or ChatReplyException;
 
     private static string Describe(Exception ex) => ex switch
     {
-        ChatContextException => ex.Message,
+        ChatReplyException => ex.Message,
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.Conflict } =>
             "This chat changed in another tab. Refresh before continuing.",
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.Unauthorized } =>

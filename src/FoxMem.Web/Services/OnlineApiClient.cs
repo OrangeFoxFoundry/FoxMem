@@ -15,9 +15,18 @@ public sealed class OnlineApiClient
     public async Task<OnlineProviderStatus[]> GetAsync(CancellationToken ct) =>
         await _client.GetFromJsonAsync<OnlineProviderStatus[]>(Route, ct) ?? [];
 
-    public async Task SetAsync(string id, bool on, CancellationToken ct)
+    public async Task<int> GetSendLimitAsync(CancellationToken ct) =>
+        (await _client.GetFromJsonAsync<OnlineSendLimit>($"{Route}/send-limit", ct))?.Tokens ?? OnlineSendLimit.Default;
+
+    public Task SetSendLimitAsync(int tokens, CancellationToken ct) =>
+        PutAsync("send-limit", new OnlineSendLimit(tokens), ct);
+
+    public Task SetAsync(string id, bool on, CancellationToken ct) =>
+        PutAsync(Uri.EscapeDataString(id), new OnlineSwitch(on), ct);
+
+    private async Task PutAsync<T>(string path, T value, CancellationToken ct)
     {
-        using var response = await _client.PutAsJsonAsync($"{Route}/{Uri.EscapeDataString(id)}", new OnlineSwitch(on), ct);
+        using var response = await _client.PutAsJsonAsync($"{Route}/{path}", value, ct);
         if (!response.IsSuccessStatusCode)
         {
             var error = await response.Content.ReadFromJsonAsync<Problem>(ct);
