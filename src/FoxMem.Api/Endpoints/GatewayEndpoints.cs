@@ -25,6 +25,12 @@ public static class GatewayEndpoints
         EndpointFilterDelegate next)
     {
         var context = invocation.HttpContext;
+        // An online chat must not load a local model or replace the one that is loaded.
+        if (OnlineModel.Parse(GetString(invocation.GetArgument<JsonObject>(0)["model"])) is not null)
+        {
+            return await next(invocation);
+        }
+
         var runtime = context.RequestServices.GetService<ModelRuntime>();
         if (runtime == null)
         {
@@ -72,6 +78,7 @@ public static class GatewayEndpoints
         JsonObject request,
         MemoryContextBuilder memoryBuilder,
         ILlmProvider provider,
+        IEnumerable<IOnlineChatProvider> onlineProviders,
         MemoryLearningQueue learningQueue,
         HttpContext context,
         ILoggerFactory loggerFactory,
@@ -85,6 +92,12 @@ public static class GatewayEndpoints
         }
 
         var model = GetString(request["model"]);
+        if (OnlineModel.Parse(model) is { } online)
+        {
+            await ChatOnlineAsync(request, online, onlineProviders, context);
+
+            return;
+        }
 
         var learningText = messages[messages.Count - 1] is JsonObject finalMessage &&
         GetString(finalMessage["role"]) == "user"
@@ -174,6 +187,27 @@ public static class GatewayEndpoints
                     .LogWarning("Memory learning queue is full.");
             }
         }
+    }
+
+    /// <summary>
+    /// Sends a chat to an online provider that the user turned on. Memories are not added and nothing is learned.
+    /// </summary>
+    private static async Task ChatOnlineAsync(JsonObject request, OnlineModel model,
+        IEnumerable<IOnlineChatProvider> providers, HttpContext context)
+    {
+        // Only FoxMem's own chat sends this, after telling the user. Other apps must not spend their money unnoticed.
+        var isAllowed = string.Equals(context.Request.Headers["X-FoxMem-Online"].ToString(), "true",
+            StringComparison.OrdinalIgnoreCase);
+        if (!isAllowed || model.Name.Length == 0 ||
+            providers.FirstOrDefault(p => p.Id == model.Provider) is not { } provider)
+        {
+            await WriteErrorAsync(context, 403, "This online model is not available.");
+
+            return;
+        }
+
+        request["model"] = model.Name;
+        await ForwardAsync(context, ct => provider.ChatAsync(request, ct));
     }
 
     private static string? GetString(JsonNode? node)
