@@ -42,6 +42,7 @@ public sealed class OnlineChatTests
         Assert.Equal("some/model", request["model"]!.GetValue<string>());
         var message = Assert.Single(request["messages"]!.AsArray());
         Assert.Equal("walnut desks", message!["content"]!.GetValue<string>());
+        Assert.True(Assert.Single(chosen.Reuse));
         Assert.Empty(other.Requests);
         Assert.Equal(0, factory.Provider.ChatCalls);
     }
@@ -383,12 +384,15 @@ public sealed class OnlineChatTests
         return await client.SendAsync(request, TestContext.Current.CancellationToken);
     }
 
-    private sealed class StubOnlineProvider(OnlineProvider provider) : IOnlineChatProvider
+    internal sealed class StubOnlineProvider(OnlineProvider provider) : IOnlineChatProvider
     {
         public OnlineProvider Provider => provider;
         public bool FailModels { get; init; }
         public int ModelLists { get; private set; }
         public List<JsonObject> Requests { get; } = [];
+        public List<bool> Reuse { get; } = [];
+        /// <summary>Writes the reply to each request instead of the usual one.</summary>
+        public Func<HttpResponseMessage>? Answer { get; set; }
 
         public Task<IReadOnlyList<OnlineModelName>> GetModelsAsync(CancellationToken cancellationToken = default)
         {
@@ -397,10 +401,12 @@ public sealed class OnlineChatTests
                 : Task.FromResult<IReadOnlyList<OnlineModelName>>([new("model", "Model")]);
         }
 
-        public Task<HttpResponseMessage> ChatAsync(JsonObject request, CancellationToken cancellationToken = default)
+        public Task<HttpResponseMessage> ChatAsync(JsonObject request, bool reuseMessages,
+            CancellationToken cancellationToken = default)
         {
             Requests.Add(request.DeepClone().AsObject());
-            return Task.FromResult(new HttpResponseMessage
+            Reuse.Add(reuseMessages);
+            return Task.FromResult(Answer?.Invoke() ?? new HttpResponseMessage
             {
                 Content = new StringContent(Reply, System.Text.Encoding.UTF8, "application/json")
             });

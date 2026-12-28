@@ -5,7 +5,8 @@ namespace FoxMem.Providers.Abstractions;
 
 /// <summary>
 /// Sends chats to a company's servers. It is separate from <see cref="ILlmProvider"/> so that suggesting, reranking
-/// and comparing memories cannot reach an online model by mistake. Only the chat gateway may send chats with it.
+/// and comparing memories cannot reach an online model by mistake. Only the chat gateway may send chats with it, which
+/// includes asking for a summary of the same chat.
 /// </summary>
 public interface IOnlineChatProvider
 {
@@ -16,9 +17,11 @@ public interface IOnlineChatProvider
 
     /// <summary>
     /// Sends an OpenAI-style chat request and returns a response in the same style. Error responses must not contain
-    /// the provider's own text, which could repeat part of the API key or the chat.
+    /// the provider's own text, which could repeat part of the API key or the chat. Set reuseMessages if the same
+    /// messages are likely to be sent again soon, as that can cost less.
     /// </summary>
-    Task<HttpResponseMessage> ChatAsync(JsonObject request, CancellationToken cancellationToken = default);
+    Task<HttpResponseMessage> ChatAsync(JsonObject request, bool reuseMessages,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>Price is null if FoxMem does not know it.</summary>

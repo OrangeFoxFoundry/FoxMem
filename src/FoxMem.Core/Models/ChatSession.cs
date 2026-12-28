@@ -16,7 +16,8 @@ public sealed record TokenUse(int Input, int Output, int? Reasoning = null, deci
 /// <summary>Which model wrote a reply and what it used.</summary>
 public sealed record ReplyDetails(string? Model, TokenUse? Tokens);
 
-public sealed record ChatSessionDetail(ChatSession Session, IReadOnlyList<ChatMessage> Messages);
+public sealed record ChatSessionDetail(ChatSession Session, IReadOnlyList<ChatMessage> Messages,
+    ChatSummary? Summary = null);
 
 public enum ChatAppendStatus
 {

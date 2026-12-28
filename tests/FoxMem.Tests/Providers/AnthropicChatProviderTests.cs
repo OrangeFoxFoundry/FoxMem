@@ -149,7 +149,7 @@ public sealed class AnthropicChatProviderTests : IDisposable
         var upstream = new UnfinishedStream(Events(Start, Text));
         _network.Body = new StreamContent(upstream);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        using var response = await _provider.ChatAsync(CreateRequest("claude-opus-5-6", ("user", "Hi")), stop.Token);
+        using var response = await _provider.ChatAsync(CreateRequest("claude-opus-5-6", ("user", "Hi")), true, stop.Token);
         await using var stream = await response.Content.ReadAsStreamAsync(stop.Token);
         Assert.True(await stream.ReadAsync(new byte[1024], stop.Token) > 0);
         await stop.CancelAsync();
@@ -179,9 +179,9 @@ public sealed class AnthropicChatProviderTests : IDisposable
     [Fact]
     public async Task TheUserCanTurnOffReusingMessages()
     {
-        _access.SetLimits(new OnlineLimits(ReuseMessages: false));
         _network.Reply = Events(Start, Text, End("end_turn"), Stop);
-        using var response = await ChatAsync("claude-opus-5-6", ("user", "Hi"));
+        using var response = await _provider.ChatAsync(CreateRequest("claude-opus-5-6", ("user", "Hi")), false,
+            TestContext.Current.CancellationToken);
         Assert.DoesNotContain("cache_control", Assert.Single(_network.Requests).Body);
     }
 
@@ -278,7 +278,7 @@ public sealed class AnthropicChatProviderTests : IDisposable
     }
 
     private Task<HttpResponseMessage> ChatAsync(string model, params (string Role, string Content)[] messages) =>
-        _provider.ChatAsync(CreateRequest(model, messages), TestContext.Current.CancellationToken);
+        _provider.ChatAsync(CreateRequest(model, messages), true, TestContext.Current.CancellationToken);
 
     private static JsonObject CreateRequest(string model, params (string Role, string Content)[] messages) => new()
     {

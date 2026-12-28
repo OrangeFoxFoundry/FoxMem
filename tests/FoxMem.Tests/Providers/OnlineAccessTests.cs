@@ -93,7 +93,7 @@ public sealed class OnlineAccessTests : IDisposable
     {
         var access = CreateWithoutEncryption(_folder);
         Assert.Equal(new OnlineLimits(50_000, null, true), access.Limits);
-        var limits = new OnlineLimits(100_000, 12.5m, false);
+        var limits = new OnlineLimits(100_000, 12.5m, false, LongChatMode.Summarise);
         access.SetOn(OnlineProvider.OpenAi, true);
         access.SetLimits(limits);
         Assert.True(access.IsOn(OnlineProvider.OpenAi));

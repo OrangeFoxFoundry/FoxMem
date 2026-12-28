@@ -59,6 +59,38 @@ public sealed class SqliteChatSessionStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task ANewSummaryKeepsTheCorrectionsAndAddsToTheCost()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var store = new SqliteChatSessionStore(ConnectionString);
+        var chat = await store.CreateAsync("owner", "model", ct);
+        async Task<ChatSummary?> GetAsync() => (await store.GetAsync("owner", chat.Id, ct))!.Summary;
+        ChatSummary Create(int through, string content, decimal? cost) =>
+            new(through, content, "ignored", DateTimeOffset.UnixEpoch, "online:anthropic/a", cost);
+
+        Assert.Null(await GetAsync());
+        Assert.False(await store.CorrectSummaryAsync("owner", chat.Id, "Too soon", ct));
+        Assert.False(await store.SaveSummaryAsync("other", chat.Id, 0, Create(2, "First", 1), ct));
+        Assert.True(await store.SaveSummaryAsync("owner", chat.Id, 0, Create(2, "First", null), ct));
+        Assert.Equal(Create(2, "First", null) with { Corrections = "" }, await GetAsync());
+        Assert.False(await store.CorrectSummaryAsync("other", chat.Id, "Not mine", ct));
+        Assert.True(await store.CorrectSummaryAsync("owner", chat.Id, "It is 88 Nm", ct));
+
+        // Another tab has already replaced the summary that this one was made from.
+        Assert.False(await store.SaveSummaryAsync("owner", chat.Id, 0, Create(4, "Stale", 1), ct));
+        Assert.True(await store.SaveSummaryAsync("owner", chat.Id, 2, Create(6, "Second", 0.25m), ct));
+        Assert.True(await store.SaveSummaryAsync("owner", chat.Id, 6, Create(8, "Third", 0.5m), ct));
+        Assert.Equal(Create(8, "Third", 0.75m) with { Corrections = "It is 88 Nm" }, await GetAsync());
+
+        Assert.True(await store.DeleteAsync("owner", chat.Id, ct));
+        using var connection = new SqliteConnection(ConnectionString);
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM chat_summaries;";
+        Assert.Equal(0L, command.ExecuteScalar());
+    }
+
+    [Fact]
     public async Task ReplacesOnlyTheLastReplyThatTheCallerHasSeen()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -212,6 +244,7 @@ public sealed class SqliteChatSessionStoreTests : IDisposable
             connection.Open();
             using var command = connection.CreateCommand();
             command.CommandText = """
+                DROP TABLE chat_summaries;
                 ALTER TABLE chat_messages DROP COLUMN model;
                 ALTER TABLE chat_messages DROP COLUMN input_tokens;
                 ALTER TABLE chat_messages DROP COLUMN output_tokens;
@@ -241,7 +274,7 @@ public sealed class SqliteChatSessionStoreTests : IDisposable
         {
             connection.Open();
             using var command = connection.CreateCommand();
-            command.CommandText = "DROP TABLE chat_messages; DROP TABLE chat_sessions; PRAGMA user_version = 5;";
+            command.CommandText = "DROP TABLE chat_summaries; DROP TABLE chat_messages; DROP TABLE chat_sessions; PRAGMA user_version = 5;";
             command.ExecuteNonQuery();
         }
 

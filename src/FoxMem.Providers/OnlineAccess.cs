@@ -89,7 +89,8 @@ public sealed class OnlineAccess
             var budgeted = limits with { MonthlyBudget = saved.MonthlyBudget };
             return (budgeted.IsValid ? budgeted : limits) with
             {
-                ReuseMessages = saved.ReuseMessages ?? limits.ReuseMessages
+                ReuseMessages = saved.ReuseMessages ?? limits.ReuseMessages,
+                LongChats = saved.LongChats ?? limits.LongChats
             };
         }
     }
@@ -98,7 +99,8 @@ public sealed class OnlineAccess
     {
         SendLimit = limits.SendTokens,
         MonthlyBudget = limits.MonthlyBudget,
-        ReuseMessages = limits.ReuseMessages
+        ReuseMessages = limits.ReuseMessages,
+        LongChats = limits.LongChats
     });
 
     private void Change(Func<Settings, Settings> change)
@@ -146,5 +148,5 @@ public sealed class OnlineAccess
         : throw new PlatformNotSupportedException("Online models are only available on Windows.");
 
     private sealed record Settings(string[] On, int? SendLimit = null, decimal? MonthlyBudget = null,
-        bool? ReuseMessages = null);
+        bool? ReuseMessages = null, LongChatMode? LongChats = null);
 }

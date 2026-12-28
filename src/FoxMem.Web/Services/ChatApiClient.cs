@@ -95,10 +95,52 @@ public sealed class ChatApiClient
     public Task<OnlineLimitStatus> GetOnlineLimitsAsync(CancellationToken ct = default) =>
         ReadAsync<OnlineLimitStatus>("api/online/limits", ct);
 
-    /// <summary>Set overBudget once the user agrees to go over this month's budget for online models.</summary>
+    /// <summary>
+    /// Asks the chat's online model to summarise its earlier messages. Set overBudget once the user agrees to go over
+    /// this month's budget.
+    /// </summary>
+    public async Task<ChatSummary> SummariseAsync(Guid id, bool overBudget, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{SessionsPath}/{id}/summary");
+        AllowOnline(request, overBudget);
+        using var response = await _httpClient.SendAsync(request, ct);
+        if (!response.IsSuccessStatusCode && await ReadErrorAsync(response, ct) is { Type: not null } error)
+        {
+            throw CreateOnlineException(error) ?? new HttpRequestException(null, null, response.StatusCode);
+        }
+
+        return await ReadResponseAsync<ChatSummary>(response, ct);
+    }
+
+    public async Task CorrectSummaryAsync(Guid id, string corrections, CancellationToken ct = default)
+    {
+        using var response = await _httpClient.PutAsJsonAsync($"{SessionsPath}/{id}/summary/corrections",
+            new { corrections }, ct);
+        response.EnsureSuccessStatusCode();
+    }
+
+    // The page shows that this chat is online. Without this header, the API refuses to send it.
+    private static void AllowOnline(HttpRequestMessage request, bool overBudget)
+    {
+        request.Headers.Add("X-FoxMem-Online", "true");
+        request.Headers.Add("X-FoxMem-Over-Budget", overBudget ? "true" : "false");
+    }
+
+    /// <summary>Returns null if the message may not be safe to show.</summary>
+    private static Exception? CreateOnlineException((string? Type, string? Message) error) => error switch
+    {
+        ("online_budget_reached", _) => new OnlineBudgetException(),
+        (OnlineErrorType, { } message) => new ChatReplyException(message),
+        _ => null
+    };
+
+    /// <summary>
+    /// Set overBudget once the user agrees to go over this month's budget for online models. The messages must not
+    /// include any that the summary covers.
+    /// </summary>
     public async IAsyncEnumerable<ChatReplyChunk> StreamAsync(string model, string modelName,
         IReadOnlyList<ChatMessageDto> messages, bool retrieveMemory, bool learnMemory, MemoryOutcome? outcome = null,
-        bool overBudget = false, [EnumeratorCancellation] CancellationToken ct = default)
+        ChatSummary? summary = null, bool overBudget = false, [EnumeratorCancellation] CancellationToken ct = default)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromMinutes(10));
@@ -115,6 +157,10 @@ public sealed class ChatApiClient
         {
             identity += "\n\n" + outcome.Describe(includeText: !isOnline);
         }
+        if (summary is not null)
+        {
+            identity += "\n\n" + summary.Describe();
+        }
         using var request = new HttpRequestMessage(HttpMethod.Post, "v1/chat/completions")
         {
             Content = JsonContent.Create(new
@@ -130,9 +176,7 @@ public sealed class ChatApiClient
         request.Headers.Add("X-FoxMem-Learn", learnMemory && !isOnline ? "true" : "false");
         if (isOnline)
         {
-            // The page shows that this chat is online. Without this header, the API refuses to send it.
-            request.Headers.Add("X-FoxMem-Online", "true");
-            request.Headers.Add("X-FoxMem-Over-Budget", overBudget ? "true" : "false");
+            AllowOnline(request, overBudget);
         }
         request.Headers.Add("X-FoxMem-Trim", "true");
         using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
@@ -150,14 +194,9 @@ public sealed class ChatApiClient
                     "Increase the context size on the Settings page and retry, or start a new chat.");
             }
 
-            if (isOnline && errorType == "online_budget_reached")
+            if (isOnline && CreateOnlineException((errorType, errorMessage)) is { } problem)
             {
-                throw new OnlineBudgetException();
-            }
-
-            if (isOnline && errorType == OnlineErrorType && errorMessage is not null)
-            {
-                throw new ChatReplyException(errorMessage);
+                throw problem;
             }
 
             // Do not expose arbitrary upstream error bodies in the UI.
@@ -221,9 +260,9 @@ public sealed class ChatApiClient
             }
             if (root.TryGetProperty("error", out var error))
             {
-                if (isOnline && ReadError(error) is (OnlineErrorType, { } problem))
+                if (isOnline && ReadError(error) is (OnlineErrorType, { } message))
                 {
-                    throw new ChatReplyException(problem);
+                    throw new ChatReplyException(message);
                 }
 
                 throw new InvalidDataException("The chat provider reported a streaming error.");

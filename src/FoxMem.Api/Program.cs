@@ -87,6 +87,7 @@ if (app.Services.GetService<FoxMem.ModelManagement.ModelRuntime>() != null)
     app.MapModelEndpoints();
 }
 app.MapChatSessionEndpoints();
+app.MapChatSummaryEndpoints();
 app.MapBackupEndpoints();
 app.MapMemoryExtractionEndpoints();
 app.MapMemoryCandidateEndpoints();

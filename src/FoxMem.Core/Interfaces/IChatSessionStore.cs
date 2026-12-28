@@ -19,4 +19,12 @@ public interface IChatSessionStore
     /// </summary>
     Task<ChatAppendResult> ReplaceReplyAsync(string userId, Guid id, DateTimeOffset previous, string? question,
         string content, bool isPartial, ReplyDetails? details = null, CancellationToken ct = default);
+    /// <summary>
+    /// Saves a new summary and adds its cost to the earlier ones. The user's corrections stay as they are in the
+    /// database, as they may have changed since. Returns false if the chat is gone or already has another summary.
+    /// </summary>
+    Task<bool> SaveSummaryAsync(string userId, Guid id, int previousThrough, ChatSummary summary,
+        CancellationToken ct = default);
+    /// <summary>Returns false if the chat has no summary.</summary>
+    Task<bool> CorrectSummaryAsync(string userId, Guid id, string corrections, CancellationToken ct = default);
 }

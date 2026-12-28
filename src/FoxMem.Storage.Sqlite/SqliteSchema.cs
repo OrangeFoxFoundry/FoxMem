@@ -4,7 +4,7 @@ namespace FoxMem.Storage.Sqlite;
 
 internal static class SqliteSchema
 {
-    internal const int CurrentVersion = 8;
+    internal const int CurrentVersion = 9;
 
     public static void Initialise(string connectionString)
     {
@@ -91,6 +91,12 @@ internal static class SqliteSchema
         if (version == 7)
         {
             MigrateToVersion8(connection, transaction);
+            version = 8;
+        }
+
+        if (version == 8)
+        {
+            MigrateToVersion9(connection, transaction);
         }
 
         transaction.Commit();
@@ -415,6 +421,31 @@ internal static class SqliteSchema
             ALTER TABLE chat_messages ADD COLUMN cost REAL CHECK (cost >= 0);
 
             PRAGMA user_version = 8;
+            """;
+        command.ExecuteNonQuery();
+    }
+
+    private static void MigrateToVersion9(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        // The messages stay in chat_messages. This only replaces the earlier ones when a chat is sent.
+        command.CommandText = """
+            CREATE TABLE chat_summaries (
+                user_id TEXT NOT NULL,
+                session_id TEXT NOT NULL,
+                through_sequence INTEGER NOT NULL CHECK (through_sequence > 0),
+                content TEXT NOT NULL,
+                corrections TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                model TEXT NOT NULL,
+                cost REAL CHECK (cost >= 0),
+                PRIMARY KEY (user_id, session_id),
+                FOREIGN KEY (user_id, session_id)
+                    REFERENCES chat_sessions(user_id, id) ON DELETE CASCADE
+            );
+
+            PRAGMA user_version = 9;
             """;
         command.ExecuteNonQuery();
     }

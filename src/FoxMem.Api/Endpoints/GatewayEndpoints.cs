@@ -192,6 +192,23 @@ public static class GatewayEndpoints
     private static async Task ChatOnlineAsync(JsonObject request, OnlineModel model,
         IEnumerable<IOnlineChatProvider> providers, OnlineAccess access, OnlineSpending spending, HttpContext context)
     {
+        if (await FindOnlineProviderAsync(model, providers, access, spending, context) is not { } provider)
+        {
+            return;
+        }
+
+        var limits = access.Limits;
+        request["model"] = model.Name;
+        if (await ReportOmittedAsync(context, ChatContextTrimmer.Trim(request, limits.SendTokens)))
+        {
+            await ForwardAsync(context, ct => provider.ChatAsync(request, limits.ReuseMessages, ct));
+        }
+    }
+
+    /// <summary>Returns null after sending an error, if this request may not use the online model.</summary>
+    internal static async Task<IOnlineChatProvider?> FindOnlineProviderAsync(OnlineModel model,
+        IEnumerable<IOnlineChatProvider> providers, OnlineAccess access, OnlineSpending spending, HttpContext context)
+    {
         // Only FoxMem's own chat sends this, after telling the user. Other apps must not spend their money unnoticed.
         var isAllowed = string.Equals(context.Request.Headers["X-FoxMem-Online"].ToString(), "true",
             StringComparison.OrdinalIgnoreCase);
@@ -201,24 +218,19 @@ public static class GatewayEndpoints
         {
             await WriteErrorAsync(context, 403, "This online model is not available.");
 
-            return;
+            return null;
         }
 
-        var limits = access.Limits;
-        if (spending.ThisMonth >= limits.MonthlyBudget && !string.Equals(
+        if (spending.ThisMonth >= access.Limits.MonthlyBudget && !string.Equals(
             context.Request.Headers["X-FoxMem-Over-Budget"].ToString(), "true", StringComparison.OrdinalIgnoreCase))
         {
             await WriteErrorAsync(context, 428, "This month's budget for online models is used up.",
                 "online_budget_reached");
 
-            return;
+            return null;
         }
 
-        request["model"] = model.Name;
-        if (await ReportOmittedAsync(context, ChatContextTrimmer.Trim(request, limits.SendTokens)))
-        {
-            await ForwardAsync(context, ct => provider.ChatAsync(request, ct));
-        }
+        return provider;
     }
 
     /// <summary>Returns false after sending an error, if not even the last message fits.</summary>
@@ -342,7 +354,7 @@ public static class GatewayEndpoints
         return false;
     }
 
-    private static Task WriteErrorAsync(HttpContext context, int statusCode, string message,
+    internal static Task WriteErrorAsync(HttpContext context, int statusCode, string message,
         string type = "foxmem_gateway_error")
     {
         context.Response.StatusCode = statusCode;
