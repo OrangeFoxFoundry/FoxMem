@@ -13,9 +13,15 @@
     <div>
         <h1>Memories</h1>
     </div>
-    <button type="button" class="foxmem-button" @onclick="RefreshAsync" disabled="@(ViewModel.IsLoading || ViewModel.IsSaving)">
-        @(ViewModel.IsLoading ? "Refreshing..." : "↻ Refresh")
-    </button>
+    <div class="memory-page-actions">
+        <button type="button" class="candidate-primary" @onclick="ViewModel.BeginAdd"
+                disabled="@(ViewModel.IsLoading || ViewModel.IsSaving || ViewModel.Error is not null || ViewModel.Draft is not null)">
+            Add memory
+        </button>
+        <button type="button" class="foxmem-button" @onclick="RefreshAsync" disabled="@(ViewModel.IsLoading || ViewModel.IsSaving)">
+            @(ViewModel.IsLoading ? "Refreshing..." : "↻ Refresh")
+        </button>
+    </div>
 </div>
 
 @if (ViewModel.IsLoading)
@@ -48,6 +54,20 @@ else
             <div class="stat-value">@ViewModel.ExpiredCount</div>
         </div>
     </div>
+
+    @if (ViewModel is { IsAdding: true, Draft: { } newMemory })
+    {
+        <section class="foxmem-panel memory-detail" aria-labelledby="memory-add-title">
+            <h2 id="memory-add-title">Add memory</h2>
+            <p class="muted">FoxMem can use it in chat once you save it.</p>
+            @if (ViewModel.ActionError is { } addError)
+            {
+                <div class="candidate-alert candidate-error" role="alert">@addError</div>
+            }
+            <MemoryForm Draft="newMemory" IsSaving="@ViewModel.IsSaving" OnSave="ViewModel.SaveAsync"
+                        OnCancel="ViewModel.CancelAction" />
+        </section>
+    }
 
     <section class="foxmem-panel memory-browser">
         <div class="section-heading">
@@ -171,36 +191,8 @@ else
             }
             @if (ViewModel.Draft is { } draft)
             {
-                <fieldset class="memory-edit" disabled="@ViewModel.IsSaving">
-                    <label class="memory-field memory-edit-wide">
-                        <span>Memory</span>
-                        <textarea rows="5" maxlength="16000" @bind="draft.Content"></textarea>
-                    </label>
-                    <label class="memory-field">
-                        <span>Subject</span>
-                        <input type="text" maxlength="256" @bind="draft.Subject" />
-                    </label>
-                    <label class="memory-field">
-                        <span>Type</span>
-                        <select @bind="draft.Type">
-                            @foreach (var type in Enum.GetNames<MemoryType>())
-                            {
-                                <option value="@type.ToLowerInvariant()">@type</option>
-                            }
-                        </select>
-                    </label>
-                    <label class="memory-field memory-edit-wide">
-                        <span>Tags, one per line</span>
-                        <textarea rows="3" maxlength="3300" @bind="draft.Tags"></textarea>
-                    </label>
-                    <label class="memory-check"><input type="checkbox" @bind="draft.IsPinned" /> Pinned</label>
-                </fieldset>
-                <div class="candidate-review-actions">
-                    <button type="button" class="foxmem-button" disabled="@ViewModel.IsSaving" @onclick="ViewModel.CancelAction">Cancel</button>
-                    <button type="button" class="candidate-primary" disabled="@ViewModel.IsSaving" @onclick="ViewModel.SaveAsync">
-                        @(ViewModel.IsSaving ? "Saving..." : "Save changes")
-                    </button>
-                </div>
+                <MemoryForm Draft="draft" IsSaving="@ViewModel.IsSaving" OnSave="ViewModel.SaveAsync"
+                            OnCancel="ViewModel.CancelAction" />
             }
             else
             {

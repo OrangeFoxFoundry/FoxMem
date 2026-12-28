@@ -28,6 +28,10 @@ FoxMem will not approve a candidate that has the same subject or text as an exis
 
 To use the new information, edit the existing memory and reject the candidate. You can also delete the existing memory, then approve the candidate.
 
+## Adding a memory
+
+Open [Memories](http://127.0.0.1:5001/memories) and select **Add memory**. Only the text is required. FoxMem won't add the same text twice, but this form doesn't check for similar or conflicting memories.
+
 ## Correcting a memory
 
 Open [Memories](http://127.0.0.1:5001/memories) and select **Details** next to the memory.

@@ -1,0 +1,39 @@
+@using FoxMem.Core.Models
+
+<fieldset class="memory-edit" disabled="@IsSaving">
+    <label class="memory-field memory-edit-wide">
+        <span>Memory</span>
+        <textarea rows="5" maxlength="16000" @bind="Draft.Content"></textarea>
+    </label>
+    <label class="memory-field">
+        <span>Subject</span>
+        <input type="text" maxlength="256" @bind="Draft.Subject" />
+    </label>
+    <label class="memory-field">
+        <span>Type</span>
+        <select @bind="Draft.Type">
+            @foreach (var type in Enum.GetNames<MemoryType>())
+            {
+                <option value="@type.ToLowerInvariant()">@type</option>
+            }
+        </select>
+    </label>
+    <label class="memory-field memory-edit-wide">
+        <span>Tags, one per line</span>
+        <textarea rows="3" maxlength="3300" @bind="Draft.Tags"></textarea>
+    </label>
+    <label class="memory-check"><input type="checkbox" @bind="Draft.IsPinned" /> Pinned</label>
+</fieldset>
+<div class="candidate-review-actions">
+    <button type="button" class="foxmem-button" disabled="@IsSaving" @onclick="OnCancel">Cancel</button>
+    <button type="button" class="candidate-primary" disabled="@IsSaving" @onclick="OnSave">
+        @(IsSaving ? "Saving..." : Draft.IsNew ? "Save memory" : "Save changes")
+    </button>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public MemoryDraft Draft { get; set; } = default!;
+    [Parameter] public bool IsSaving { get; set; }
+    [Parameter] public EventCallback OnSave { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+}

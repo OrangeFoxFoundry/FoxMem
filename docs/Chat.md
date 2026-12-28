@@ -42,7 +42,7 @@ This works even if **Learn memories** is off. If it is on, FoxMem doesn't sugges
 
 The model is told whether the memory was saved, but it can still get this wrong. Trust the **Saved as a memory** or **Not saved as a memory** label under your message, which stays until you leave the chat, or check **Memories**. If you leave before choosing, nothing is saved. Open the chat again and select **Retry response** to be asked again.
 
-FoxMem looks for set phrases in English, so it can miss a request or ask when you didn't mean it.
+FoxMem looks for set phrases in English, so it can miss a request or ask when you didn't mean it. You can also select **Add memory** on [Memories](http://127.0.0.1:5001/memories).
 
 ## Long conversations
 
