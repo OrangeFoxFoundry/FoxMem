@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
-namespace FoxMem.Desktop;
+namespace FoxMem.Launcher;
 
 /// <summary>
 /// Ties child processes to this one. Windows ends them, and anything they start, once the job handle closes,
