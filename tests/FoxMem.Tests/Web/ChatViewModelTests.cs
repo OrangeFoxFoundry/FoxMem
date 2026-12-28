@@ -97,6 +97,49 @@ public sealed class ChatViewModelTests
         Assert.Equal([false, true], api.SavedPartial);
     }
 
+    [Theory]
+    [InlineData("reasoning_content", true)]
+    [InlineData("reasoning", true)]
+    [InlineData("reasoning_content", false)]
+    public async Task ExplainsWhenThinkingUsesTheWholeReply(string field, bool stream)
+    {
+        var api = new StubApi { FinishReason = "length", Stream = stream, ReasoningField = field, Reply = "" };
+        var chat = await SendAsync(api);
+        Assert.Contains("while thinking", chat.Error);
+        Assert.False(chat.IsThinking);
+        Assert.Equal(["user"], api.SavedRoles);
+        Assert.Equal(8192, api.Requests.Single()["max_tokens"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task DoesNotBlameThinkingWhenThereWasNone()
+    {
+        var chat = await SendAsync(new StubApi { FinishReason = "length", Stream = true, Reply = "" });
+        Assert.Contains("length limit", chat.Error);
+        Assert.DoesNotContain("thinking", chat.Error);
+    }
+
+    [Fact]
+    public async Task ShowsThinkingOnlyUntilTheAnswerStartsAndNeverSavesIt()
+    {
+        var api = new StubApi { Stream = true, ReasoningField = "reasoning_content" };
+        var chat = Create(api);
+        await chat.InitializeAsync();
+        await chat.OpenAsync(Session.Id);
+        chat.Draft = "Hello";
+        var states = new List<bool>();
+        await chat.SendAsync(() =>
+        {
+            states.Add(chat.IsThinking);
+            return Task.CompletedTask;
+        });
+
+        Assert.Null(chat.Error);
+        Assert.Contains(true, states);
+        Assert.False(states[^1]);
+        Assert.Equal(["Hello", "Reply"], api.SavedContents);
+    }
+
     [Fact]
     public async Task LeavesACompleteReplyUnmarked()
     {
@@ -155,11 +198,14 @@ public sealed class ChatViewModelTests
         public string ErrorType { get; init; } = "";
         public string FinishReason { get; init; } = "stop";
         public bool Stream { get; init; }
+        public string Reply { get; init; } = "Reply";
+        public string? ReasoningField { get; init; }
         public int Omitted { get; init; }
         public List<bool> SavedPartial { get; } = [];
         public int ModelChanges { get; private set; }
         public List<JsonNode> Requests { get; } = [];
         public List<string> SavedRoles { get; } = [];
+        public List<string> SavedContents { get; } = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
@@ -180,6 +226,7 @@ public sealed class ChatViewModelTests
 
                 var role = sent["role"]!.GetValue<string>();
                 SavedRoles.Add(role);
+                SavedContents.Add(sent["content"]!.GetValue<string>());
                 SavedPartial.Add(sent["isPartial"]!.GetValue<bool>());
                 return new HttpResponseMessage
                 {
@@ -208,15 +255,19 @@ public sealed class ChatViewModelTests
                 return new HttpResponseMessage(ChatStatus) { Content = JsonContent.Create(error) };
             }
 
-            var reply = new
+            var message = new JsonObject { ["content"] = Reply };
+            if (ReasoningField is not null)
             {
-                choices = new[] { new { message = new { content = "Reply" }, finish_reason = FinishReason } }
-            };
+                message[ReasoningField] = "Private thoughts";
+            }
+            var reply = new { choices = new[] { new { message, finish_reason = FinishReason } } };
             var response = new HttpResponseMessage { Content = JsonContent.Create(reply) };
             if (Stream)
             {
-                response.Content = new StringContent(
-                    "data: {\"choices\":[{\"delta\":{\"content\":\"Reply\"}}]}\n\n" +
+                var thinking = ReasoningField is null ? "" :
+                    "data: {\"choices\":[{\"delta\":{\"" + ReasoningField + "\":\"Private thoughts\"}}]}\n\n";
+                response.Content = new StringContent(thinking +
+                    "data: {\"choices\":[{\"delta\":{\"content\":\"" + Reply + "\"}}]}\n\n" +
                     "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"" + FinishReason + "\"}]}\n\n" +
                     "data: [DONE]\n\n", System.Text.Encoding.UTF8, "text/event-stream");
             }

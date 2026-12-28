@@ -11,8 +11,12 @@ public sealed record ChatSessionDetailDto(ChatSessionDto Session, ChatMessageDto
 public sealed record ChatProviderModel(string Id, string? Name = null);
 public sealed record ChatModelList(ChatProviderModel[] Data);
 
-/// <summary>Part of a reply. OmittedMessages counts the oldest messages that were not sent to the model.</summary>
-public sealed record ChatReplyChunk(string Text, int OmittedMessages = 0, bool ReachedLimit = false);
+/// <summary>
+/// Part of a reply. OmittedMessages counts the oldest messages that were not sent to the model.
+/// IsThinking means the model sent reasoning, which is never shown or saved.
+/// </summary>
+public sealed record ChatReplyChunk(string Text, int OmittedMessages = 0, bool ReachedLimit = false,
+    bool IsThinking = false);
 
 /// <summary>The request does not fit the model's context. The message is safe to show.</summary>
 public sealed class ChatContextException(string message) : Exception(message);

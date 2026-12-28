@@ -27,6 +27,8 @@ public sealed class ChatViewModel
     public bool LearnMemory { get; set; } = true;
     public bool IsBusy { get; private set; }
     public bool IsGenerating { get; private set; }
+    /// <summary>Whether the model is reasoning and has not started its answer.</summary>
+    public bool IsThinking { get; private set; }
     public string? Error { get; private set; }
     public string? ProviderError { get; private set; }
     public string? Status { get; private set; }
@@ -222,6 +224,7 @@ public sealed class ChatViewModel
         var response = new StringBuilder();
         bool partial = false;
         bool reachedLimit = false;
+        bool hasThought = false;
         CurrentResponse = "";
         OmittedMessages = 0;
         var name = Models.FirstOrDefault(m => m.Id == session.Model)?.Name ?? session.Model;
@@ -245,11 +248,18 @@ public sealed class ChatViewModel
                     await render();
                 }
                 reachedLimit |= chunk.ReachedLimit;
+                hasThought |= chunk.IsThinking;
                 if (response.Length + chunk.Text.Length > 262144)
                 {
                     throw new InvalidDataException("The response exceeded the storage limit.");
                 }
                 response.Append(chunk.Text);
+                var isThinking = hasThought && response.Length == 0;
+                if (isThinking != IsThinking)
+                {
+                    IsThinking = isThinking;
+                    await render();
+                }
                 if (lastRender.ElapsedMilliseconds >= 60)
                 {
                     CurrentResponse = response.ToString();
@@ -272,6 +282,7 @@ public sealed class ChatViewModel
         {
             _generation = null;
             IsGenerating = false;
+            IsThinking = false;
         }
 
         CurrentResponse = response.ToString();
@@ -279,9 +290,14 @@ public sealed class ChatViewModel
         {
             if (Error is null && Status is null)
             {
-                Error = reachedLimit
-                    ? "The model reached its length limit before writing a reply. Increase the context size or retry."
-                    : "The model produced no visible text. Retry the last message.";
+                Error = (reachedLimit, hasThought) switch
+                {
+                    (true, true) => "The model reached its length limit while thinking and did not write an answer. " +
+                        "Retry, choose another model, or increase the context size if it is small.",
+                    (true, false) => "The model reached its length limit before writing a reply. " +
+                        "Increase the context size or retry.",
+                    _ => "The model produced no visible text. Retry the last message."
+                };
             }
 
             CurrentResponse = "";

@@ -8,6 +8,7 @@ Open [Chat](http://127.0.0.1:5001/chat) in the web interface. Conversations are 
 - **Stop** ends a reply early and saves what has arrived as a partial response.
 - If a message has no saved reply, select **Retry response** before sending another.
 - Messages can be up to 16,000 characters.
+- Replies can be up to 8,192 tokens, or less if the context fills first. Reasoning models think before they answer, and this counts towards the limit. The chat shows **Thinking...** but does not show or save the reasoning.
 - Replies show Markdown headings, lists, quotes, tables, dividers, bold, italic, inline code, code blocks and links. Images and HTML appear as plain text.
 - Only `http` and `https` links can be selected. They open in a new tab. Check the address first, as a link's text can differ from where it goes.
 - Your own messages appear exactly as you typed them.
@@ -25,7 +26,7 @@ Add models and set the default on **Models**. Set the context size and GPU layer
 
 ## Long conversations
 
-When a conversation outgrows the model's context, FoxMem leaves out the oldest questions and replies. They stay saved, and the chat shows how many were not sent. They are not summarised.
+When a conversation outgrows the model's context, FoxMem leaves out the oldest questions and replies. They stay saved, and the chat shows how many were not sent. They are not summarised. FoxMem keeps a quarter of the context free for the reply, up to 8,192 tokens.
 
 This needs a `llama-server` that can count chat tokens. Without one, FoxMem sends the whole conversation and shows an error if it does not fit. Increase the context size in **Settings** or start a new chat.
 
