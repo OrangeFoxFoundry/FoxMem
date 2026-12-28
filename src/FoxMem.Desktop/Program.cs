@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using FoxMem.Launcher;
 using Velopack;
 
 namespace FoxMem.Desktop;
