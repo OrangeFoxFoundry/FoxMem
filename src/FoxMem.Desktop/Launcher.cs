@@ -130,9 +130,9 @@ internal sealed class Launcher : Form
         };
         _setUp.Click += async (_, _) => await SetUpAsync();
         _pause.Click += (_, _) => _download?.Cancel();
-        _browse.Click += (_, _) => BrowseOnly();
+        _browse.Click += async (_, _) => await BrowseOnlyAsync();
         _automatic.CheckedChanged += SavePreference;
-        _open.Click += (_, _) => OpenBrowser();
+        _open.Click += async (_, _) => await OpenBrowserAsync();
         _logs.Click += (_, _) => OpenLogs();
         _restart.Click += async (_, _) => await StartAsync(true);
         _check.Click += async (_, _) => await CheckAsync();
@@ -229,7 +229,7 @@ internal sealed class Launcher : Form
             : _settings.NeedsSetup ? "I already have model files" : "Choose model files";
     }
 
-    private void BrowseOnly()
+    private async Task BrowseOnlyAsync()
     {
         try
         {
@@ -243,7 +243,7 @@ internal sealed class Launcher : Form
         }
 
         ShowChatOptions();
-        OpenBrowser();
+        await OpenBrowserAsync();
     }
 
     private async Task SetUpAsync()
@@ -336,15 +336,43 @@ internal sealed class Launcher : Form
         }
     }
 
-    private void OpenBrowser(string page = "")
+    private async Task OpenBrowserAsync(string page = "")
     {
+        string link;
         try
         {
-            Process.Start(new ProcessStartInfo(LocalServices.Home + page) { UseShellExecute = true })?.Dispose();
+            link = await _services.CreateLinkAsync(page, _closing.Token);
         }
         catch (Exception)
         {
-            _status.Text = $"Open {LocalServices.Home + page} in your browser.";
+            if (!_closing.IsCancellationRequested)
+            {
+                _status.Text = "Could not open FoxMem. Close this window, then start FoxMem again.";
+            }
+
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(link) { UseShellExecute = true })?.Dispose();
+        }
+        catch (Exception)
+        {
+            CopyLink(link);
+        }
+    }
+
+    private void CopyLink(string link)
+    {
+        try
+        {
+            Clipboard.SetText(link);
+            _status.Text = "Could not open your browser. A link is on the clipboard. Paste it within five minutes.";
+        }
+        catch (Exception)
+        {
+            _status.Text = "Could not open your browser. Choose a default browser in Windows and try again.";
         }
     }
 
@@ -422,7 +450,7 @@ internal sealed class Launcher : Form
             }
             else
             {
-                OpenBrowser(page);
+                await OpenBrowserAsync(page);
             }
         }
         catch (Exception error)

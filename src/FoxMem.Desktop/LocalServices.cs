@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.NetworkInformation;
+using System.Security.Cryptography;
 
 namespace FoxMem.Desktop;
 
@@ -18,6 +19,8 @@ internal sealed class LocalServices : IDisposable
         UseCookies = false
     })
     { Timeout = TimeSpan.FromSeconds(5) };
+
+    private string _launcherKey = "";
 
     public string? LogFolder { get; private set; }
     public bool HasExited => _processes.Any(process => process.HasExited);
@@ -95,7 +98,21 @@ internal sealed class LocalServices : IDisposable
         web.RedirectStandardInput = true;
         web.Environment["FOXMEM_DESKTOP_PIPE"] = "1";
         web.Environment["FoxMemWeb__ApiKey"] = key;
-        await WaitAsync(Start("web", web), "FoxMem Web", Home, token);
+        _launcherKey = RandomNumberGenerator.GetHexString(64);
+        web.Environment["FoxMemWeb__LauncherKey"] = _launcherKey;
+        await WaitAsync(Start("web", web), "FoxMem Web", Home + "health", token);
+    }
+
+    /// <summary>Creates a link that signs one browser in. It works once and expires after five minutes.</summary>
+    public async Task<string> CreateLinkAsync(string page, CancellationToken token)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post,
+            Home + "sign-in/link?page=" + Uri.EscapeDataString(page));
+        request.Headers.Add("X-FoxMem-Launcher-Key", _launcherKey);
+        using var response = await _client.SendAsync(request, token);
+        response.EnsureSuccessStatusCode();
+        // Escaping keeps the address on FoxMem even if another program has taken the port.
+        return Home + "sign-in?token=" + Uri.EscapeDataString(await response.Content.ReadAsStringAsync(token));
     }
 
     private static ProcessStartInfo CreateStartInfo(string path)

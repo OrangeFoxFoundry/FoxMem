@@ -1,3 +1,4 @@
+using System.Net;
 using System.Security.Cryptography;
 using Velopack;
 
@@ -48,10 +49,31 @@ internal static class Program
                 var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
                 await services.StartAsync(new LauncherSettings(), key, _ => { }, timeout.Token, folder.FullName);
                 using var client = new HttpClient(new HttpClientHandler { UseProxy = false });
-                using var css = await client.GetAsync(LocalServices.Home + "app.css", timeout.Token);
-                css.EnsureSuccessStatusCode();
-                using var denied = await client.GetAsync("http://127.0.0.1:5000/api/memories", timeout.Token);
-                return File.Exists(database) && (int)denied.StatusCode == 401 ? 0 : 3;
+                foreach (var url in new[]
+                {
+                    "http://127.0.0.1:5000/api/memories", LocalServices.Home, LocalServices.Home + "app.css",
+                    LocalServices.Home + "backup/file", LocalServices.Home + "_blazor/negotiate"
+                })
+                {
+                    using var denied = await client.GetAsync(url, timeout.Token);
+                    if (denied.StatusCode != HttpStatusCode.Unauthorized)
+                    {
+                        Console.Error.WriteLine($"{url} did not ask for sign-in.");
+                        return 3;
+                    }
+                }
+
+                // The client keeps the cookie from the link, as a browser would.
+                var link = await services.CreateLinkAsync("", timeout.Token);
+                foreach (var url in new[] { link, LocalServices.Home + "app.css", LocalServices.Home + "backup/file" })
+                {
+                    using var allowed = await client.GetAsync(url, timeout.Token);
+                    allowed.EnsureSuccessStatusCode();
+                }
+
+                using var other = new HttpClient(new HttpClientHandler { UseProxy = false });
+                using var reused = await other.GetAsync(link, timeout.Token);
+                return File.Exists(database) && reused.StatusCode == HttpStatusCode.Unauthorized ? 0 : 3;
             }
             finally
             {
