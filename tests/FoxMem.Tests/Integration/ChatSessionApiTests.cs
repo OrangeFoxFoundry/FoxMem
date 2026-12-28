@@ -47,9 +47,20 @@ public sealed class ChatSessionApiTests
         using var unknown = await client.PutAsJsonAsync($"/api/chat-sessions/{Guid.NewGuid()}/reply", replacement, ct);
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
 
+        foreach (var question in new[] { " ", new string('x', 16001) })
+        {
+            using var badQuestion = await client.PutAsJsonAsync(path + "/reply",
+                new { replacement.previous, question, replacement.content }, ct);
+            Assert.Equal(HttpStatusCode.BadRequest, badQuestion.StatusCode);
+        }
+        var current = await replaced.Content.ReadFromJsonAsync<ChatMessage>(ct);
+        using var edited = await client.PutAsJsonAsync(path + "/reply",
+            new { previous = current!.CreatedAt, question = "Hello there", replacement.content }, ct);
+        Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
+
         var detail = await client.GetFromJsonAsync<ChatSessionDetail>(path, ct);
         Assert.NotNull(detail);
-        Assert.Equal("Hello again", detail.Messages[1].Content);
+        Assert.Equal(["Hello there", "Hello again"], detail.Messages.Select(m => m.Content));
         Assert.Equal(2, detail.Messages.Count);
         var change = new { previous = session.Model, model = "another-model" };
         using var switched = await client.PutAsJsonAsync(path + "/model", change, ct);

@@ -32,8 +32,10 @@ export function scrollChat(container, force) {
 }
 
 // Blazor handles the send. This only stops the browser adding a new line first.
-export function suppressEnter(textarea) {
-    textarea?.addEventListener("keydown", event => {
+// The element can also be a parent of text boxes that come and go. Enter must still work on its buttons and links.
+export function suppressEnter(element) {
+    element?.addEventListener("keydown", event => {
+        if (event.target.tagName !== "TEXTAREA") return;
         if (event.key === "Enter" && !event.shiftKey && !event.isComposing) event.preventDefault();
     });
 }

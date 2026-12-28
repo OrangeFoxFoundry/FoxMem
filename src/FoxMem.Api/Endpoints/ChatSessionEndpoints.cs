@@ -89,12 +89,14 @@ public static class ChatSessionEndpoints
         Guid id, ReplaceReplyRequest request, IChatSessionStore store, CancellationToken ct)
     {
         if (request.Previous is not { } previous || string.IsNullOrWhiteSpace(request.Content) ||
-            request.Content.Length > 262144)
+            request.Content.Length > 262144 ||
+            (request.Question is not null && (string.IsNullOrWhiteSpace(request.Question) || request.Question.Length > 16000)))
         {
             return Results.BadRequest(new { error = "Invalid chat reply." });
         }
 
-        return DescribeSave(await store.ReplaceReplyAsync(UserId, id, previous, request.Content, request.IsPartial, ct));
+        return DescribeSave(await store.ReplaceReplyAsync(
+            UserId, id, previous, request.Question, request.Content, request.IsPartial, ct));
     }
 
     private static IResult DescribeSave(ChatAppendResult result) => result.Status switch
@@ -107,5 +109,6 @@ public static class ChatSessionEndpoints
     public sealed record CreateChatRequest(string? Model);
     public sealed record RenameChatRequest(string? Title);
     public sealed record AppendChatRequest(int ExpectedCount, string? Role, string? Content, bool IsPartial = false);
-    public sealed record ReplaceReplyRequest(DateTimeOffset? Previous, string? Content, bool IsPartial = false);
+    public sealed record ReplaceReplyRequest(
+        DateTimeOffset? Previous, string? Question, string? Content, bool IsPartial = false);
 }
