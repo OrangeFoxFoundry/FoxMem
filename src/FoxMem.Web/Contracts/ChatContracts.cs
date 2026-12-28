@@ -14,6 +14,9 @@ public sealed record ChatSessionDetailDto(ChatSessionDto Session, ChatMessageDto
 public sealed record ChatProviderModel(string Id, string? Name = null);
 public sealed record ChatModelList(ChatProviderModel[] Data);
 
+/// <summary>Failed names the providers whose models could not be listed.</summary>
+public sealed record OnlineModelsDto(ChatProviderModel[] Models, string[] Failed);
+
 /// <summary>
 /// Part of a reply. OmittedMessages counts the oldest messages that were not sent to the model.
 /// IsThinking means the model sent reasoning, which is never shown or saved. Tokens is only sent by some providers.

@@ -1,0 +1,43 @@
+@namespace FoxMem.Web.Components
+@inject OnlineApiClient Api
+
+@if (_providers.Length > 0 || _error != null)
+{
+    <section class="model-list" aria-labelledby="online-heading">
+        <article class="settings-group">
+            <h2 id="online-heading">Online models</h2>
+            <p class="muted">
+                These are off by default. If you choose an online model for a chat, that chat's messages are sent to the
+                provider. Finding, suggesting and comparing memories always stays on this computer.
+            </p>
+            @foreach (var provider in _providers)
+            {
+                <div class="online-provider" @key="provider.Id">
+                    <label>
+                        <input type="checkbox" checked="@provider.On" disabled="@(_busy || !(provider.HasKey || provider.On))"
+                               @onchange="() => SetAsync(provider)" />
+                        Allow @provider.Name models in chat
+                    </label>
+                    @if (!provider.HasKey)
+                    {
+                        <p class="model-note">
+                            Add your @provider.Name API key in the FoxMem launcher window, then select Check again.
+                        </p>
+                    }
+                    <p class="muted">
+                        @provider.Name charges your account for what you use, so set a spending limit there first.
+                        Turning this off stops new messages. It can't take back anything already sent.
+                    </p>
+                </div>
+            }
+            @if (_error != null)
+            {
+                <p class="error-panel" role="alert">@_error</p>
+            }
+            @if (_error != null || _providers.Any(p => !p.HasKey))
+            {
+                <button disabled="@_busy" @onclick="RefreshAsync">Check again</button>
+            }
+        </article>
+    </section>
+}

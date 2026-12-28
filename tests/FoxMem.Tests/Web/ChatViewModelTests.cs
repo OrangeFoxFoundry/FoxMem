@@ -688,6 +688,115 @@ public sealed class ChatViewModelTests
         return chat;
     }
 
+    [Fact]
+    public async Task NeverChoosesAnOnlineModelForTheUser()
+    {
+        var chat = Create(new StubApi { Online = [OpenAi], NoLocalModels = true });
+        await chat.InitializeAsync();
+        Assert.Equal("", chat.CurrentModel);
+        Assert.False(chat.CanSend);
+        Assert.Null(chat.ProviderError);
+
+        chat = Create(new StubApi { Online = [OpenAi] });
+        await chat.InitializeAsync();
+        Assert.Equal("small", chat.CurrentModel);
+        Assert.Null(chat.Online);
+        Assert.Equal(["small", "large", OpenAi.Id], chat.Models.Select(m => m.Id));
+    }
+
+    [Fact]
+    public async Task LocalChatWorksWhenOnlineModelsCannotBeListed()
+    {
+        var chat = Create(new StubApi { FailedProviders = ["OpenAI"] });
+        await chat.InitializeAsync();
+        Assert.Contains("OpenAI", chat.OnlineError);
+        Assert.Equal("small", chat.CurrentModel);
+        Assert.Null(chat.ProviderError);
+    }
+
+    [Fact]
+    public async Task AsksBeforeSendingAnExistingChatToANewProvider()
+    {
+        var api = new StubApi { Online = [OpenAi, OtherOpenAi, Anthropic], Active = "small" };
+        var chat = await SendAsync(api);
+        chat.Draft = "Next";
+        Assert.True(chat.CanSend);
+
+        await chat.ChangeModelAsync(OpenAi.Id);
+        Assert.Equal(OpenAi.Id, chat.PendingModel?.Id);
+        Assert.Equal("small", chat.CurrentModel);
+        Assert.False(chat.CanSend);
+        Assert.False(chat.CanRegenerate);
+        Assert.Equal(0, api.ModelChanges);
+
+        chat.CancelPendingModel();
+        Assert.True(chat.CanSend);
+        await chat.ChangeModelAsync(OpenAi.Id);
+        await chat.ConfirmPendingModelAsync();
+        Assert.Null(chat.PendingModel);
+        Assert.Equal(OpenAi.Id, chat.CurrentModel);
+        Assert.Equal("OpenAI", chat.Online?.ProviderName);
+        // The loaded local model stays loaded, so there is nothing to warn about.
+        Assert.Null(chat.OtherServerModel);
+        Assert.Equal(1, api.ModelChanges);
+
+        // The same provider already has the chat, but a different one does not.
+        await chat.ChangeModelAsync(OtherOpenAi.Id);
+        Assert.Null(chat.PendingModel);
+        await chat.ChangeModelAsync(Anthropic.Id);
+        Assert.Equal(Anthropic.Id, chat.PendingModel?.Id);
+        await chat.ChangeModelAsync("small");
+        Assert.Null(chat.PendingModel);
+        Assert.Equal("small", chat.CurrentModel);
+    }
+
+    [Fact]
+    public async Task ANewOnlineChatNeedsNoWarningAndAsksForNoMemories()
+    {
+        var api = new StubApi { Online = [OpenAi] };
+        var chat = Create(api);
+        await chat.InitializeAsync();
+        await chat.ChangeModelAsync(OpenAi.Id);
+        Assert.Null(chat.PendingModel);
+        Assert.True(chat.RetrieveMemory && chat.LearnMemory);
+
+        await foreach (var _ in new ChatApiClient(new HttpClient(api) { BaseAddress = new Uri("http://127.0.0.1/") })
+            .StreamAsync(OpenAi.Id, "Model", [], true, true, new MemoryOutcome("Private detail"),
+                TestContext.Current.CancellationToken))
+        {
+        }
+
+        Assert.Equal(["Learn=false", "Online=true", "Retrieve=false"], api.FoxMemHeaders[^1]);
+        Assert.DoesNotContain("Private detail", api.Requests[^1].ToJsonString());
+    }
+
+    [Fact]
+    public async Task LocalChatsAreNotMarkedAsOnline()
+    {
+        var api = new StubApi { Online = [OpenAi] };
+        await SendAsync(api);
+        Assert.DoesNotContain(api.FoxMemHeaders.Single(), h => h.StartsWith("Online"));
+    }
+
+    [Fact]
+    public async Task SaysWhenAnOnlineChatCannotCheckAMemory()
+    {
+        var api = new StubApi { Online = [OpenAi], CompareStatus = HttpStatusCode.NotFound };
+        var chat = Create(api);
+        await chat.InitializeAsync();
+        await chat.OpenAsync(Session.Id);
+        await chat.ChangeModelAsync(OpenAi.Id);
+        chat.Draft = "Please remember that I prefer tea";
+        await chat.SendAsync(() => Task.CompletedTask);
+        await chat.Proposal!.Comparison;
+        Assert.Equal(ConflictCheck.NoLocalModel, chat.Proposal.Check);
+        Assert.Empty(api.Requests);
+    }
+
+    private static readonly ChatProviderModel OpenAi = new("online:openai/a", "Model A");
+    private static readonly ChatProviderModel OtherOpenAi = new("online:openai/b", "Model B");
+    private static readonly ChatProviderModel Anthropic = new("online:anthropic/c", "Model C");
+
     private static async Task<ChatViewModel> SendAsync(StubApi api, string text = "Hello")
     {
         var chat = Create(api);
@@ -716,8 +825,13 @@ public sealed class ChatViewModelTests
 
     private sealed class StubApi : HttpMessageHandler
     {
+        private ChatSessionDto _session = Session;
         public string? Active { get; init; }
         public string? Loading { get; init; }
+        public ChatProviderModel[] Online { get; init; } = [];
+        public string[] FailedProviders { get; init; } = [];
+        public bool NoLocalModels { get; init; }
+        public List<string[]> FoxMemHeaders { get; } = [];
         public HttpStatusCode StatusCode { get; init; } = HttpStatusCode.OK;
         public HttpStatusCode ChatStatus { get; init; } = HttpStatusCode.OK;
         public string ErrorType { get; init; } = "";
@@ -770,6 +884,10 @@ public sealed class ChatViewModelTests
             if (request.Method == HttpMethod.Put)
             {
                 ModelChanges++;
+                _session = _session with
+                {
+                    Model = (await request.Content!.ReadFromJsonAsync<JsonNode>(ct))!["model"]!.GetValue<string>()
+                };
                 return new HttpResponseMessage(HttpStatusCode.NoContent);
             }
 
@@ -779,6 +897,9 @@ public sealed class ChatViewModelTests
                 if (request.RequestUri!.AbsolutePath == "/v1/chat/completions")
                 {
                     Requests.Add(sent);
+                    FoxMemHeaders.Add([.. request.Headers
+                        .Where(h => h.Key is "X-FoxMem-Learn" or "X-FoxMem-Online" or "X-FoxMem-Retrieve")
+                        .Select(h => $"{h.Key["X-FoxMem-".Length..]}={h.Value.Single()}").Order()]);
                     LearnHeaders.Add(request.Headers.GetValues("X-FoxMem-Learn").Single());
                     return CreateReply();
                 }
@@ -815,9 +936,10 @@ public sealed class ChatViewModelTests
             {
                 "/api/models" => new ModelStatus([], Active, new ModelOptions(), [], 0, 0, Loading != null,
                     Loading == null ? null : new ModelLoad(Loading, DateTimeOffset.UnixEpoch), null, ""),
-                "/v1/models" => new ChatModelList([new("small"), new("large", "Large-Q4.gguf")]),
-                "/api/chat-sessions" => new[] { Session },
-                _ => new ChatSessionDetailDto(Session, History)
+                "/v1/models" => new ChatModelList(NoLocalModels ? [] : [new("small"), new("large", "Large-Q4.gguf")]),
+                "/api/online/models" => new OnlineModelsDto(Online, FailedProviders),
+                "/api/chat-sessions" => new[] { _session },
+                _ => new ChatSessionDetailDto(_session, History)
             };
             var code = request.RequestUri.AbsolutePath == "/api/models" ? StatusCode : HttpStatusCode.OK;
             return new HttpResponseMessage(code) { Content = JsonContent.Create(body, body.GetType()) };

@@ -1,4 +1,5 @@
 using System.Text;
+using FoxMem.Core.Models;
 using FoxMem.Web.Contracts;
 using FoxMem.Web.Services;
 
@@ -47,9 +48,15 @@ public sealed class ChatViewModel
     public string CurrentModel => ActiveSession?.Model ?? SelectedModel;
     public bool HasModel => Models.Any(m => m.Id == CurrentModel);
     /// <summary>The model the server has loaded or is loading, when this chat would replace it.</summary>
-    public ChatProviderModel? OtherServerModel => _serverModel == CurrentModel
+    public ChatProviderModel? OtherServerModel => _serverModel == CurrentModel || Online is not null
         ? null : Models.FirstOrDefault(m => m.Id == _serverModel);
-    private bool CanAct => HasModel && !IsBusy && Proposal is null;
+    /// <summary>The current model if it is online, or null if it runs on this computer.</summary>
+    public OnlineModel? Online => OnlineModel.Parse(CurrentModel);
+    /// <summary>A model that would send this chat to a new provider. It is not used until the user agrees.</summary>
+    public ChatProviderModel? PendingModel { get; private set; }
+    /// <summary>Says which online models could not be listed.</summary>
+    public string? OnlineError { get; private set; }
+    private bool CanAct => HasModel && !IsBusy && Proposal is null && PendingModel is null;
     public bool CanSend => CanAct && !HasUnansweredPrompt && EditText is null &&
         !string.IsNullOrWhiteSpace(Draft);
     public bool CanRegenerate => CanAct && EditText is null &&
@@ -91,22 +98,49 @@ public sealed class ChatViewModel
 
     private async Task RefreshModelsCoreAsync()
     {
+        ChatProviderModel[] local = [];
+        var online = GetOnlineModelsAsync();
+        var problem = "You need a chat model before you can send messages.";
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            Models = await _api.GetModelsAsync(timeout.Token);
-            if (!Models.Any(m => m.Id == SelectedModel))
-            {
-                SelectedModel = Models.FirstOrDefault()?.Id ?? "";
-            }
-
-            ProviderError = Models.Length == 0 ? "You need a chat model before you can send messages." : null;
+            local = await _api.GetModelsAsync(timeout.Token);
         }
         catch (Exception ex) when (IsExpected(ex))
         {
-            ProviderError = "No chat model is running. If you use your own model server, start it, then refresh.";
-            Models = [];
-            SelectedModel = "";
+            problem = "No chat model is running. If you use your own model server, start it, then refresh.";
+        }
+
+        Models = [.. local, .. await online];
+        if (!Models.Any(m => m.Id == SelectedModel))
+        {
+            // Never pick an online model for the user.
+            SelectedModel = local.FirstOrDefault()?.Id ?? "";
+        }
+
+        ProviderError = Models.Length == 0 ? problem : null;
+    }
+
+    private async Task<ChatProviderModel[]> GetOnlineModelsAsync()
+    {
+        OnlineError = null;
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+            var result = await _api.GetOnlineModelsAsync(timeout.Token);
+            if (result.Failed is { Length: > 0 } failed)
+            {
+                OnlineError = $"Could not list the {string.Join(" or ", failed)} models. " +
+                    "Check your connection and API key, then refresh.";
+            }
+
+            // Anything without the online prefix would be sent to a local model.
+            return (result.Models ?? []).Where(m => OnlineModel.Parse(m.Id) is not null).ToArray();
+        }
+        catch (Exception ex) when (IsExpected(ex))
+        {
+            // Local chat does not need this, so carry on without it.
+            return [];
         }
     }
 
@@ -133,6 +167,7 @@ public sealed class ChatViewModel
         }
 
         ActiveSession = null;
+        PendingModel = null;
         Messages.Clear();
         ClearProposals();
         CurrentResponse = "";
@@ -149,6 +184,7 @@ public sealed class ChatViewModel
     {
         var detail = await _api.GetAsync(id);
         ActiveSession = detail.Session;
+        PendingModel = null;
         ClearProposals();
         Messages.Clear();
         Messages.AddRange(detail.Messages);
@@ -161,7 +197,13 @@ public sealed class ChatViewModel
     public Task ChangeModelAsync(string model) => RunAsync(async () =>
     {
         // The conflict check may be using the current model.
-        if (Proposal is not null || !Models.Any(m => m.Id == model) || CurrentModel == model)
+        if (Proposal is not null || Models.FirstOrDefault(m => m.Id == model) is not { } next)
+        {
+            return;
+        }
+
+        PendingModel = null;
+        if (CurrentModel == model)
         {
             return;
         }
@@ -172,10 +214,40 @@ public sealed class ChatViewModel
             return;
         }
 
-        await _api.ChangeModelAsync(ActiveSession.Id, ActiveSession.Model, model);
+        if (Messages.Count > 0 && OnlineModel.FindNewRecipient(CurrentModel, model) is not null)
+        {
+            PendingModel = next;
+            return;
+        }
+
+        await ChangeModelCoreAsync(model);
+    });
+
+    /// <summary>Agrees to send this chat to the provider of <see cref="PendingModel"/>.</summary>
+    public Task ConfirmPendingModelAsync() => RunAsync(async () =>
+    {
+        if (PendingModel is { } model && ActiveSession is not null)
+        {
+            PendingModel = null;
+            await ChangeModelCoreAsync(model.Id);
+        }
+    });
+
+    public void CancelPendingModel()
+    {
+        if (!IsBusy)
+        {
+            PendingModel = null;
+        }
+    }
+
+    private async Task ChangeModelCoreAsync(string model)
+    {
+        // The user has agreed by now, or there are no messages to send.
+        await _api.ChangeModelAsync(ActiveSession!.Id, ActiveSession.Model, model, confirmOnline: true);
         ActiveSession = ActiveSession with { Model = model };
         await RefreshSessionsAsync();
-    });
+    }
 
     public Task RenameAsync(string title) => RunAsync(async () =>
     {
@@ -198,6 +270,7 @@ public sealed class ChatViewModel
 
         await _api.DeleteAsync(ActiveSession.Id);
         ActiveSession = null;
+        PendingModel = null;
         ClearProposals();
         Messages.Clear();
         Draft = "";
@@ -320,7 +393,14 @@ public sealed class ChatViewModel
                 return;
             }
 
-            proposal.Apply(report);
+            if (report is null && OnlineModel.Parse(model) is not null)
+            {
+                proposal.SkipCheck();
+            }
+            else
+            {
+                proposal.Apply(report);
+            }
         }
         catch (Exception ex) when (IsExpected(ex))
         {
@@ -719,6 +799,8 @@ public sealed class ChatViewModel
             "This chat changed in another tab. Refresh before continuing.",
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.Unauthorized } =>
             "FoxMem rejected the API key. Check the launcher configuration.",
+        HttpRequestException { StatusCode: System.Net.HttpStatusCode.Forbidden } =>
+            "This online model is not available. Check that it is on in Settings and that its key is in the launcher.",
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.UnprocessableEntity } =>
             "Model busy or unavailable. Check Models and retry once the server is idle.",
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.BadRequest } =>

@@ -55,6 +55,9 @@
 .settings-group p { margin-block: 14px; }
 .settings-group p:last-child { margin-bottom: 0; }
 .settings-group h3 { font-size: 16px; margin: 0; }
+.online-provider { border-top: 1px solid var(--border); margin-block: 18px; padding-top: 18px; }
+.online-provider label { display: flex; align-items: center; gap: 8px; font-weight: 550; cursor: pointer; }
+.online-provider input { accent-color: var(--accent); }
 .backup-confirm { border-top: 1px solid var(--border); margin-top: 18px; padding-top: 18px; }
 .model-list .backup-save { margin-left: 0; color: var(--text); }
 .model-list .backup-save:hover { text-decoration: none; }

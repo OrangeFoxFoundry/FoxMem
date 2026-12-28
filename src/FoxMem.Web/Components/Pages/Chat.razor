@@ -1,5 +1,6 @@
 @page "/chat"
 @namespace FoxMem.Web.Components.Pages
+@using FoxMem.Core.Models
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 @inject ChatViewModel ViewModel
 @inject IJSRuntime JS
@@ -45,14 +46,19 @@
                         @if (!ViewModel.HasModel)
                         {
                             <option value="@ViewModel.CurrentModel" disabled>
-                                @(ViewModel.CurrentModel.Length == 0 ? "No models available" : $"{ViewModel.CurrentModel} unavailable")
+                                @(ViewModel.CurrentModel.Length > 0 ? $"{ViewModel.CurrentModel} unavailable"
+                                    : ViewModel.Models.Length == 0 ? "No models available" : "Choose a model")
                             </option>
                         }
                         @foreach (var model in ViewModel.Models)
                         {
-                            <option value="@model.Id">@(model.Name ?? model.Id)</option>
+                            <option value="@model.Id">@DescribeModel(model)</option>
                         }
                     </select>
+                    @if (ViewModel.Online is not null)
+                    {
+                        <span class="chat-online">Online: @ViewModel.Online.ProviderName</span>
+                    }
                 </label>
             </div>
             @if (ViewModel.ActiveSession is not null)
@@ -85,6 +91,26 @@
         @if (ViewModel.ProviderError is { } providerError)
         {
             <div class="chat-notice" role="status">@providerError <a href="/setup">Set up chat</a></div>
+        }
+        @if (ViewModel.OnlineError is { } onlineError)
+        {
+            <div class="chat-notice" role="status">@onlineError</div>
+        }
+        @if (ViewModel.PendingModel is { } pending && OnlineModel.Parse(pending.Id) is { } recipient)
+        {
+            <div class="chat-notice chat-online-warning" role="alert">
+                <p>
+                    <strong>Send this chat to @recipient.ProviderName?</strong>
+                    It has @(ViewModel.Messages.Count == 1 ? "1 message" : $"{ViewModel.Messages.Count:N0} messages").
+                    @recipient.ProviderName will receive them with your next message, not just the new one. Earlier
+                    replies may include details from your memories. You can switch back later, but you can't take back
+                    anything already sent.
+                </p>
+                <div class="chat-actions">
+                    <button type="button" class="chat-primary" disabled="@ViewModel.IsBusy" @onclick="ViewModel.ConfirmPendingModelAsync">Use @(pending.Name ?? recipient.Name)</button>
+                    <button type="button" class="foxmem-button" disabled="@ViewModel.IsBusy" @onclick="ViewModel.CancelPendingModel">Cancel</button>
+                </div>
+            </div>
         }
         @if (!ViewModel.IsBusy && ViewModel.Proposal is null && ViewModel.HasModel && ViewModel.OtherServerModel is { } other)
         {
@@ -121,9 +147,19 @@
             {
                 <div class="chat-empty">
                     <h2>What would you like to talk about?</h2>
-                    <p>Your conversations are saved locally. FoxMem can use your approved memories for relevant replies.</p>
+                    @if (ViewModel.Online is not null)
+                    {
+                        <p>This conversation is saved on this computer, and its messages are sent to @ViewModel.Online.ProviderName.</p>
+                    }
+                    else
+                    {
+                        <p>Your conversations are saved locally. FoxMem can use your approved memories for relevant replies.</p>
+                    }
                     <div class="chat-starters">
-                        <button type="button" class="foxmem-button" disabled="@ViewModel.IsBusy" @onclick='() => SetDraft("What do you remember about my development preferences?")'>Recall my preferences</button>
+                        @if (ViewModel.Online is null)
+                        {
+                            <button type="button" class="foxmem-button" disabled="@ViewModel.IsBusy" @onclick='() => SetDraft("What do you remember about my development preferences?")'>Recall my preferences</button>
+                        }
                         <button type="button" class="foxmem-button" disabled="@ViewModel.IsBusy" @onclick='() => SetDraft("Help me plan my next programming project.")'>Plan a project</button>
                     </div>
                 </div>
@@ -141,6 +177,11 @@
                         @if (message.IsPartial)
                         {
                             <span class="chat-small">Partial response</span>
+                        }
+                        @if (OnlineModel.Parse(message.Model) is { } writer)
+                        {
+                            <span class="chat-online">Online: @writer.ProviderName</span>
+                            <span class="chat-small">@DescribeWriter(message.Model!, writer, message.Tokens)</span>
                         }
                     </div>
                     <div class="chat-message-body">
@@ -200,6 +241,10 @@
                 <article class="chat-message chat-assistant">
                     <div class="chat-message-meta">
                         <strong>Assistant</strong>
+                        @if (ViewModel.Online is not null)
+                        {
+                            <span class="chat-online">Online: @ViewModel.Online.ProviderName</span>
+                        }
                         <span class="chat-small" role="status">@(ViewModel.IsThinking ? "Thinking..." : ViewModel.IsGenerating ? "Generating..." : "Not yet saved")</span>
                     </div>
                     @if (ViewModel.CurrentResponse.Length == 0)
@@ -228,16 +273,26 @@
                       @ref="_draft" @bind="ViewModel.Draft" @bind:event="oninput" @onkeydown="OnDraftKeyAsync"
                       disabled="@(ViewModel.IsBusy || ViewModel.HasUnansweredPrompt || ViewModel.EditText is not null)"></textarea>
             <div class="chat-composer-actions">
-                <div class="chat-memory-options">
-                    <label title="Retrieve approved memories for this reply">
-                        <input type="checkbox" @bind="ViewModel.RetrieveMemory" disabled="@ViewModel.IsBusy" />
-                        Retrieve memories
-                    </label>
-                    <label title="Allow extraction if automatic learning is enabled on the server">
-                        <input type="checkbox" @bind="ViewModel.LearnMemory" disabled="@ViewModel.IsBusy" />
-                        Learn memories
-                    </label>
-                </div>
+                @if (ViewModel.Online is not null)
+                {
+                    <p class="chat-online-note">
+                        Sending gives this conversation to @ViewModel.Online.ProviderName, which charges you for usage.
+                        FoxMem doesn't add your memories.
+                    </p>
+                }
+                else
+                {
+                    <div class="chat-memory-options">
+                        <label title="Retrieve approved memories for this reply">
+                            <input type="checkbox" @bind="ViewModel.RetrieveMemory" disabled="@ViewModel.IsBusy" />
+                            Retrieve memories
+                        </label>
+                        <label title="Allow extraction if automatic learning is enabled on the server">
+                            <input type="checkbox" @bind="ViewModel.LearnMemory" disabled="@ViewModel.IsBusy" />
+                            Learn memories
+                        </label>
+                    </div>
+                }
                 @if (ViewModel.IsGenerating)
                 {
                     <button type="button" class="foxmem-button" @onclick="ViewModel.Stop">Stop</button>
@@ -247,7 +302,10 @@
                     <button type="button" class="chat-primary" disabled="@(!ViewModel.CanSend)" @onclick="SendAsync">Send</button>
                 }
             </div>
-            <p class="chat-small">Chat history is separate from long-term memory. Learning also requires server-side enablement.</p>
+            @if (ViewModel.Online is null)
+            {
+                <p class="chat-small">Chat history is separate from long-term memory. Learning also requires server-side enablement.</p>
+            }
             @if (_copyStatus is not null)
             {
                 <p class="chat-small" role="status">@_copyStatus</p>
@@ -418,6 +476,15 @@
         {
             _copyStatus = "Clipboard unavailable. Select and copy the text manually.";
         }
+    }
+
+    private static string DescribeModel(ChatProviderModel model) => OnlineModel.Parse(model.Id) is { } online
+        ? $"{model.Name ?? online.Name} (Online: {online.ProviderName})" : model.Name ?? model.Id;
+
+    private string DescribeWriter(string id, OnlineModel writer, TokenUseDto? tokens)
+    {
+        var name = ViewModel.Models.FirstOrDefault(m => m.Id == id)?.Name ?? writer.Name;
+        return tokens is null ? name : $"{name}, {tokens.Input:N0} input and {tokens.Output:N0} output tokens";
     }
 
     private static string DisplayDate(DateTimeOffset value) =>

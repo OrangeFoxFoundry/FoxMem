@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using FoxMem.Core.Models;
 using FoxMem.Web.Contracts;
 
 namespace FoxMem.Web.Services;
@@ -31,9 +32,11 @@ public sealed class ChatApiClient
         return await ReadResponseAsync<ChatSessionDto>(response, ct);
     }
 
-    public async Task ChangeModelAsync(Guid id, string previous, string model)
+    /// <summary>Set confirmOnline once the user agrees that the chat may go to the new model's provider.</summary>
+    public async Task ChangeModelAsync(Guid id, string previous, string model, bool confirmOnline = false)
     {
-        using var response = await _httpClient.PutAsJsonAsync($"{SessionsPath}/{id}/model", new { previous, model });
+        using var response = await _httpClient.PutAsJsonAsync($"{SessionsPath}/{id}/model",
+            new { previous, model, confirmOnline });
         response.EnsureSuccessStatusCode();
     }
 
@@ -83,6 +86,10 @@ public sealed class ChatApiClient
             .DistinctBy(m => m.Id, StringComparer.Ordinal).ToArray();
     }
 
+    /// <summary>Lists the models of each online provider that the user turned on.</summary>
+    public Task<OnlineModelsDto> GetOnlineModelsAsync(CancellationToken ct = default) =>
+        ReadAsync<OnlineModelsDto>("api/online/models", ct);
+
     public async IAsyncEnumerable<ChatReplyChunk> StreamAsync(string model, string modelName,
         IReadOnlyList<ChatMessageDto> messages, bool retrieveMemory, bool learnMemory, MemoryOutcome? outcome = null,
         [EnumeratorCancellation] CancellationToken ct = default)
@@ -90,6 +97,7 @@ public sealed class ChatApiClient
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromMinutes(10));
         var token = timeout.Token;
+        var isOnline = OnlineModel.Parse(model) is not null;
         // Models do not reliably know their own name, and earlier replies may come from a different one.
         var identity = $"You are {modelName}, a language model used through FoxMem. " +
             "If the user asks which model you are, give this exact name, even if earlier replies gave another. " +
@@ -99,7 +107,7 @@ public sealed class ChatApiClient
             "Never say that you have saved something or will remember it, unless told below that FoxMem saved it.";
         if (outcome is not null)
         {
-            identity += "\n\n" + outcome.Describe();
+            identity += "\n\n" + outcome.Describe(includeText: !isOnline);
         }
         using var request = new HttpRequestMessage(HttpMethod.Post, "v1/chat/completions")
         {
@@ -112,8 +120,13 @@ public sealed class ChatApiClient
                 max_tokens = MaxReplyTokens
             })
         };
-        request.Headers.Add("X-FoxMem-Retrieve", retrieveMemory ? "true" : "false");
-        request.Headers.Add("X-FoxMem-Learn", learnMemory ? "true" : "false");
+        request.Headers.Add("X-FoxMem-Retrieve", retrieveMemory && !isOnline ? "true" : "false");
+        request.Headers.Add("X-FoxMem-Learn", learnMemory && !isOnline ? "true" : "false");
+        if (isOnline)
+        {
+            // The page shows that this chat is online. Without this header, the API refuses to send it.
+            request.Headers.Add("X-FoxMem-Online", "true");
+        }
         request.Headers.Add("X-FoxMem-Trim", "true");
         using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
         if (!response.IsSuccessStatusCode)
