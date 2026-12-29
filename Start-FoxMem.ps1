@@ -165,8 +165,11 @@ function Wait-Healthy {
         [string]$Name,
         [string]$Url,
         [System.Diagnostics.Process]$Process,
-        [int]$TimeoutSeconds = 180
+        [int]$TimeoutSeconds = 180,
+        [string]$ApiKey
     )
+    $headers = @{}
+    if ($ApiKey) { $headers['Authorization'] = "Bearer $ApiKey" }
     $timer = [Diagnostics.Stopwatch]::StartNew()
     while ($timer.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
         $Process.Refresh()
@@ -174,7 +177,7 @@ function Wait-Healthy {
             throw "$Name exited with code $($Process.ExitCode). See logs in $logDir."
         }
         try {
-            $response = Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec 3 -ErrorAction Stop
+            $response = Invoke-WebRequest -Uri $Url -Headers $headers -UseBasicParsing -TimeoutSec 3 -ErrorAction Stop
             if ($response.StatusCode -eq 200) {
                 Write-Host "$Name ready at $Url" -ForegroundColor Green
                 return
@@ -258,9 +261,12 @@ try {
 
     $modelId = 'engram-qwen'
     if (-not $SkipModels) {
+        # A key keeps other local programs off the embedding server. It is passed through the environment,
+        # not the command line, so it stays out of the process list.
+        $embeddingKey = New-RandomKey
         $llamaDir = Split-Path -Parent $LlamaServer
         $nomic = Start-ManagedProcess -Name 'nomic' -Executable $LlamaServer `
-            -WorkingDirectory $llamaDir -Arguments @(
+            -WorkingDirectory $llamaDir -ChildEnvironment @{ 'LLAMA_API_KEY' = $embeddingKey } -Arguments @(
                 '--model', ('"' + $EmbeddingModel + '"'),
                 '--alias', 'nomic-embed-text-v1.5',
                 '--host', '127.0.0.1', '--port', '8081',
@@ -269,7 +275,7 @@ try {
                 '--batch-size', '2048', '--ubatch-size', '2048',
                 '--parallel', '1', '--threads', '4'
             )
-        Wait-Healthy -Name 'Nomic' -Url 'http://127.0.0.1:8081/health' -Process $nomic
+        Wait-Healthy -Name 'Nomic' -Url 'http://127.0.0.1:8081/health' -Process $nomic -ApiKey $embeddingKey
     }
 
     $modelsEnabled = (-not $SkipModels).ToString().ToLowerInvariant()
@@ -293,6 +299,7 @@ try {
     if (-not $SkipModels) {
         $apiEnvironment['FoxMem__Models__Server'] = $LlamaServer
         $apiEnvironment['FoxMem__Models__Chat'] = $ChatModel
+        $apiEnvironment['FoxMem__Embeddings__ApiKey'] = $embeddingKey
     }
     $api = Start-ManagedProcess -Name 'api' -Executable $dotnet `
         -WorkingDirectory $apiDir -Arguments @('"' + $apiDll + '"') `

@@ -238,6 +238,14 @@ public static class FoxMemServiceCollectionExtensions
             {
                 client.BaseAddress = baseUri;
                 client.Timeout = TimeSpan.FromSeconds(30);
+
+                // The launcher gives its managed embedding server a key so other local programs cannot use it.
+                // A custom embedding server with no key configured keeps working.
+                var apiKey = section["ApiKey"];
+                if (!string.IsNullOrWhiteSpace(apiKey))
+                {
+                    client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+                }
             })
             .ConfigurePrimaryHttpMessageHandler(CreateLocalHttpHandler);
     }
