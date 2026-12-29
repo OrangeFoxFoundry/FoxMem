@@ -1,3 +1,4 @@
+using FoxMem.Api.Security;
 using FoxMem.Core.Abstractions;
 using FoxMem.Core.Models;
 using FoxMem.Providers;
@@ -20,8 +21,8 @@ public static class ChatSummaryEndpoints
 
     /// <summary>Summarises the earlier messages with the chat's own model. This only works for online models.</summary>
     private static async Task CreateAsync(Guid id, IChatSessionStore store,
-        IEnumerable<IOnlineChatProvider> providers, OnlineAccess access, OnlineSpending spending, HttpContext context,
-        ILoggerFactory loggerFactory)
+        IEnumerable<IOnlineChatProvider> providers, OnlineAccess access, OnlineSpending spending, WebKey webKey,
+        HttpContext context, ILoggerFactory loggerFactory)
     {
         var ct = context.RequestAborted;
         if (await store.GetAsync(UserId, id, ct) is not { } chat)
@@ -36,7 +37,7 @@ public static class ChatSummaryEndpoints
             return;
         }
 
-        if (await GatewayEndpoints.FindOnlineProviderAsync(model, providers, access, spending, context)
+        if (await GatewayEndpoints.FindOnlineProviderAsync(model, providers, access, spending, webKey, context)
             is not { } provider)
         {
             return;

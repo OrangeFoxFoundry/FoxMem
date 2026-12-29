@@ -766,7 +766,7 @@ public sealed class ChatViewModelTests
         {
         }
 
-        Assert.Equal(["Learn=false", "Online=true", "Retrieve=false"], api.FoxMemHeaders[^1]);
+        Assert.Equal(["Learn=false", "Retrieve=false"], api.FoxMemHeaders[^1]);
         Assert.DoesNotContain("Private detail", api.Requests[^1].ToJsonString());
     }
 

@@ -24,6 +24,15 @@ if (string.IsNullOrWhiteSpace(launcherKey) || launcherKey.Length < 32)
     throw new InvalidOperationException("Start FoxMem with its launcher, which sets FoxMemWeb__LauncherKey.");
 }
 
+// The launcher gives this to the web app and the API alike. It lets the API tell the web app's requests, which may
+// spend money on online models, apart from any other process that happens to hold the API key.
+var webKey = builder.Configuration["FoxMemWeb:WebKey"];
+
+if (string.IsNullOrWhiteSpace(webKey) || webKey.Length < 32)
+{
+    throw new InvalidOperationException("Start FoxMem with its launcher, which sets FoxMemWeb__WebKey.");
+}
+
 // One instance holds this run's sign-in secrets. The middleware, the components and the backup download all share it.
 builder.Services.AddSingleton(new BrowserSignIn(launcherKey, TimeProvider.System));
 
@@ -33,6 +42,7 @@ void AddApiClient<TClient>(TimeSpan timeout) where TClient : class
     {
         client.BaseAddress = new Uri("http://127.0.0.1:5000/");
         client.DefaultRequestHeaders.Add("X-Api-Key", apiKey);
+        client.DefaultRequestHeaders.Add("X-FoxMem-Web", webKey);
         client.Timeout = timeout;
     })
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
