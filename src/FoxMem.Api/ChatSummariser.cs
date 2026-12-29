@@ -76,18 +76,22 @@ internal static class ChatSummariser
         var prompt = new StringBuilder();
         if (!string.IsNullOrEmpty(previous))
         {
-            prompt.Append("<previous_summary>\n").Append(previous).Append("\n</previous_summary>\n\n");
+            prompt.Append("<previous_summary>\n").Append(ChatSummary.EscapeMarkers(previous))
+                .Append("\n</previous_summary>\n\n");
         }
 
         if (!string.IsNullOrEmpty(corrections))
         {
-            prompt.Append("<corrections>\n").Append(corrections).Append("\n</corrections>\n\n");
+            prompt.Append("<corrections>\n").Append(ChatSummary.EscapeMarkers(corrections))
+                .Append("\n</corrections>\n\n");
         }
 
         prompt.Append("<messages>\n");
         foreach (var message in messages)
         {
-            prompt.Append(JsonSerializer.Serialize(new { role = message.Role, content = message.Content }, Json))
+            // The content is chat text, so neutralise anything in it that could close or imitate a section tag.
+            prompt.Append(JsonSerializer.Serialize(
+                    new { role = message.Role, content = ChatSummary.EscapeMarkers(message.Content) }, Json))
                 .Append('\n');
         }
 
