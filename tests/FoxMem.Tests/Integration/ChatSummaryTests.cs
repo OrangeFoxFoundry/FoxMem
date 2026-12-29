@@ -182,7 +182,8 @@ public sealed class ChatSummaryTests
 
     private static async Task SetLimitsAsync(HttpClient client, OnlineLimits limits)
     {
-        using var response = await client.PutAsJsonAsync("/api/online/limits", limits, TestContext.Current.CancellationToken);
+        using var response = await client.SendAsync(
+            FoxMemApiFactory.WebRequest(HttpMethod.Put, "/api/online/limits", limits), TestContext.Current.CancellationToken);
         response.EnsureSuccessStatusCode();
     }
 
@@ -209,10 +210,11 @@ public sealed class ChatSummaryTests
         }
     }
 
+    // "true" sends the real web key, as the web app would. Any other value forges a wrong one.
     private static async Task<HttpResponseMessage> PostAsync(HttpClient client, string path, string online = "true")
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, path + "/summary");
-        request.Headers.Add("X-FoxMem-Online", online);
+        request.Headers.Add("X-FoxMem-Web", online == "true" ? FoxMemApiFactory.WebKey : "forged-web-key");
         return await client.SendAsync(request, TestContext.Current.CancellationToken);
     }
 

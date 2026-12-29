@@ -6,6 +6,7 @@ using FoxMem.Providers;
 using FoxMem.Providers.Abstractions;
 using Microsoft.AspNetCore.Http.Features;
 using FoxMem.Api.BackgroundServices;
+using FoxMem.Api.Security;
 
 namespace FoxMem.Api.Endpoints;
 
@@ -83,6 +84,7 @@ public static class GatewayEndpoints
         IEnumerable<IOnlineChatProvider> onlineProviders,
         OnlineAccess onlineAccess,
         OnlineSpending onlineSpending,
+        WebKey webKey,
         MemoryLearningQueue learningQueue,
         HttpContext context,
         ILoggerFactory loggerFactory,
@@ -98,7 +100,7 @@ public static class GatewayEndpoints
         var model = GetString(request["model"]);
         if (OnlineModel.Parse(model) is { } online)
         {
-            await ChatOnlineAsync(request, online, onlineProviders, onlineAccess, onlineSpending, context);
+            await ChatOnlineAsync(request, online, onlineProviders, onlineAccess, onlineSpending, webKey, context);
 
             return;
         }
@@ -190,9 +192,10 @@ public static class GatewayEndpoints
     /// Sends a chat to an online provider that the user turned on. Memories are not added and nothing is learned.
     /// </summary>
     private static async Task ChatOnlineAsync(JsonObject request, OnlineModel model,
-        IEnumerable<IOnlineChatProvider> providers, OnlineAccess access, OnlineSpending spending, HttpContext context)
+        IEnumerable<IOnlineChatProvider> providers, OnlineAccess access, OnlineSpending spending, WebKey webKey,
+        HttpContext context)
     {
-        if (await FindOnlineProviderAsync(model, providers, access, spending, context) is not { } provider)
+        if (await FindOnlineProviderAsync(model, providers, access, spending, webKey, context) is not { } provider)
         {
             return;
         }
@@ -207,12 +210,12 @@ public static class GatewayEndpoints
 
     /// <summary>Returns null after sending an error, if this request may not use the online model.</summary>
     internal static async Task<IOnlineChatProvider?> FindOnlineProviderAsync(OnlineModel model,
-        IEnumerable<IOnlineChatProvider> providers, OnlineAccess access, OnlineSpending spending, HttpContext context)
+        IEnumerable<IOnlineChatProvider> providers, OnlineAccess access, OnlineSpending spending, WebKey webKey,
+        HttpContext context)
     {
-        // Only FoxMem's own chat sends this, after telling the user. Other apps must not spend their money unnoticed.
-        var isAllowed = string.Equals(context.Request.Headers["X-FoxMem-Online"].ToString(), "true",
-            StringComparison.OrdinalIgnoreCase);
-        if (!isAllowed || model.Name.Length == 0 ||
+        // Only FoxMem's own web app holds the web key, and it asks the user first. A process with just the API key
+        // could forge a header, but it cannot know this per-run secret, so it cannot spend the user's money unnoticed.
+        if (!webKey.Matches(context) || model.Name.Length == 0 ||
             providers.FirstOrDefault(p => p.Provider.Id == model.Provider) is not { } provider ||
             !access.IsReady(provider.Provider))
         {

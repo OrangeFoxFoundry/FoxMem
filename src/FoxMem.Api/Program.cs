@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using FoxMem.Api.DependencyInjection;
 using FoxMem.Api.Endpoints;
+using FoxMem.Api.Security;
 using FoxMem.Core.Models;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -28,6 +29,9 @@ if (string.IsNullOrWhiteSpace(apiKey) || apiKey.Length < 32)
 }
 
 var expectedKeyHash = SHA256.HashData(Encoding.UTF8.GetBytes(apiKey));
+
+// The launcher gives this secret to the web app alone, so only it can spend money online or change the online settings.
+builder.Services.AddSingleton(new WebKey(builder.Configuration["FoxMem:WebKey"]));
 
 builder.Services
     .AddFoxMemStorage(databasePath)
