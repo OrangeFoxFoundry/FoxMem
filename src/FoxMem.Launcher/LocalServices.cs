@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.NetworkInformation;
 using System.Security.Cryptography;
 
@@ -21,6 +22,7 @@ internal sealed class LocalServices : IDisposable
     { Timeout = TimeSpan.FromSeconds(5) };
 
     private string _launcherKey = "";
+    private string _embeddingKey = "";
 
     public string? LogFolder { get; private set; }
     public bool HasExited => _processes.Any(process => process.HasExited);
@@ -48,11 +50,24 @@ internal sealed class LocalServices : IDisposable
             }
 
             status("Loading Nomic...");
-            var embeddings = Start("nomic", settings.ServerPath, "--model", settings.EmbeddingsPath,
-                "--alias", "nomic-embed-text-v1.5", "--host", "127.0.0.1", "--port", "8081", "--embedding", "--pooling", "mean", "--device", "none",
+            // A key keeps other local programs off the embedding server, as the chat server on 8080 already has one.
+            // It goes through the environment, not the command line, so it stays out of the process list and the logs.
+            _embeddingKey = RandomNumberGenerator.GetHexString(64);
+            var embeddingInfo = CreateStartInfo(settings.ServerPath);
+            foreach (var argument in new[]
+            {
+                "--model", settings.EmbeddingsPath, "--alias", "nomic-embed-text-v1.5",
+                "--host", "127.0.0.1", "--port", "8081", "--embedding", "--pooling", "mean", "--device", "none",
                 "--n-gpu-layers", "0", "--ctx-size", "2048", "--batch-size", "2048", "--ubatch-size", "2048",
-                "--parallel", "1", "--threads", "4");
-            await WaitAsync(embeddings, "Nomic", "http://127.0.0.1:8081/health", token);
+                "--parallel", "1", "--threads", "4"
+            })
+            {
+                embeddingInfo.ArgumentList.Add(argument);
+            }
+
+            embeddingInfo.Environment["LLAMA_API_KEY"] = _embeddingKey;
+            var embeddings = Start("nomic", embeddingInfo);
+            await WaitAsync(embeddings, "Nomic", "http://127.0.0.1:8081/health", token, _embeddingKey);
         }
 
         status("Starting the memory service...");
@@ -61,6 +76,9 @@ internal sealed class LocalServices : IDisposable
         api.Environment["FOXMEM_DESKTOP_PIPE"] = "1";
         var env = api.Environment;
         env["FoxMem__ApiKey"] = key;
+        // Shared with the web app alone, so the API can tell its requests from any other holder of the API key.
+        var webKey = RandomNumberGenerator.GetHexString(64);
+        env["FoxMem__WebKey"] = webKey;
         env["FoxMem__Provider__BaseUrl"] = "http://127.0.0.1:8080/v1/";
         env["FoxMem__Embeddings__BaseUrl"] = "http://127.0.0.1:8081/v1/";
         env["FoxMem__Embeddings__Model"] = "nomic-embed-text-v1.5";
@@ -73,6 +91,7 @@ internal sealed class LocalServices : IDisposable
         env["FoxMem__Learning__Enabled"] = (models && settings.Learn).ToString();
         if (models)
         {
+            env["FoxMem__Embeddings__ApiKey"] = _embeddingKey;
             env["FoxMem__Models__Server"] = Path.GetFullPath(settings.ServerPath);
             env["FoxMem__Models__Chat"] = settings.Chat;
         }
@@ -100,6 +119,7 @@ internal sealed class LocalServices : IDisposable
         web.RedirectStandardInput = true;
         web.Environment["FOXMEM_DESKTOP_PIPE"] = "1";
         web.Environment["FoxMemWeb__ApiKey"] = key;
+        web.Environment["FoxMemWeb__WebKey"] = webKey;
         _launcherKey = RandomNumberGenerator.GetHexString(64);
         web.Environment["FoxMemWeb__LauncherKey"] = _launcherKey;
         await WaitAsync(Start("web", web), "FoxMem Web", Home + "health", token);
@@ -162,7 +182,7 @@ internal sealed class LocalServices : IDisposable
         return process;
     }
 
-    private async Task WaitAsync(Process process, string name, string url, CancellationToken token)
+    private async Task WaitAsync(Process process, string name, string url, CancellationToken token, string? apiKey = null)
     {
         var timer = Stopwatch.StartNew();
         while (timer.Elapsed < TimeSpan.FromMinutes(3))
@@ -176,7 +196,13 @@ internal sealed class LocalServices : IDisposable
 
             try
             {
-                using var response = await _client.GetAsync(url, token);
+                using var request = new HttpRequestMessage(HttpMethod.Get, url);
+                if (apiKey is not null)
+                {
+                    request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+                }
+
+                using var response = await _client.SendAsync(request, token);
                 if (response.StatusCode == HttpStatusCode.OK && !process.HasExited)
                 {
                     return;
