@@ -279,8 +279,11 @@ try {
     }
 
     $modelsEnabled = (-not $SkipModels).ToString().ToLowerInvariant()
+    # Shared with the web app alone, so the API can tell its requests from any other holder of the API key.
+    $webKey = New-RandomKey
     $apiEnvironment = @{
         'FoxMem__ApiKey' = $apiKey
+        'FoxMem__WebKey' = $webKey
         'FoxMem__Provider__BaseUrl' = 'http://127.0.0.1:8080/v1/'
         'FoxMem__Embeddings__Enabled' = $modelsEnabled
         'FoxMem__Embeddings__BaseUrl' = 'http://127.0.0.1:8081/v1/'
@@ -314,6 +317,7 @@ try {
     $launcherKey = New-RandomKey
     $webEnvironment = @{
         'FoxMemWeb__ApiKey' = $apiKey
+        'FoxMemWeb__WebKey' = $webKey
         'FoxMemWeb__LauncherKey' = $launcherKey
         'ASPNETCORE_ENVIRONMENT' = 'Development'
         'DOTNET_ENVIRONMENT' = 'Development'

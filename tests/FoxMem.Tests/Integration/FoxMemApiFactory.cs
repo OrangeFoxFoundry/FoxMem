@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json.Nodes;
 using FoxMem.Providers.Abstractions;
@@ -16,6 +17,10 @@ public sealed class FoxMemApiFactory : WebApplicationFactory<Program>
 {
     public const string ApiKey =
         "foxmem-integration-test-key-not-for-production";
+
+    // The per-run secret that marks a request as coming from the FoxMem web app.
+    public const string WebKey =
+        "foxmem-integration-test-web-key-not-for-production";
 
     private readonly bool _resolutionEnabled;
     private readonly bool _managed;
@@ -45,6 +50,7 @@ public sealed class FoxMemApiFactory : WebApplicationFactory<Program>
                 new Dictionary<string, string?>
                 {
                     ["FoxMem:ApiKey"] = ApiKey,
+                    ["FoxMem:WebKey"] = WebKey,
                     ["FoxMem:DatabasePath"] = DatabasePath,
                     ["FoxMem:Online:Folder"] = Path.Combine(_directory, "online"),
                     ["FoxMem:Models:Folder"] = Path.Combine(_directory, "models"),
@@ -91,6 +97,19 @@ public sealed class FoxMemApiFactory : WebApplicationFactory<Program>
         client.DefaultRequestHeaders.Add("X-Api-Key", ApiKey);
 
         return client;
+    }
+
+    /// <summary>A request that carries the web key, as the FoxMem web app would send it.</summary>
+    public static HttpRequestMessage WebRequest(HttpMethod method, string path, object? body = null)
+    {
+        var request = new HttpRequestMessage(method, path);
+        request.Headers.Add("X-FoxMem-Web", WebKey);
+        if (body is not null)
+        {
+            request.Content = JsonContent.Create(body);
+        }
+
+        return request;
     }
 
     protected override void Dispose(bool disposing)

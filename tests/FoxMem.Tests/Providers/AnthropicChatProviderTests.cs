@@ -242,6 +242,8 @@ public sealed class AnthropicChatProviderTests : IDisposable
         _network.Reply = Events(Start, Thinking, Text, End("end_turn"), Stop);
         using var factory = new FoxMemApiFactory();
         using var client = OnlineChatTests.CreateClient(factory, _provider);
+        // The web app's HttpClient carries the web key on every request; this stands in for that.
+        client.DefaultRequestHeaders.Add("X-FoxMem-Web", FoxMemApiFactory.WebKey);
         var chunks = new List<ChatReplyChunk>();
         await foreach (var chunk in new ChatApiClient(client).StreamAsync("online:anthropic/claude-opus-5-6",
             "Claude Opus 5.6", [new ChatMessageDto(1, "user", "Hi", DateTimeOffset.UnixEpoch, false)], true, true, ct: ct))

@@ -1,3 +1,4 @@
+using FoxMem.Api.Security;
 using FoxMem.Core.Models;
 using FoxMem.Providers;
 using FoxMem.Providers.Abstractions;
@@ -15,19 +16,29 @@ public static class OnlineEndpoints
         group.MapGet("/models", GetModelsAsync);
         group.MapGet("/limits", (OnlineAccess access, OnlineSpending spending) =>
             new OnlineLimitStatus(access.Limits, spending.ThisMonth));
-        group.MapPut("/limits", (OnlineLimits limits, OnlineAccess access) => limits.IsValid
-            ? Save(() => access.SetLimits(limits))
-            : Results.Problem($"Choose a budget from $1 to ${OnlineLimits.MaxBudget:N0}, and one of the listed limits.",
-                statusCode: 422));
+        group.MapPut("/limits", (OnlineLimits limits, OnlineAccess access, WebKey webKey, HttpContext context) =>
+            !webKey.Matches(context) ? Forbid()
+            : limits.IsValid
+                ? Save(() => access.SetLimits(limits))
+                : Results.Problem($"Choose a budget from $1 to ${OnlineLimits.MaxBudget:N0}, and one of the listed limits.",
+                    statusCode: 422));
     }
+
+    // Only FoxMem's own web app may turn a provider on or change the budget, so a process with just the API key cannot.
+    private static IResult Forbid() => Results.StatusCode(StatusCodes.Status403Forbidden);
 
     private static IEnumerable<OnlineProviderStatus> List(IEnumerable<IOnlineChatProvider> providers,
         OnlineAccess access) => providers.Select(p => new OnlineProviderStatus(
             p.Provider.Id, p.Provider.Name, access.GetKey(p.Provider) is not null, access.IsOn(p.Provider)));
 
     private static IResult Change(string id, OnlineSwitch request, IEnumerable<IOnlineChatProvider> providers,
-        OnlineAccess access)
+        OnlineAccess access, WebKey webKey, HttpContext context)
     {
+        if (!webKey.Matches(context))
+        {
+            return Forbid();
+        }
+
         if (providers.FirstOrDefault(p => p.Provider.Id == id)?.Provider is not { } provider)
         {
             return Results.NotFound();

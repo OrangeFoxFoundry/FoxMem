@@ -119,10 +119,10 @@ public sealed class ChatApiClient
         response.EnsureSuccessStatusCode();
     }
 
-    // The page shows that this chat is online. Without this header, the API refuses to send it.
+    // The web app's identity is proved by the web key, which Program.cs adds to every request. This only tells the API
+    // whether the user has agreed to go over this month's budget.
     private static void AllowOnline(HttpRequestMessage request, bool overBudget)
     {
-        request.Headers.Add("X-FoxMem-Online", "true");
         request.Headers.Add("X-FoxMem-Over-Budget", overBudget ? "true" : "false");
     }
 

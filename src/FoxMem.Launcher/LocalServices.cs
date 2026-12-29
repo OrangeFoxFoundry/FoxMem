@@ -76,6 +76,9 @@ internal sealed class LocalServices : IDisposable
         api.Environment["FOXMEM_DESKTOP_PIPE"] = "1";
         var env = api.Environment;
         env["FoxMem__ApiKey"] = key;
+        // Shared with the web app alone, so the API can tell its requests from any other holder of the API key.
+        var webKey = RandomNumberGenerator.GetHexString(64);
+        env["FoxMem__WebKey"] = webKey;
         env["FoxMem__Provider__BaseUrl"] = "http://127.0.0.1:8080/v1/";
         env["FoxMem__Embeddings__BaseUrl"] = "http://127.0.0.1:8081/v1/";
         env["FoxMem__Embeddings__Model"] = "nomic-embed-text-v1.5";
@@ -116,6 +119,7 @@ internal sealed class LocalServices : IDisposable
         web.RedirectStandardInput = true;
         web.Environment["FOXMEM_DESKTOP_PIPE"] = "1";
         web.Environment["FoxMemWeb__ApiKey"] = key;
+        web.Environment["FoxMemWeb__WebKey"] = webKey;
         _launcherKey = RandomNumberGenerator.GetHexString(64);
         web.Environment["FoxMemWeb__LauncherKey"] = _launcherKey;
         await WaitAsync(Start("web", web), "FoxMem Web", Home + "health", token);

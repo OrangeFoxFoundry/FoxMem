@@ -156,20 +156,44 @@ public sealed class OnlineChatTests
         access.RemoveKey(OnlineProvider.OpenAi);
         using var client = CreateClient(factory, access, new StubOnlineProvider(OnlineProvider.OpenAi));
 
-        using var refused = await client.PutAsJsonAsync("/api/online/openai", new OnlineSwitch(true), ct);
+        using var refused = await client.SendAsync(
+            FoxMemApiFactory.WebRequest(HttpMethod.Put, "/api/online/openai", new OnlineSwitch(true)), ct);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
         Assert.False(access.IsOn(OnlineProvider.OpenAi));
 
         access.SaveKey(OnlineProvider.OpenAi, Key);
-        using var accepted = await client.PutAsJsonAsync("/api/online/openai", new OnlineSwitch(true), ct);
+        using var accepted = await client.SendAsync(
+            FoxMemApiFactory.WebRequest(HttpMethod.Put, "/api/online/openai", new OnlineSwitch(true)), ct);
         accepted.EnsureSuccessStatusCode();
         var text = await client.GetStringAsync("/api/online", ct);
         Assert.Equal([new OnlineProviderStatus("openai", "OpenAI", HasKey: true, On: true)],
             JsonSerializer.Deserialize<OnlineProviderStatus[]>(text, JsonSerializerOptions.Web)!);
         Assert.DoesNotContain(Key, text);
 
-        using var unknown = await client.PutAsJsonAsync("/api/online/anthropic", new OnlineSwitch(true), ct);
+        using var unknown = await client.SendAsync(
+            FoxMemApiFactory.WebRequest(HttpMethod.Put, "/api/online/anthropic", new OnlineSwitch(true)), ct);
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+    }
+
+    [Fact]
+    public async Task ChangingOnlineSettingsNeedsTheWebKey()
+    {
+        // A process that holds the API key, but not the web key, must not turn a provider on or change the budget.
+        var ct = TestContext.Current.CancellationToken;
+        using var factory = new FoxMemApiFactory();
+        var access = CreateAccess(factory);
+        using var client = CreateClient(factory, access, new StubOnlineProvider(OnlineProvider.OpenAi));
+
+        using var limits = await client.PutAsJsonAsync("/api/online/limits", new OnlineLimits(25_000), ct);
+        Assert.Equal(HttpStatusCode.Forbidden, limits.StatusCode);
+
+        using var off = await client.PutAsJsonAsync("/api/online/openai", new OnlineSwitch(false), ct);
+        Assert.Equal(HttpStatusCode.Forbidden, off.StatusCode);
+        Assert.True(access.IsOn(OnlineProvider.OpenAi));
+
+        // Reading the settings stays open to any holder of the API key.
+        using var read = await client.GetAsync("/api/online/limits", ct);
+        read.EnsureSuccessStatusCode();
     }
 
     [Fact]
@@ -257,20 +281,17 @@ public sealed class OnlineChatTests
         using var client = CreateClient(factory, online);
         if (limit is not null)
         {
-            using var changed = await client.PutAsJsonAsync("/api/online/limits", new OnlineLimits(limit.Value), ct);
+            using var changed = await client.SendAsync(
+                FoxMemApiFactory.WebRequest(HttpMethod.Put, "/api/online/limits", new OnlineLimits(limit.Value)), ct);
             changed.EnsureSuccessStatusCode();
         }
 
         // Each message is about 12,000 tokens. The question and reply go together.
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/chat/completions")
+        using var request = FoxMemApiFactory.WebRequest(HttpMethod.Post, "/v1/chat/completions", new
         {
-            Content = JsonContent.Create(new
-            {
-                model = "online:openai/model",
-                messages = new[] { "user", "assistant", "user" }.Select(role => new { role, content = new string('a', 30_000) })
-            })
-        };
-        request.Headers.Add("X-FoxMem-Online", "true");
+            model = "online:openai/model",
+            messages = new[] { "user", "assistant", "user" }.Select(role => new { role, content = new string('a', 30_000) })
+        });
         using var response = await client.SendAsync(request, ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -287,7 +308,8 @@ public sealed class OnlineChatTests
         using var client = CreateClient(factory);
         foreach (var limits in new OnlineLimits[] { new(1_000_000), new(MonthlyBudget: 0), new(MonthlyBudget: 1_000_000) })
         {
-            using var response = await client.PutAsJsonAsync("/api/online/limits", limits, ct);
+            using var response = await client.SendAsync(
+                FoxMemApiFactory.WebRequest(HttpMethod.Put, "/api/online/limits", limits), ct);
             Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
         }
 
@@ -302,7 +324,8 @@ public sealed class OnlineChatTests
         using var factory = new FoxMemApiFactory();
         var online = new StubOnlineProvider(OnlineProvider.OpenAi);
         using var client = CreateClient(factory, online);
-        using var saved = await client.PutAsJsonAsync("/api/online/limits", new OnlineLimits(MonthlyBudget: 2), ct);
+        using var saved = await client.SendAsync(
+            FoxMemApiFactory.WebRequest(HttpMethod.Put, "/api/online/limits", new OnlineLimits(MonthlyBudget: 2)), ct);
         saved.EnsureSuccessStatusCode();
         var spending = new OnlineSpending(
             Path.Combine(Path.GetDirectoryName(factory.DatabasePath)!, "online"), TimeProvider.System);
@@ -371,6 +394,7 @@ public sealed class OnlineChatTests
         return client;
     }
 
+    // "true" sends the real web key, as the web app would. Any other value forges a wrong one; null sends none.
     private static async Task<HttpResponseMessage> SendAsync(HttpClient client, string model, string? online)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/chat/completions")
@@ -379,7 +403,7 @@ public sealed class OnlineChatTests
         };
         if (online is not null)
         {
-            request.Headers.Add("X-FoxMem-Online", online);
+            request.Headers.Add("X-FoxMem-Web", online == "true" ? FoxMemApiFactory.WebKey : "forged-web-key");
         }
         return await client.SendAsync(request, TestContext.Current.CancellationToken);
     }
