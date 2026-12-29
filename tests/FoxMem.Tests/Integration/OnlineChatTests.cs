@@ -352,7 +352,8 @@ public sealed class OnlineChatTests
         using var factory = new FoxMemApiFactory();
         var online = new StubOnlineProvider(OnlineProvider.OpenAi);
         using var client = CreateClient(factory, online);
-        using var saved = await client.PutAsJsonAsync("/api/online/limits", new OnlineLimits(MonthlyBudget: 10), ct);
+        using var saved = await client.SendAsync(
+            FoxMemApiFactory.WebRequest(HttpMethod.Put, "/api/online/limits", new OnlineLimits(MonthlyBudget: 10)), ct);
         saved.EnsureSuccessStatusCode();
 
         // The real total is unknown, so spending it blindly as $0 would let the budget be ignored.
