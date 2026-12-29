@@ -74,6 +74,10 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
             return CreateError("FoxMem can't send this chat to Anthropic.");
         }
 
+        // Hold the most this reply could cost aside until it ends, so the budget cannot be passed twice at once.
+        var estimate = EstimateCost(request, model);
+        var reservation = _spending.Reserve(estimate);
+
         IAsyncEnumerator<RawMessageStreamEvent>? events = null;
         try
         {
@@ -92,6 +96,9 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
                 await events.DisposeAsync();
             }
 
+            // Nothing reached the model, so release the reservation without charging for it.
+            AddToSpending(reservation, 0);
+
             if (ex is OperationCanceledException)
             {
                 throw;
@@ -101,7 +108,7 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
         }
 
         var pipe = new Pipe();
-        _ = CopyReplyAsync(events, pipe.Writer, model);
+        _ = CopyReplyAsync(events, pipe.Writer, model, reservation, estimate);
         var content = new StreamContent(pipe.Reader.AsStream());
         content.Headers.ContentType = new("text/event-stream");
         return new HttpResponseMessage { Content = content };
@@ -181,9 +188,10 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
 
     /// <summary>Rewrites Anthropic's events in the style that the gateway and the chat page use.</summary>
     private async Task CopyReplyAsync(IAsyncEnumerator<RawMessageStreamEvent> events, PipeWriter writer,
-        ClaudeModel model)
+        ClaudeModel model, Guid reservation, decimal estimate)
     {
         var use = new ClaudeUse();
+        var completed = false;
         try
         {
             await using (events)
@@ -199,6 +207,8 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
                     }
                 }
                 while (await events.MoveNextAsync());
+
+                completed = true;
             }
         }
         catch (OperationCanceledException)
@@ -207,20 +217,33 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
         catch (Exception ex)
         {
             await WriteAsync(writer, CreateErrorBody(Explain(ex)).ToJsonString());
+            completed = true;
         }
         finally
         {
-            // This comes first, so that the chat page sees the new total as soon as the reply ends.
-            AddToSpending(model.GetCost(use));
+            // A stopped reply never reports its thinking, so charge the full estimate for it. This comes first, so
+            // that the chat page sees the new total as soon as the reply ends.
+            AddToSpending(reservation, completed ? model.GetCost(use) : estimate);
             await writer.CompleteAsync();
         }
     }
 
-    private void AddToSpending(decimal cost)
+    /// <summary>The most a reply could cost: the whole prompt sent new, and the reply at its token limit.</summary>
+    private static decimal EstimateCost(JsonObject request, ClaudeModel model)
+    {
+        var prompt = request["messages"] is JsonArray messages
+            ? messages.Sum(m => m is JsonObject message && GetString(message["content"]) is { } text
+                ? OnlineLimits.EstimateTokens(text) : 0)
+            : 0;
+
+        return model.GetCost(new ClaudeUse(Input: prompt, Output: MaxReplyTokens));
+    }
+
+    private void AddToSpending(Guid reservation, decimal cost)
     {
         try
         {
-            _spending.Add(cost);
+            _spending.Settle(reservation, cost);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
