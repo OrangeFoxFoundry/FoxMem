@@ -206,12 +206,31 @@ public sealed class SqliteBackup
             }
 
             var createdAt = ReadCreatedAt(connection);
-            Execute(connection, "DROP TABLE foxmem_backup;");
-            SqliteSchema.Migrate(connection);
 
             using var expected = Open(":memory:");
             SqliteSchema.Migrate(expected);
-            if (!GetObjects(connection).IsSupersetOf(GetObjects(expected)) ||
+            var expectedObjects = ObjectsWithSql(expected);
+
+            // Before migrating, reject any trigger or view the backup carries of its own. These run code, and the
+            // migration writes to the tables they watch, so a hidden one could change data or escalate as it upgrades.
+            // Tables and indexes are passive and may legitimately differ by version; the exact check below covers them.
+            foreach (var ((type, name), sql) in ObjectsWithSql(connection))
+            {
+                if (type is "trigger" or "view" &&
+                    (!expectedObjects.TryGetValue((type, name), out var allowed) || allowed != sql))
+                {
+                    throw new InvalidDataException(Damaged);
+                }
+            }
+
+            Execute(connection, "DROP TABLE foxmem_backup;");
+            SqliteSchema.Migrate(connection);
+
+            // After migrating, the schema must be exactly what FoxMem creates: nothing extra, nothing missing, and
+            // every definition unchanged. A superset check would let a tampered backup smuggle in its own objects.
+            var migrated = ObjectsWithSql(connection);
+            if (migrated.Count != expectedObjects.Count ||
+                migrated.Any(o => !expectedObjects.TryGetValue(o.Key, out var sql) || sql != o.Value) ||
                 Scalar(connection, "PRAGMA foreign_key_check;") is not null)
             {
                 throw new InvalidDataException(Damaged);
@@ -296,6 +315,25 @@ public sealed class SqliteBackup
 
         return objects;
     }
+
+    /// <summary>Maps each schema object to its definition, so a restore can check the definitions and not just the names.</summary>
+    private static Dictionary<(string Type, string Name), string> ObjectsWithSql(SqliteConnection connection)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT type, name, COALESCE(sql, '') FROM sqlite_master;";
+        using var reader = command.ExecuteReader();
+        var objects = new Dictionary<(string, string), string>();
+        while (reader.Read())
+        {
+            objects[(reader.GetString(0), reader.GetString(1))] = NormaliseSql(reader.GetString(2));
+        }
+
+        return objects;
+    }
+
+    // Whitespace in the stored definition can vary between a fresh schema and one migrated up, so compare the tokens.
+    private static string NormaliseSql(string sql) =>
+        string.Join(' ', sql.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     private static object? Scalar(SqliteConnection connection, string sql)
     {
