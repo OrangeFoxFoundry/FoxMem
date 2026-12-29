@@ -28,12 +28,15 @@ If you use `Start-FoxMem.ps1`, run `.\Start-FoxMem.ps1 -SetAnthropicKey` to save
 
 FoxMem opens your browser with a link that signs it in, so there is no password to remember. Each link works once and expires after five minutes. Bookmarks work in that browser until FoxMem closes, and FoxMem signs it in again the next time it opens.
 
+The link also gives your browser a sign-in token that it keeps for this exact address and port. Browsers share cookies between ports, but not this token, so a program on another port cannot read it. FoxMem shows nothing and allows no backup download until it sees the token, so a copied cookie on its own reveals nothing.
+
 If a page says **Open FoxMem from its launcher**, select **Open FoxMem** in the launcher window. This signs in your default browser. If you use `Start-FoxMem.ps1`, press **O** in its window instead. To use a different browser, start it with `-NoBrowser` and paste the link that it prints.
 
 | Sign-in stops | Sign-in does not stop |
 | --- | --- |
 | Other Windows accounts on the computer opening your chats, memories or backups while FoxMem runs | Administrators, or programs running under your own account |
-| Someone using an old link, or a sign-in from before FoxMem last closed | Another account that runs its own site on this computer and gets you to open it. Browsers share cookies between ports, so it could copy your sign-in until FoxMem closes |
+| Someone using an old link, or a sign-in from before FoxMem last closed | A program that impersonates FoxMem on this exact address and port, or code running inside your signed-in browser |
+| Another account's program on a different port copying your cookie: the cookie alone no longer opens your data or starts a backup | |
 
 The API on port 5000 needs the FoxMem API key instead.
 

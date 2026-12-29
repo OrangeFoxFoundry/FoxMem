@@ -1,5 +1,9 @@
 ﻿@inherits LayoutComponentBase
 @using Microsoft.AspNetCore.Components.Routing
+@using Microsoft.JSInterop
+@using FoxMem.Web.Services
+@inject IJSRuntime JS
+@inject BrowserSignIn SignIn
 
 <div class="foxmem-shell">
     <aside class="foxmem-sidebar">
@@ -42,10 +46,64 @@
             <span>Workspace</span>
             <span class="topbar-label">LOCAL-FIRST MEMORY</span>
         </header>
-        <div class="foxmem-content">@Body</div>
+        <div class="foxmem-content">
+            @if (_signedIn == true)
+            {
+                @Body
+            }
+            else if (_signedIn == false)
+            {
+                <section role="alert" aria-labelledby="signin-required-heading">
+                    <h1 id="signin-required-heading">Open FoxMem from its launcher</h1>
+                    <p class="muted">
+                        This browser is not signed in. In the FoxMem window, select <strong>Open FoxMem</strong>,
+                        or press <strong>O</strong> if you started FoxMem from a terminal.
+                    </p>
+                </section>
+            }
+            else
+            {
+                <p class="model-note" role="status">Signing in…</p>
+            }
+        </div>
     </main>
 </div>
 <div id="blazor-error-ui">
     The application connection was interrupted.
     <a href="" class="reload">Reload</a>
 </div>
+
+@code {
+    // Null until checked. The cookie only lets the shell load; nothing here renders until the session token, which
+    // lives in storage scoped to this exact origin, proves the browser really signed in through the launcher.
+    private bool? _signedIn;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        bool signedIn;
+        try
+        {
+            var token = await JS.InvokeAsync<string?>("localStorage.getItem", BrowserSignIn.SessionStorageKey);
+            signedIn = SignIn.ValidateSession(token);
+        }
+        catch (JSDisconnectedException)
+        {
+            return;
+        }
+        catch (JSException)
+        {
+            signedIn = false;
+        }
+
+        if (_signedIn != signedIn)
+        {
+            _signedIn = signedIn;
+            StateHasChanged();
+        }
+    }
+}
