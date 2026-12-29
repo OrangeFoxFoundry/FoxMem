@@ -224,7 +224,10 @@ public static class GatewayEndpoints
             return null;
         }
 
-        if (spending.ThisMonth >= access.Limits.MonthlyBudget && !string.Equals(
+        // A damaged file hides the real total, so ask before spending more. Reservations count, so chats sent
+        // together cannot all pass. Without a budget, nothing is refused.
+        var overBudget = access.Limits.MonthlyBudget is { } cap && (spending.IsDamaged || spending.Committed >= cap);
+        if (overBudget && !string.Equals(
             context.Request.Headers["X-FoxMem-Over-Budget"].ToString(), "true", StringComparison.OrdinalIgnoreCase))
         {
             await WriteErrorAsync(context, 428, "This month's budget for online models is used up.",

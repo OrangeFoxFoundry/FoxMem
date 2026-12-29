@@ -155,9 +155,10 @@ public sealed class AnthropicChatProviderTests : IDisposable
         await stop.CancelAsync();
         await upstream.Closed.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        // Anthropic charges for what it had read and written by then.
+        // A stopped reply never reports its thinking, so it is charged the most it could have cost: the whole
+        // prompt plus a reply at the token limit (10 prompt tokens and 25,000 output for Opus).
         Assert.True(SpinWait.SpinUntil(() => _spending.ThisMonth > 0, TimeSpan.FromSeconds(10)));
-        Assert.InRange(_spending.ThisMonth, 0.00011m, 0.0003m);
+        Assert.Equal(0.50004m, _spending.ThisMonth);
     }
 
     [Theory]
