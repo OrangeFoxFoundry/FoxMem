@@ -33,6 +33,9 @@ if (string.IsNullOrWhiteSpace(webKey) || webKey.Length < 32)
     throw new InvalidOperationException("Start FoxMem with its launcher, which sets FoxMemWeb__WebKey.");
 }
 
+// One instance holds this run's sign-in secrets. The middleware, the components and the backup download all share it.
+builder.Services.AddSingleton(new BrowserSignIn(launcherKey, TimeProvider.System));
+
 void AddApiClient<TClient>(TimeSpan timeout) where TClient : class
 {
     builder.Services.AddHttpClient<TClient>(client =>
@@ -88,14 +91,22 @@ app.Use(async (context, next) =>
 });
 
 // This must stay ahead of everything that serves pages, files or Blazor's live connection.
-app.Use(new BrowserSignIn(launcherKey, TimeProvider.System).HandleAsync);
+app.Use(app.Services.GetRequiredService<BrowserSignIn>().HandleAsync);
 
 app.UseAntiforgery();
 
 app.MapStaticAssets();
 
-app.MapGet("/backup/file", async (HttpContext context, BackupApiClient api, CancellationToken ct) =>
+app.MapGet("/backup/file", async (HttpContext context, BackupApiClient api, BrowserSignIn signIn,
+    CancellationToken ct) =>
 {
+    // A leaked cookie is not enough. The download needs a one-time ticket that only the signed-in app can obtain,
+    // so another port that replays the cookie cannot pull the whole database.
+    if (!signIn.UseDownloadTicket(context.Request.Query["ticket"]))
+    {
+        return Results.StatusCode(403);
+    }
+
     // Other websites must not be able to start a download of private data.
     if (context.Request.Headers["Sec-Fetch-Site"].ToString() is not ("" or "none" or "same-origin"))
     {

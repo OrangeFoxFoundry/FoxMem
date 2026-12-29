@@ -1,6 +1,9 @@
 @namespace FoxMem.Web.Components
 @using FoxMem.Core.Models
+@using FoxMem.Web.Services
 @inject BackupApiClient Api
+@inject BrowserSignIn SignIn
+@inject NavigationManager Navigation
 
 <section class="model-list" aria-labelledby="backup-heading">
     <article class="settings-group">
@@ -10,7 +13,7 @@
             Anyone who has the file can read what is in it.
         </p>
         <div class="model-actions">
-            <a class="foxmem-button backup-save" href="backup/file" download>Save a backup</a>
+            <button type="button" class="foxmem-button backup-save" @onclick="Save">Save a backup</button>
             <label class="foxmem-button backup-file">
                 Restore a backup
                 <InputFile @key="_input" OnChange="ChooseAsync" accept=".foxmem" disabled="@Busy" />

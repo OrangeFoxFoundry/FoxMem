@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 
 namespace FoxMem.Web.Services;
@@ -8,12 +9,21 @@ namespace FoxMem.Web.Services;
 /// <summary>
 /// Limits the web interface to browsers that opened a link from the launcher. Other accounts on the same computer can
 /// reach the port, so every request needs the cookie. Nothing is saved, so closing FoxMem ends every sign-in.
+/// <para>
+/// Browsers send a cookie to every port on 127.0.0.1, so the cookie alone could leak to a program on another port.
+/// It therefore only lets a browser load the page shell, which holds no data. A genuine link also hands the browser a
+/// session token, which is kept in storage that is scoped to this exact origin (port included) and so cannot be read
+/// from another port. The interactive app checks that token before it shows anything, and the backup download needs a
+/// one-time ticket that only the signed-in app can obtain, so a leaked cookie on its own reveals nothing.
+/// </para>
 /// </summary>
 internal sealed class BrowserSignIn
 {
     public const string CookieName = "FoxMem.SignIn";
     public const string LauncherHeader = "X-FoxMem-Launcher-Key";
+    public const string SessionStorageKey = "foxmem.session";
     public static readonly TimeSpan LinkLifetime = TimeSpan.FromMinutes(5);
+    public static readonly TimeSpan DownloadTicketLifetime = TimeSpan.FromMinutes(2);
 
     private const string SignedOutPage = """
         <!DOCTYPE html>
@@ -46,13 +56,48 @@ internal sealed class BrowserSignIn
     private readonly byte[] _launcherKeyHash;
     private readonly string _cookie = RandomNumberGenerator.GetHexString(64);
     private readonly byte[] _cookieHash;
+    private readonly string _session = RandomNumberGenerator.GetHexString(64);
+    private readonly byte[] _sessionHash;
     private readonly ConcurrentDictionary<string, Link> _links = new();
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _downloadTickets = new();
 
     public BrowserSignIn(string launcherKey, TimeProvider time)
     {
         _time = time;
         _launcherKeyHash = Hash(launcherKey);
         _cookieHash = Hash(_cookie);
+        _sessionHash = Hash(_session);
+    }
+
+    /// <summary>True when the token matches this run's session token, which only a genuine link hands out.</summary>
+    public bool ValidateSession(string? token)
+    {
+        return Matches(token, _sessionHash);
+    }
+
+    /// <summary>Gives the signed-in app a one-time ticket for a top-level navigation, such as a backup download.</summary>
+    public string IssueDownloadTicket()
+    {
+        var now = _time.GetUtcNow();
+
+        foreach (var (old, expires) in _downloadTickets)
+        {
+            if (expires <= now)
+            {
+                _downloadTickets.TryRemove(old, out _);
+            }
+        }
+
+        var ticket = RandomNumberGenerator.GetHexString(32);
+        _downloadTickets[ticket] = now + DownloadTicketLifetime;
+        return ticket;
+    }
+
+    /// <summary>Spends a download ticket. It works once and only before it expires.</summary>
+    public bool UseDownloadTicket(string? ticket)
+    {
+        return ticket is { Length: > 0 } && _downloadTickets.TryRemove(ticket, out var expires) &&
+            expires > _time.GetUtcNow();
     }
 
     public async Task HandleAsync(HttpContext context, RequestDelegate next)
@@ -74,12 +119,18 @@ internal sealed class BrowserSignIn
 
         if (request.Path == "/sign-in" && HttpMethods.IsGet(request.Method))
         {
-            var page = UseLink(request.Query["token"].ToString());
-
-            // Going back to a used link should not lock out a browser that is already signed in.
-            if (page != null || signedIn)
+            // A genuine one-time link hands this origin its session token. A browser that is already signed in and
+            // goes back to a used link is still let through, but the token is never handed out on the strength of the
+            // cookie alone, which may have leaked to another port.
+            if (UseLink(request.Query["token"].ToString()) is { } page)
             {
-                SignIn(context.Response, page ?? "/");
+                await SignInAsync(context.Response, page, withToken: true);
+                return;
+            }
+
+            if (signedIn)
+            {
+                await SignInAsync(context.Response, "/", withToken: false);
                 return;
             }
         }
@@ -129,7 +180,7 @@ internal sealed class BrowserSignIn
         return _links.TryRemove(token, out var link) && link.Expires > _time.GetUtcNow() ? link.Page : null;
     }
 
-    private void SignIn(HttpResponse response, string page)
+    private async Task SignInAsync(HttpResponse response, string page, bool withToken)
     {
         response.Cookies.Append(CookieName, _cookie, new CookieOptions
         {
@@ -141,7 +192,39 @@ internal sealed class BrowserSignIn
         });
         response.Headers.CacheControl = "no-store";
         response.Headers["Referrer-Policy"] = "no-referrer";
-        response.Redirect(page);
+
+        if (!withToken)
+        {
+            response.Redirect(page);
+            return;
+        }
+
+        // Only a genuine link reaches here, so the session token is handed to this origin alone, never to a replayed
+        // cookie. A small page stores it where another port cannot read it, then moves on.
+        response.ContentType = "text/html; charset=utf-8";
+        await response.WriteAsync(SignInPage(page));
+    }
+
+    private string SignInPage(string page)
+    {
+        var storageKey = JsonSerializer.Serialize(SessionStorageKey);
+        var token = JsonSerializer.Serialize(_session);
+        var target = JsonSerializer.Serialize(page);
+
+        return $$"""
+            <!DOCTYPE html>
+            <html lang="en-GB">
+            <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+            <title>Signing in to FoxMem…</title></head>
+            <body>
+            <noscript>FoxMem needs JavaScript. Open FoxMem from its launcher.</noscript>
+            <script>
+            try { localStorage.setItem({{storageKey}}, {{token}}); } catch (e) { }
+            location.replace({{target}});
+            </script>
+            </body>
+            </html>
+            """;
     }
 
     private static bool Matches(string? supplied, byte[] expectedHash)

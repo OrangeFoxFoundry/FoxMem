@@ -19,6 +19,14 @@ public partial class BackupSection : IDisposable
 
     protected override Task OnInitializedAsync() => RunAsync("Loading backups…", RefreshAsync);
 
+    // A plain link cannot prove the browser is signed in, so the signed-in app asks for a one-time ticket and
+    // navigates to it. Another port that only has the cookie cannot get a ticket.
+    private void Save()
+    {
+        var ticket = SignIn.IssueDownloadTicket();
+        Navigation.NavigateTo($"backup/file?ticket={ticket}", forceLoad: true);
+    }
+
     private async Task RefreshAsync(CancellationToken ct) => _status = await Api.GetStatusAsync(ct);
 
     private Task ChooseAsync(InputFileChangeEventArgs change) => RunAsync("Checking the backup…", async ct =>

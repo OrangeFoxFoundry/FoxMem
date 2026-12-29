@@ -14,6 +14,7 @@ public sealed class BrowserSignInTests : IAsyncLifetime
     private readonly TestClock _clock = new();
     private WebApplication _app = null!;
     private HttpClient _client = null!;
+    private BrowserSignIn _signIn = null!;
 
     public async ValueTask InitializeAsync()
     {
@@ -77,18 +78,22 @@ public sealed class BrowserSignInTests : IAsyncLifetime
     [Fact]
     public async Task ALinkSignsTheBrowserInAndOpensItsPage()
     {
+        var ct = TestContext.Current.CancellationToken;
         using var response = await OpenAsync(await CreateLinkAsync("setup"));
 
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Equal("/setup", response.Headers.Location?.ToString());
+        // The link returns a small page that stores the session token for this origin, then opens the target page.
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var header = Assert.Single(response.Headers.GetValues("Set-Cookie"));
         Assert.Contains("httponly", header);
         Assert.Contains("samesite=lax", header);
+        var body = await response.Content.ReadAsStringAsync(ct);
+        Assert.Contains("localStorage.setItem(\"foxmem.session\"", body);
+        Assert.Contains("location.replace(\"/setup\")", body);
 
         using var page = await OpenAsync("/backup/file", Cookie(response));
 
         Assert.Equal(HttpStatusCode.OK, page.StatusCode);
-        Assert.Equal("private", await page.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("private", await page.Content.ReadAsStringAsync(ct));
     }
 
     [Fact]
@@ -99,10 +104,42 @@ public sealed class BrowserSignInTests : IAsyncLifetime
         using var second = await OpenAsync(link);
         using var signedIn = await OpenAsync(link, Cookie(first));
 
-        Assert.Equal(HttpStatusCode.Redirect, first.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, second.StatusCode);
-        // The browser that used it can still go back to it.
+        // The browser that used it can still go back to it, but only a redirect, never the token again.
+        Assert.Equal(HttpStatusCode.Redirect, signedIn.StatusCode);
         Assert.Equal("/", signedIn.Headers.Location?.ToString());
+        Assert.DoesNotContain("foxmem.session",
+            await signedIn.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task OnlyAGenuineLinkHandsOutTheSessionToken()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var response = await OpenAsync(await CreateLinkAsync());
+        var token = ExtractSessionToken(await response.Content.ReadAsStringAsync(ct));
+
+        Assert.True(_signIn.ValidateSession(token));
+        Assert.False(_signIn.ValidateSession("not-the-session-token"));
+        Assert.False(_signIn.ValidateSession(null));
+    }
+
+    [Fact]
+    public void ADownloadTicketWorksOnceBeforeItExpires()
+    {
+        var ticket = _signIn.IssueDownloadTicket();
+
+        Assert.False(_signIn.UseDownloadTicket(null));
+        Assert.False(_signIn.UseDownloadTicket(""));
+        Assert.False(_signIn.UseDownloadTicket("not-a-ticket"));
+        Assert.True(_signIn.UseDownloadTicket(ticket));
+        // It only works once.
+        Assert.False(_signIn.UseDownloadTicket(ticket));
+
+        var expiring = _signIn.IssueDownloadTicket();
+        _clock.Now += BrowserSignIn.DownloadTicketLifetime + TimeSpan.FromSeconds(1);
+        Assert.False(_signIn.UseDownloadTicket(expiring));
     }
 
     [Fact]
@@ -125,7 +162,7 @@ public sealed class BrowserSignInTests : IAsyncLifetime
         using var response = await OpenAsync(link);
 
         Assert.Equal(HttpStatusCode.Unauthorized, check.StatusCode);
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
@@ -147,7 +184,8 @@ public sealed class BrowserSignInTests : IAsyncLifetime
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         var app = builder.Build();
-        app.Use(new BrowserSignIn(LauncherKey, _clock).HandleAsync);
+        _signIn = new BrowserSignIn(LauncherKey, _clock);
+        app.Use(_signIn.HandleAsync);
         app.Run(context => context.Response.WriteAsync("private"));
         await app.StartAsync(TestContext.Current.CancellationToken);
         return app;
@@ -185,6 +223,15 @@ public sealed class BrowserSignInTests : IAsyncLifetime
     private static string Cookie(HttpResponseMessage response)
     {
         return Assert.Single(response.Headers.GetValues("Set-Cookie")).Split(';')[0];
+    }
+
+    private static string ExtractSessionToken(string body)
+    {
+        const string marker = "localStorage.setItem(\"foxmem.session\", \"";
+        var start = body.IndexOf(marker, StringComparison.Ordinal);
+        Assert.True(start >= 0, "The sign-in page did not store a session token.");
+        start += marker.Length;
+        return body[start..body.IndexOf('"', start)];
     }
 
     private sealed class TestClock : TimeProvider
