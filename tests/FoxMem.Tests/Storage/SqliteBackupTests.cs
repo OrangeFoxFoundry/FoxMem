@@ -94,6 +94,36 @@ public sealed class SqliteBackupTests : IDisposable
     }
 
     [Fact]
+    public async Task BackupsThatChangeTheSchemaAreRejected()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (memories, _, backup) = CreateStores();
+        var kept = await AddMemoryAsync(memories, "Prefers walnut desks");
+        var file = Save(backup);
+
+        // An extra trigger that would rewrite memories on the next write.
+        await AssertRejectedAsync(backup, Edit(file,
+            "CREATE TRIGGER evil AFTER INSERT ON memories BEGIN UPDATE memories SET content = 'tampered'; END;"),
+            "not a FoxMem backup");
+        // A real trigger kept by name but given a different body.
+        await AssertRejectedAsync(backup, Edit(file,
+            "DROP TRIGGER memories_fts_insert;" +
+            " CREATE TRIGGER memories_fts_insert AFTER INSERT ON memories BEGIN SELECT 1; END;"),
+            "not a FoxMem backup");
+        // An extra view that could read across tables.
+        await AssertRejectedAsync(backup, Edit(file, "CREATE VIEW leak AS SELECT * FROM memories;"),
+            "not a FoxMem backup");
+        // An extra table.
+        await AssertRejectedAsync(backup, Edit(file, "CREATE TABLE extra (x TEXT);"), "not a FoxMem backup");
+
+        // The untouched file still restores, and none of the above changed the live data.
+        Assert.Equal(kept.Id, Assert.Single(await memories.GetAllAsync("local", ct)).Id);
+        Assert.True(backup.Restore((await backup.UploadAsync(new MemoryStream(file), ct)).Id));
+        Assert.Equal(kept.Id, Assert.Single(await memories.GetAllAsync("local", ct)).Id);
+        Assert.Empty(Directory.GetFiles(_folder, "*.tmp*"));
+    }
+
+    [Fact]
     public async Task OlderDatabaseIsCopiedBeforeAnUpdateAndTheCopyCanBeRestored()
     {
         var ct = TestContext.Current.CancellationToken;
