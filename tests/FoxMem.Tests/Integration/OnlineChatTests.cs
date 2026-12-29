@@ -323,6 +323,31 @@ public sealed class OnlineChatTests
     }
 
     [Fact]
+    public async Task ADamagedSpendingFileAsksBeforeSpendingMore()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var factory = new FoxMemApiFactory();
+        var online = new StubOnlineProvider(OnlineProvider.OpenAi);
+        using var client = CreateClient(factory, online);
+        using var saved = await client.PutAsJsonAsync("/api/online/limits", new OnlineLimits(MonthlyBudget: 10), ct);
+        saved.EnsureSuccessStatusCode();
+
+        // The real total is unknown, so spending it blindly as $0 would let the budget be ignored.
+        var folder = Path.Combine(Path.GetDirectoryName(factory.DatabasePath)!, "online");
+        Directory.CreateDirectory(folder);
+        await File.WriteAllTextAsync(Path.Combine(folder, "spending.json"), "not valid json", ct);
+
+        using var refused = await SendAsync(client, "online:openai/model", "true");
+        Assert.Equal(HttpStatusCode.PreconditionRequired, refused.StatusCode);
+        Assert.Contains("online_budget_reached", await refused.Content.ReadAsStringAsync(ct));
+        Assert.Empty(online.Requests);
+
+        client.DefaultRequestHeaders.Add("X-FoxMem-Over-Budget", "true");
+        using var agreed = await SendAsync(client, "online:openai/model", "true");
+        Assert.Equal(HttpStatusCode.OK, agreed.StatusCode);
+    }
+
+    [Fact]
     public void KeepsTheStartOfALongChatTheSameSoThatItCanBeReused()
     {
         // Each message is about 1,000 tokens, so this passes the limit of 25,000 at message 25.
