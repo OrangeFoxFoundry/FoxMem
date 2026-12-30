@@ -159,6 +159,10 @@ public sealed class OpenAiChatProviderTests : IDisposable
     [Theory]
     [InlineData("""{"type":"response.failed","response":{"status":"failed","error":{"code":"server_error","message":"PROVIDER TEXT"},"usage":null}}""", "problem at its end")]
     [InlineData("""{"type":"error","code":"rate_limit_exceeded","message":"PROVIDER TEXT","param":null}""", "limiting")]
+    [InlineData("""{"type":"error","error":{"type":"insufficient_quota","code":"insufficient_quota","message":"PROVIDER TEXT","param":null}}""", "no credit")]
+    [InlineData("""{"type":"error","error":{"type":"insufficient_quota","code":null,"message":"PROVIDER TEXT"}}""", "no credit")]
+    [InlineData("""{"type":"error","status":429,"error":{"type":"something_new","code":"something_new","message":"PROVIDER TEXT"}}""", "limiting")]
+    [InlineData("""{"type":"error","error":"PROVIDER TEXT"}""", "could not finish")]
     [InlineData("""{"type":"error","code":"PROVIDER TEXT","message":"PROVIDER TEXT","param":null}""", "could not finish")]
     public async Task ReportsAnErrorInTheMiddleOfAReply(string error, string expected)
     {
@@ -178,6 +182,23 @@ public sealed class OpenAiChatProviderTests : IDisposable
         var chunk = Assert.Single(await ReadAsync(await ChatAsync("gpt-6.3-astra", ("user", "Hi"))));
         Assert.Contains("very busy", chunk["error"]!["message"]!.GetValue<string>());
         Assert.Equal(0, _spending.Committed);
+    }
+
+    [Theory]
+    [InlineData("something_new", true)]
+    [InlineData("PROVIDER TEXT", false)]
+    [InlineData("sk-proj-abc123", false)]
+    public async Task LogsAnUnknownCodeOnlyIfItLooksLikeOne(string code, bool logged)
+    {
+        _network.Reply = Events(Start, new JsonObject
+        {
+            ["type"] = "error",
+            ["error"] = new JsonObject { ["code"] = code, ["message"] = Secret }
+        }.ToJsonString());
+        await ReadAsync(await ChatAsync("gpt-6.3-astra", ("user", "Hi")));
+        var line = Assert.Single(_logger.Lines);
+        Assert.Equal(logged, line.Contains(code));
+        Assert.DoesNotContain(Secret, line);
     }
 
     [Fact]

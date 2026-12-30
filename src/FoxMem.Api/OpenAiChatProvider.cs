@@ -43,7 +43,7 @@ internal sealed class OpenAiChatProvider : IOnlineChatProvider
         "Platform.";
 
     /// <summary>
-    /// OpenAI's error codes, from https://developers.openai.com/api/docs/guides/error-codes. Only these are logged.
+    /// OpenAI's error codes, from https://developers.openai.com/api/docs/guides/error-codes.
     /// </summary>
     private static readonly Dictionary<string, string> KnownErrors = new(StringComparer.Ordinal)
     {
@@ -259,11 +259,12 @@ internal sealed class OpenAiChatProvider : IOnlineChatProvider
                                 use?.Input ?? 0, use?.Output ?? 0, use?.Thinking, cost));
                             return;
                         case "response.failed" or "error":
-                            var failed = data!["response"];
-                            cost = GptUse.Read(failed?["usage"]) is { } used ? model.GetCost(used)
+                            cost = GptUse.Read(data!["response"]?["usage"]) is { } used ? model.GetCost(used)
                                 : hasStarted ? estimate : 0;
+                            // OpenAI documents "error" events both with and without a separate error object.
+                            var details = data["response"]?["error"] ?? data["error"] ?? data;
                             await OnlineChat.WriteAsync(writer, OnlineChat.CreateErrorBody(
-                                Explain(null, OnlineChat.GetString(failed is null ? data["code"] : failed["error"]?["code"]))));
+                                Explain((int?)GptUse.GetCount(data["status"]), FindCode(details))));
                             return;
                     }
 
@@ -299,9 +300,7 @@ internal sealed class OpenAiChatProvider : IOnlineChatProvider
         try
         {
             await response.Content.LoadIntoBufferAsync(64 * 1024, cancellationToken);
-            var error = (await response.Content.ReadFromJsonAsync<JsonObject>(cancellationToken))?["error"] as JsonObject;
-            code = OnlineChat.GetString(error?["code"]);
-            code = code is not null && KnownErrors.ContainsKey(code) ? code : OnlineChat.GetString(error?["type"]);
+            code = FindCode((await response.Content.ReadFromJsonAsync<JsonObject>(cancellationToken))?["error"]);
         }
         catch (Exception ex) when (ex is JsonException or HttpRequestException or IOException or InvalidOperationException)
         {
@@ -311,15 +310,30 @@ internal sealed class OpenAiChatProvider : IOnlineChatProvider
         return Explain((int)response.StatusCode, code);
     }
 
+    /// <summary>Returns the error's code, or its type if only that is one FoxMem can explain.</summary>
+    private static string? FindCode(JsonNode? error)
+    {
+        if (error is not JsonObject)
+        {
+            return null;
+        }
+
+        var code = OnlineChat.GetString(error["code"]);
+        var type = OnlineChat.GetString(error["type"]);
+        return code is null || (!KnownErrors.ContainsKey(code) && type is not null && KnownErrors.ContainsKey(type))
+            ? type : code;
+    }
+
     /// <summary>
     /// Describes a problem in FoxMem's own words. OpenAI's text could repeat part of the key or the chat, so it is
-    /// neither shown nor logged.
+    /// neither shown nor logged. The log only has the error's code, and only if it looks like one.
     /// </summary>
     private string Explain(int? status, string? code)
     {
         var known = code is null ? null : KnownErrors.GetValueOrDefault(code);
+        var isCode = code is { Length: > 0 and <= 60 } && code.All(c => c is >= 'a' and <= 'z' or '_');
         _logger.LogWarning("OpenAI request failed (HTTP {StatusCode}, {ErrorCode}).", status,
-            known is null ? "other error" : code);
+            isCode ? code : "no readable code");
         return known ?? status switch
         {
             null => "OpenAI could not finish this reply. Retry the message.",
@@ -361,7 +375,7 @@ internal sealed class OpenAiChatProvider : IOnlineChatProvider
             GetCount(usage["output_tokens"]) ?? 0,
             GetCount(usage["output_tokens_details"]?["reasoning_tokens"]));
 
-        private static long? GetCount(JsonNode? node) =>
+        public static long? GetCount(JsonNode? node) =>
             node is JsonValue value && value.TryGetValue<long>(out var count) ? count : null;
     }
 }
