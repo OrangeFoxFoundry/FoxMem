@@ -5,6 +5,7 @@ param(
     [switch]$EnableLearning,
     [switch]$NoBrowser,
     [switch]$SetAnthropicKey,
+    [switch]$SetOpenAIKey,
     [string]$LlamaServer = $env:FOXMEM_LLAMA_SERVER,
     [string]$ChatModel = $env:FOXMEM_CHAT_MODEL,
     [string]$EmbeddingModel = $env:FOXMEM_EMBEDDING_MODEL
@@ -77,6 +78,9 @@ function Set-OnlineKey {
     if ($key -notmatch '^[!-~]{40,512}$') {
         throw "That isn't a whole API key, so nothing was saved. Provider websites only show the full key once, when you create it. If you can't copy it now, create a new one."
     }
+    if ($key -clike 'sk-*' -and ($key -clike 'sk-ant-*') -ne ($Id -eq 'anthropic')) {
+        throw "That looks like another provider's key, not one from $Name. Nothing was saved."
+    }
     $folder = Join-Path $env:LOCALAPPDATA 'FoxMem\Online'
     $path = Join-Path $folder "$Id-key.dpapi"
     New-Item -ItemType Directory -Path $folder -Force | Out-Null
@@ -84,7 +88,7 @@ function Set-OnlineKey {
         ConvertFrom-SecureString |
         Set-Content -LiteralPath $path -Encoding ASCII -NoNewline
     Write-Host "$Name key saved, encrypted for your Windows account. To remove it, delete $path"
-    Write-Host "Start FoxMem without -SetAnthropicKey, then turn on $Name in Settings."
+    Write-Host "Start FoxMem without this option, then turn on $Name in Settings."
 }
 
 function Resolve-ModelPath {
@@ -213,6 +217,11 @@ function Open-FoxMem {
 
 if ($SetAnthropicKey) {
     Set-OnlineKey 'anthropic' 'Anthropic'
+}
+if ($SetOpenAIKey) {
+    Set-OnlineKey 'openai' 'OpenAI'
+}
+if ($SetAnthropicKey -or $SetOpenAIKey) {
     return
 }
 

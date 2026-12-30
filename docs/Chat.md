@@ -23,23 +23,28 @@ Add models and set the default on **Models**. Set the context size and GPU layer
 
 ## Online models
 
-You can chat with Claude using your own Anthropic API key. It is off until you [add the key in the launcher](Windows.md#online-models) and turn on **Allow Anthropic models in chat** in **Settings**. FoxMem never picks an online model for you. The model list, the chat and each reply say **Online: Anthropic**.
+You can chat with Claude or GPT models using your own Anthropic or OpenAI API key. Each provider is off until you [add its key in the launcher](Windows.md#online-models) and turn it on in **Settings**, for example with **Allow OpenAI models in chat**. FoxMem never picks an online model for you. The model list, the chat and each reply name the provider, such as **Online: OpenAI**.
+
+FoxMem lists only the models it knows and your key can use: Claude Opus 5.6, Sonnet 5.6, Haiku 5.5 and Fable 5.2, and GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.1 Terra and GPT-6 Luna.
 
 ### What is sent
 
-- Each message sends the conversation so far to `api.anthropic.com`, with a short instruction from FoxMem. FoxMem doesn't connect to Anthropic through any other address.
+- Each message sends the conversation so far to the provider of the model you chose, with a short instruction from FoxMem. FoxMem only connects to `api.anthropic.com` for Anthropic and `api.openai.com` for OpenAI.
 - FoxMem doesn't add your memories unless you [allow it in that chat](#letting-an-online-model-see-memories). If the chat started on a local model, earlier replies may already include details from them.
-- FoxMem asks before a chat with messages in it moves to an online provider. You can switch back to a local model or turn Anthropic off at any time, but you can't take back anything already sent.
+- FoxMem asks before a chat with messages in it moves to an online provider, or from one to the other. You can switch back to a local model or turn a provider off at any time, but you can't take back anything already sent.
 - Finding, suggesting and comparing memories stays on your computer. Online chats don't suggest memories. If you ask FoxMem to remember something, it only checks for conflicts if a local model is already loaded.
 
-Anthropic keeps what you send under its own rules. When this was written in December 2026, it said that Claude Opus 5.6 and Claude Fable 5.2 need messages to be kept for 30 days, that messages flagged by its safety systems can be kept for up to two years, and that it doesn't train on them without permission. Check [Anthropic's current policy](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention).
+Each provider keeps what you send under its own rules. This is what they said in December 2026, so check the current policies.
+
+- **Anthropic** said that Claude Opus 5.6 and Claude Fable 5.2 need messages to be kept for 30 days, that messages flagged by its safety systems can be kept for up to two years, and that it doesn't train on them without permission. See [Anthropic's policy](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention).
+- **OpenAI** said that it keeps messages and replies for up to 30 days to check for abuse, or longer if the law or safety requires it, and that it doesn't train on them unless you opt in. FoxMem asks OpenAI not to store replies for later use, but that doesn't change the 30 days. See [OpenAI's policy](https://developers.openai.com/api/docs/guides/your-data).
 
 ### Letting an online model see memories
 
-This is off in every new chat, and when you open a saved one. To turn it on, tick **Let Anthropic see memories** below the message box and read the warning.
+This is off in every new chat, and when you open a saved one. To turn it on, tick **Let Anthropic see memories** or **Let OpenAI see memories** below the message box and read the warning.
 
 - FoxMem sends up to five memories that seem related with each message. It sends their text only, not their subject, tags or dates.
-- Anthropic can keep them under its own rules. You can untick the box at any time, but **you can't take back anything already sent**.
+- The provider can keep them under its own rules. You can untick the box at any time, but **you can't take back anything already sent**.
 - Each reply lists the memories sent with that message. FoxMem saves which ones they were, not a copy, so the list shows their current text. If you delete a memory, its text goes from the list too. If a reply isn't saved, FoxMem says how many memories may have been sent.
 - Earlier replies can repeat memories, and so can a summary. They still go with each message after you untick the box, so start a new chat to leave them behind.
 
@@ -47,23 +52,30 @@ This is off in every new chat, and when you open a saved one. To turn it on, tic
 
 Without a local model, FoxMem relies on a stricter search. It misses some related memories, and **it can send private ones that have nothing to do with your message**. In [our test](Benchmark.md#results-so-far), about a third of the memories it chose were unrelated. The warning says when this applies. If the local model stops being available during a chat, FoxMem holds your next message and asks before it sends unchecked memories.
 
-To skip these questions, open **Advanced** at the bottom of **Settings** and turn on **Always let Anthropic see memories**. Every chat with a Claude model then sends memories without asking, including saved chats and when no local model is loaded. Those chats show **Memories are being sent**. Turning off **Allow Anthropic models in chat** also turns this off, and restoring a backup can't turn it on.
+To skip these questions, open **Advanced** at the bottom of **Settings** and turn on **Always let Anthropic see memories** or **Always let OpenAI see memories**. Every chat with that provider's models then sends memories without asking, including saved chats and when no local model is loaded. Those chats show **Memories are being sent**. Turning off the provider also turns this off, and restoring a backup can't turn it on.
 
 ### What it costs
 
-Anthropic charges your API account for each message. A Claude Pro plan doesn't cover this. Max, Ultra and Team plans [include some API credit](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers) that you have to claim. FoxMem can't see your balance, so check it on Anthropic's [Billing page](https://platform.claude.com/spending/billing). Set a spending limit in the [Claude Console](https://platform.claude.com) first, and check the [prices](https://platform.claude.com/docs/en/about-claude/pricing).
+The provider charges your API account for each message. FoxMem can't see your balance. Before you start, set a spending limit with the provider and check its prices.
+
+| | Anthropic | OpenAI |
+| --- | --- | --- |
+| Balance | [Billing](https://platform.claude.com/spending/billing) | [Billing](https://platform.openai.com/settings/organization/billing) |
+| Spending limit | [Claude Console](https://platform.claude.com) | [Limits](https://platform.openai.com/settings/organization/limits) |
+| Prices | [Pricing](https://platform.claude.com/docs/en/about-claude/pricing) | [Pricing](https://developers.openai.com/api/docs/pricing) |
+| Subscriptions | Claude Pro doesn't cover this. Max, Ultra and Team plans [include some API credit](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers) that you have to claim | ChatGPT Plus doesn't cover this. Pro and some Business plans [include some API credit](https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions) |
 
 - Each reply shows how many tokens it used and about what it cost. Below the message box, the chat shows about how much the next message will send, the cost of this chat and the total for this month.
 - Set a **Monthly budget** in **Settings**. The chat warns you at 80%. Once the budget is used up, FoxMem asks before it sends each message. One reply can still go a little over, as its cost isn't known until it ends.
-- Every message sends the earlier ones again, so long chats cost more. FoxMem sends up to 50,000 tokens at a time, and you can choose from 25,000 to 100,000 in **Settings**. This is an estimate, so Anthropic's count can differ. See [Summarising long chats](#summarising-long-chats) for what happens near the limit.
-- **Reuse earlier messages to cut costs** is on by default. Anthropic keeps the chat ready for five minutes after each message and charges much less to read it again in that time. If you usually wait longer than that, turn it off in **Settings**, as storing the chat costs a quarter more than sending it. Short chats cost the same either way.
+- Every message sends the earlier ones again, so long chats cost more. FoxMem sends up to 50,000 tokens at a time, and you can choose from 25,000 to 100,000 in **Settings**. This is an estimate, so the provider's count can differ. See [Summarising long chats](#summarising-long-chats) for what happens near the limit.
+- **Reuse earlier messages to cut costs** is on by default. The provider keeps the chat ready after each message, for five minutes with Anthropic and at least 30 with OpenAI, and charges much less to read it again in that time. If you usually wait longer than that, turn it off in **Settings**, as storing the chat costs a quarter more than sending it. Short chats cost the same either way.
 - A reply can use up to 25,000 tokens, including thinking.
 - Sending memories adds up to about 2,000 tokens to each message. The estimate always allows for the full amount.
-- If you stop a reply, or Claude refuses to finish one, you may still be charged. The monthly total includes these, but for a stopped reply it can't include the thinking.
+- If you stop a reply, or the model refuses to finish one, you may still be charged. The provider doesn't say what a stopped reply used, so the monthly total counts the most it could have cost.
 
-The costs are FoxMem's own estimates in US dollars, using the prices from December 2026. They don't include tax, other apps that use your account, or replies from before FoxMem started counting. Deleting a chat or restoring a backup doesn't change the monthly total. Your real bill is on the Billing page.
+The costs are FoxMem's own estimates in US dollars, using the prices from December 2026. They don't include tax, other apps that use your account, or replies from before FoxMem started counting. Deleting a chat or restoring a backup doesn't change the monthly total. Your real bill is on the provider's Billing page.
 
-If Claude refuses partway through, FoxMem discards the partial reply. It doesn't try another model for you. If a request fails, FoxMem doesn't repeat it until you select **Retry response**.
+If the model refuses partway through, FoxMem discards the partial reply. It doesn't try another model for you. If a request fails, FoxMem doesn't repeat it until you select **Retry response**.
 
 ### Summarising long chats
 

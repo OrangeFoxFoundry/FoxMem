@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text;
 using System.Text.Json.Nodes;
 using FoxMem.Api;
 using FoxMem.Core.Models;
@@ -7,7 +6,7 @@ using FoxMem.Providers;
 using FoxMem.Tests.Integration;
 using FoxMem.Web.Contracts;
 using FoxMem.Web.Services;
-using Microsoft.Extensions.Logging;
+using static FoxMem.Tests.Providers.OnlineStubs;
 
 namespace FoxMem.Tests.Providers;
 
@@ -22,7 +21,7 @@ public sealed class AnthropicChatProviderTests : IDisposable
 
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "FoxMem.Tests", Guid.NewGuid().ToString("N"));
     private readonly StubNetwork _network = new();
-    private readonly StubLogger _logger = new();
+    private readonly StubLogger<AnthropicChatProvider> _logger = new();
     private readonly OnlineAccess _access;
     private readonly OnlineSpending _spending;
     private readonly AnthropicChatProvider _provider;
@@ -323,73 +322,6 @@ public sealed class AnthropicChatProviderTests : IDisposable
             new JsonObject { ["role"] = m.Role, ["content"] = m.Content })])
     };
 
-    private static async Task<List<JsonNode>> ReadAsync(HttpResponseMessage response)
-    {
-        using (response)
-        {
-            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            Assert.Equal("text/event-stream", response.Content.Headers.ContentType?.MediaType);
-            var text = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-            return text.Split("\n\n", StringSplitOptions.RemoveEmptyEntries)
-                .Select(line => JsonNode.Parse(line["data: ".Length..])!).ToList();
-        }
-    }
-
     private static string End(string reason) =>
         $$$$"""{"type":"message_delta","delta":{"stop_reason":"{{{{reason}}}}","stop_sequence":null},"usage":{"output_tokens":15,"output_tokens_details":{"thinking_tokens":4}}}""";
-
-    private static string Events(params string[] events) => string.Concat(events.Select(data =>
-        $"event: {JsonNode.Parse(data)!["type"]}\ndata: {data}\n\n"));
-
-    private sealed class StubNetwork : HttpMessageHandler
-    {
-        public HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
-        public string Reply { get; set; } = "";
-        public HttpContent? Body { get; set; }
-        public List<(string Address, string Headers, string Body)> Requests { get; } = [];
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-        {
-            Requests.Add((request.RequestUri!.ToString(), request.Headers.ToString(),
-                request.Content is null ? "" : await request.Content.ReadAsStringAsync(ct)));
-            return new HttpResponseMessage(Status)
-            {
-                Content = Body ?? new StringContent(Reply, Encoding.UTF8,
-                    Reply.StartsWith('{') ? "application/json" : "text/event-stream")
-            };
-        }
-    }
-
-    /// <summary>Sends its text, then waits for more until it is closed.</summary>
-    private sealed class UnfinishedStream(string text) : MemoryStream(Encoding.UTF8.GetBytes(text))
-    {
-        private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public Task Closed => _closed.Task;
-
-        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
-        {
-            var count = await base.ReadAsync(buffer, cancellationToken);
-            if (count == 0)
-            {
-                await Task.Delay(Timeout.Infinite, cancellationToken);
-            }
-
-            return count;
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            _closed.TrySetResult();
-            base.Dispose(disposing);
-        }
-    }
-
-    private sealed class StubLogger : ILogger<AnthropicChatProvider>
-    {
-        public List<string> Lines { get; } = [];
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel logLevel) => true;
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
-            Func<TState, Exception?, string> formatter) => Lines.Add(formatter(state, exception) + exception);
-    }
 }
