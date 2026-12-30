@@ -1,4 +1,4 @@
-name: Windows installer
+name: FoxMem release
 
 on:
   workflow_dispatch:

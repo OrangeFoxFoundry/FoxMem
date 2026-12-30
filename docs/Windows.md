@@ -91,7 +91,7 @@ The repository and its release permissions are the trust boundary. SHA-256 check
 
 ## Build and release
 
-The desktop project is built separately from the cross-platform solution. Open `src/FoxMem.Desktop/FoxMem.Desktop.csproj` directly in Rider. The policy tests run in the existing solution. The Windows installer workflow runs a Windows smoke test on the published application before packaging. It uses a temporary database and key, verifies the API key, browser sign-in and web assets, and needs no models.
+The desktop project is built separately from the cross-platform solution. Open `src/FoxMem.Desktop/FoxMem.Desktop.csproj` directly in Rider. The policy tests run in the existing solution. The FoxMem release workflow runs a Windows smoke test on the published application before packaging. It uses a temporary database and key, verifies the API key, browser sign-in and web assets, and needs no models.
 
 For a local maintainer build use .NET 10, Python 3.11 or newer and an internet connection for NuGet. Install the [GitHub CLI](https://cli.github.com/) and sign in with `gh auth login`, because the build uses it to check llama-server. Make sure ports 5000 and 5001 are free. Run from a clean repository root.
 
@@ -118,7 +118,7 @@ If a pinned build turns out to be unsafe, delete the affected FoxMem release so 
 
 ### Making a release
 
-1. Pull requests compile the desktop launcher but do not build the installer. Before merging a change to the desktop launcher or packaging, go to **Actions > Windows installer > Run workflow** and select its branch. Download the **foxmem-win-x64** artifact and try the installer in a clean Windows VM.
+1. Pull requests compile the desktop launcher but do not build the installer. Before merging a change to the desktop launcher or packaging, go to **Actions > FoxMem release > Run workflow** and select its branch. Download the **foxmem-win-x64** artifact and try the installer in a clean Windows VM.
 2. After review and merge, run the workflow again. Select main and a new three-part version, for example `0.1.0`. Leave the draft box clear for a test build.
 3. To prepare a release, run on main with **Create a draft GitHub Release from main** selected. The workflow scans the packages with ClamAV first. Only the draft job gets write access. This job creates a draft with the installer, the full nupkg, releases.win.json and SHA256SUMS.txt. Check the target commit, verify the checksums and test the exact draft installer before publishing. Preserve all asset names. Never republish a version or point an existing tag elsewhere.
 4. Edit the release notes. Publish manually once the build has passed review. Drafts and prereleases are excluded from the normal client feed. The first live update test requires an older installation and a newer public stable release. Test in a VM first.
