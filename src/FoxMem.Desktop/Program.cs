@@ -69,10 +69,18 @@ internal static class Program
 
                 // The client keeps the cookie from the link, as a browser would.
                 var link = await services.CreateLinkAsync("", timeout.Token);
-                foreach (var url in new[] { link, LocalServices.Home + "app.css", LocalServices.Home + "backup/file" })
+                foreach (var url in new[] { link, LocalServices.Home, LocalServices.Home + "app.css" })
                 {
                     using var allowed = await client.GetAsync(url, timeout.Token);
                     allowed.EnsureSuccessStatusCode();
+                }
+
+                // The cookie alone must not download a backup. That needs a ticket from the signed-in app.
+                using var backup = await client.GetAsync(LocalServices.Home + "backup/file", timeout.Token);
+                if (backup.StatusCode != HttpStatusCode.Forbidden)
+                {
+                    Console.Error.WriteLine("The backup download did not ask for a ticket.");
+                    return 3;
                 }
 
                 using var other = new HttpClient(new HttpClientHandler { UseProxy = false });
