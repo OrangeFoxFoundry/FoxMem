@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using FoxMem.Core.Abstractions;
 using FoxMem.Core.Models;
 using Microsoft.Data.Sqlite;
@@ -46,6 +47,8 @@ public sealed class SqliteChatSessionStore : IChatSessionStore
         command.Parameters.AddWithValue("$output", (object?)details?.Tokens?.Output ?? DBNull.Value);
         command.Parameters.AddWithValue("$reasoning", (object?)details?.Tokens?.Reasoning ?? DBNull.Value);
         command.Parameters.AddWithValue("$cost", (object?)(double?)details?.Tokens?.Cost ?? DBNull.Value);
+        command.Parameters.AddWithValue("$memories",
+            details?.Memories is { } memories ? JsonSerializer.Serialize(memories) : DBNull.Value);
     }
 
     public Task<IReadOnlyList<ChatSession>> ListAsync(string userId, CancellationToken ct = default)
@@ -91,11 +94,12 @@ public sealed class SqliteChatSessionStore : IChatSessionStore
 
         command.CommandText = """
             SELECT sequence, role, content, created_at, is_partial,
-                model, input_tokens, output_tokens, reasoning_tokens, cost
+                model, input_tokens, output_tokens, reasoning_tokens, cost, memories
             FROM chat_messages
             WHERE user_id = $user AND session_id = $id ORDER BY sequence;
             """;
         var messages = new List<ChatMessage>();
+        var sent = new Dictionary<int, IReadOnlyList<Guid>>();
         using (var reader = command.ExecuteReader())
         {
             while (reader.Read())
@@ -104,6 +108,24 @@ public sealed class SqliteChatSessionStore : IChatSessionStore
                 messages.Add(new ChatMessage(reader.GetInt32(0), reader.GetString(1),
                     reader.GetString(2), ReadTime(reader, 3), reader.GetInt32(4) != 0,
                     reader.IsDBNull(5) ? null : reader.GetString(5), ReadTokens(reader)));
+                if (!reader.IsDBNull(10))
+                {
+                    sent[messages.Count - 1] = ReadIds(reader.GetString(10));
+                }
+            }
+        }
+
+        if (sent.Count > 0)
+        {
+            var saved = ReadMemories(command);
+            foreach (var (index, ids) in sent)
+            {
+                messages[index] = messages[index] with
+                {
+                    Memories = ids.Select(memory => saved.TryGetValue(memory, out var found)
+                        ? new SentMemory(memory, found.Content, found.UpdatedAt > messages[index].CreatedAt)
+                        : new SentMemory(memory, null, false)).ToArray()
+                };
             }
         }
 
@@ -122,6 +144,37 @@ public sealed class SqliteChatSessionStore : IChatSessionStore
         }
         transaction.Commit();
         return Task.FromResult<ChatSessionDetail?>(new(session, messages, summary));
+    }
+
+    private static IReadOnlyList<Guid> ReadIds(string json)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<Guid[]>(json) ?? [];
+        }
+        catch (JsonException)
+        {
+            // An edited backup could contain anything. The chat should still open.
+            return [];
+        }
+    }
+
+    private static Dictionary<Guid, (string Content, DateTimeOffset UpdatedAt)> ReadMemories(SqliteCommand command)
+    {
+        command.CommandText = """
+            SELECT id, content, updated_at FROM memories
+            WHERE user_id = $user AND id IN (
+                SELECT sent.value FROM chat_messages, json_each(chat_messages.memories) AS sent
+                WHERE chat_messages.user_id = $user AND chat_messages.session_id = $id);
+            """;
+        var memories = new Dictionary<Guid, (string, DateTimeOffset)>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            memories[Guid.Parse(reader.GetString(0))] = (reader.GetString(1), ReadTime(reader, 2));
+        }
+
+        return memories;
     }
 
     public async Task<bool> SaveSummaryAsync(string userId, Guid id, int previousThrough, ChatSummary summary,
@@ -261,8 +314,9 @@ public sealed class SqliteChatSessionStore : IChatSessionStore
         var message = new ChatMessage(count + 1, role, content, now, isPartial, details?.Model, details?.Tokens);
         command.CommandText = """
             INSERT INTO chat_messages(user_id, session_id, sequence, role, content, created_at, is_partial,
-                model, input_tokens, output_tokens, reasoning_tokens, cost)
-            VALUES ($user, $id, $sequence, $role, $content, $now, $partial, $model, $input, $output, $reasoning, $cost);
+                model, input_tokens, output_tokens, reasoning_tokens, cost, memories)
+            VALUES ($user, $id, $sequence, $role, $content, $now, $partial, $model, $input, $output, $reasoning, $cost,
+                $memories);
             """;
         command.Parameters.AddWithValue("$sequence", message.Sequence);
         command.Parameters.AddWithValue("$role", role);
@@ -337,13 +391,14 @@ public sealed class SqliteChatSessionStore : IChatSessionStore
 
         command.CommandText = """
             INSERT INTO chat_messages(user_id, session_id, sequence, role, content, created_at, is_partial,
-                model, input_tokens, output_tokens, reasoning_tokens, cost)
-            VALUES ($user, $id, $sequence, 'assistant', $content, $now, $partial, $model, $input, $output, $reasoning, $cost)
+                model, input_tokens, output_tokens, reasoning_tokens, cost, memories)
+            VALUES ($user, $id, $sequence, 'assistant', $content, $now, $partial, $model, $input, $output, $reasoning,
+                $cost, $memories)
             ON CONFLICT (user_id, session_id, sequence) DO UPDATE
                 SET content = excluded.content, created_at = excluded.created_at, is_partial = excluded.is_partial,
                     model = excluded.model, input_tokens = excluded.input_tokens,
                     output_tokens = excluded.output_tokens, reasoning_tokens = excluded.reasoning_tokens,
-                    cost = excluded.cost;
+                    cost = excluded.cost, memories = excluded.memories;
             """;
         command.Parameters.AddWithValue("$content", content);
         command.Parameters.AddWithValue("$partial", isPartial ? 1 : 0);

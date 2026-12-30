@@ -85,6 +85,7 @@ public static class GatewayEndpoints
         OnlineAccess onlineAccess,
         OnlineSpending onlineSpending,
         WebKey webKey,
+        OnlineMemorySelector memorySelector,
         MemoryLearningQueue learningQueue,
         HttpContext context,
         ILoggerFactory loggerFactory,
@@ -100,7 +101,8 @@ public static class GatewayEndpoints
         var model = GetString(request["model"]);
         if (OnlineModel.Parse(model) is { } online)
         {
-            await ChatOnlineAsync(request, online, onlineProviders, onlineAccess, onlineSpending, webKey, context);
+            await ChatOnlineAsync(request, online, onlineProviders, onlineAccess, onlineSpending, webKey,
+                memorySelector, context);
 
             return;
         }
@@ -189,24 +191,72 @@ public static class GatewayEndpoints
     }
 
     /// <summary>
-    /// Sends a chat to an online provider that the user turned on. Memories are not added and nothing is learned.
+    /// Sends a chat to an online provider that the user turned on. Memories are only added if the user allowed it, and
+    /// nothing is learned.
     /// </summary>
     private static async Task ChatOnlineAsync(JsonObject request, OnlineModel model,
         IEnumerable<IOnlineChatProvider> providers, OnlineAccess access, OnlineSpending spending, WebKey webKey,
-        HttpContext context)
+        OnlineMemorySelector memorySelector, HttpContext context)
     {
         if (await FindOnlineProviderAsync(model, providers, access, spending, webKey, context) is not { } provider)
         {
             return;
         }
 
+        var use = ReadMemoryUse(context);
+        if (use == OnlineMemoryUse.Always && !access.AlwaysSendsMemories(provider.Provider))
+        {
+            // Another tab turned the setting off. The page shows this message as it is.
+            await WriteErrorAsync(context, 428, "Memories are no longer always sent, so nothing was sent. " +
+                "Retry to send your message without them.", "online_provider_error");
+
+            return;
+        }
+
+        string? memories = null;
+        IReadOnlyList<Memory> sent = [];
+        if (use != OnlineMemoryUse.Off)
+        {
+            var query = request["messages"]!.AsArray()[^1] is JsonObject last && GetString(last["role"]) == "user"
+                ? ExtractText(last["content"]) : "";
+            if (await memorySelector.FindAsync(UserId, query, allowUnchecked: use != OnlineMemoryUse.Checked,
+                context.RequestAborted) is not { } found)
+            {
+                await WriteErrorAsync(context, 428, "No local model is loaded to check which memories are related.",
+                    "online_memories_unchecked");
+
+                return;
+            }
+
+            (var text, sent) = MemoryContextBuilder.DescribeOnline(found);
+            memories = sent.Count == 0 ? null : text;
+        }
+
         var limits = access.Limits;
         request["model"] = model.Name;
-        if (await ReportOmittedAsync(context, ChatContextTrimmer.Trim(request, limits.SendTokens)))
+        if (await ReportOmittedAsync(context, ChatContextTrimmer.Trim(request, limits.SendTokens,
+            use == OnlineMemoryUse.Off ? 0 : OnlineLimits.MemoryTokens)))
         {
-            await ForwardAsync(context, ct => provider.ChatAsync(request, limits.ReuseMessages, ct));
+            if (use != OnlineMemoryUse.Off)
+            {
+                // This is set even if the reply fails, as the provider may have received them by then.
+                context.Response.Headers["X-FoxMem-Memories"] =
+                    sent.Count == 0 ? "none" : string.Join(',', sent.Select(memory => memory.Id));
+            }
+
+            await ForwardAsync(context, ct => provider.ChatAsync(request, limits.ReuseMessages, memories, ct));
         }
     }
+
+    // Only names count, so a missing or unknown value sends nothing.
+    private static OnlineMemoryUse ReadMemoryUse(HttpContext context) =>
+        context.Request.Headers["X-FoxMem-Online-Memories"].ToString() switch
+        {
+            nameof(OnlineMemoryUse.Checked) => OnlineMemoryUse.Checked,
+            nameof(OnlineMemoryUse.Unchecked) => OnlineMemoryUse.Unchecked,
+            nameof(OnlineMemoryUse.Always) => OnlineMemoryUse.Always,
+            _ => OnlineMemoryUse.Off
+        };
 
     /// <summary>Returns null after sending an error, if this request may not use the online model.</summary>
     internal static async Task<IOnlineChatProvider?> FindOnlineProviderAsync(OnlineModel model,

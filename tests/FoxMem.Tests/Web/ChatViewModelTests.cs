@@ -893,7 +893,7 @@ public sealed class ChatViewModelTests
             new(4, "assistant", "", DateTimeOffset.UnixEpoch, false, OpenAi.Id, new TokenUseDto(1, 1, null, 0.02m))];
         var chat = await OpenOnlineAsync(api, false);
         chat.Draft = "";
-        Assert.Equal(new OnlineLimitStatus(new OnlineLimits(MonthlyBudget: 10), 8), chat.Limits);
+        Assert.Equal((new OnlineLimits(MonthlyBudget: 10), 8m), (chat.Limits!.Limits, chat.Limits.Spent));
         Assert.Equal(0.07m, chat.ChatCost);
         Assert.Equal(10_290, chat.NextTokens);
         Assert.Equal(0.04116m, chat.NextCost);
@@ -902,6 +902,169 @@ public sealed class ChatViewModelTests
         chat.Draft = new string('a', 16_000);
         api.History = [];
         Assert.Equal(16_700, chat.NextTokens);
+    }
+
+    [Theory]
+    [InlineData("small", "Checked")]
+    [InlineData(null, "Unchecked")]
+    public async Task SendsMemoriesOnlyAfterTheUserAgrees(string? localModel, string expected)
+    {
+        var api = new StubApi { Online = [OpenAi], Active = localModel };
+        var chat = await OpenOnlineAsync(api, false);
+        await chat.OfferMemoriesAsync();
+        // The warning says so if no local model can check the memories.
+        Assert.Equal(new MemoryOffer(HasLocalModel: localModel is not null, IsWaiting: false), chat.MemoryOffer);
+        Assert.Equal(OnlineMemoryUse.Off, chat.OnlineMemories);
+        Assert.False(chat.CanSend);
+
+        chat.CancelMemories();
+        await chat.SendAsync(NoRender);
+        var tokens = chat.NextTokens;
+        await chat.OfferMemoriesAsync();
+        await chat.AcceptMemoriesAsync(NoRender);
+        Assert.Single(api.Requests);
+        Assert.Equal(tokens + OnlineLimits.MemoryTokens, chat.NextTokens);
+
+        await chat.RegenerateAsync(NoRender);
+        chat.StopMemories();
+        Assert.Contains("Earlier replies may repeat", chat.Status);
+        await chat.RegenerateAsync(NoRender);
+        Assert.Equal(["Off", expected, "Off"], api.MemoryUse);
+    }
+
+    [Theory]
+    [InlineData("new")]
+    [InlineData("local")]
+    [InlineData("provider")]
+    [InlineData("other")]
+    public async Task TheUsersAnswerAboutMemoriesDoesNotCarryOver(string action)
+    {
+        var other = new ChatProviderModel("online:anthropic/model", "Claude");
+        var api = new StubApi { Online = [OpenAi, other] };
+        var chat = await OpenOnlineAsync(api, false);
+        await chat.OfferMemoriesAsync();
+        await chat.AcceptMemoriesAsync(NoRender);
+        Assert.Equal(OnlineMemoryUse.Unchecked, chat.OnlineMemories);
+        await chat.RefreshAsync();
+        Assert.Equal(OnlineMemoryUse.Unchecked, chat.OnlineMemories);
+
+        switch (action)
+        {
+            case "new":
+                chat.NewChat();
+                await chat.ChangeModelAsync(OpenAi.Id);
+                break;
+            case "local":
+                await chat.ChangeModelAsync("small");
+                await chat.ChangeModelAsync(OpenAi.Id);
+                break;
+            case "provider":
+                await chat.ChangeModelAsync(other.Id);
+                break;
+            default:
+                await chat.OpenAsync(Guid.NewGuid());
+                break;
+        }
+
+        Assert.NotNull(chat.Online);
+        Assert.Equal(OnlineMemoryUse.Off, chat.OnlineMemories);
+    }
+
+    [Theory]
+    [InlineData("send", true)]
+    [InlineData("send", false)]
+    [InlineData("regenerate", true)]
+    [InlineData("edit", false)]
+    public async Task AsksAgainIfTheLocalModelIsGone(string action, bool agree)
+    {
+        var api = new StubApi { Online = [OpenAi], Active = "small", CannotCheckMemories = true };
+        var chat = await OpenOnlineAsync(api, action != "send");
+        await chat.OfferMemoriesAsync();
+        await chat.AcceptMemoriesAsync(NoRender);
+        if (action == "edit")
+        {
+            chat.EditText = "Changed";
+        }
+
+        await (action switch
+        {
+            "send" => chat.SendAsync(NoRender),
+            "regenerate" => chat.RegenerateAsync(NoRender),
+            _ => chat.SendEditAsync(NoRender)
+        });
+        Assert.Equal(new MemoryOffer(HasLocalModel: false, IsWaiting: true), chat.MemoryOffer);
+        Assert.Null(chat.Error);
+        Assert.StartsWith("Nothing was sent.", chat.Status);
+        Assert.DoesNotContain("assistant", api.SavedRoles);
+        Assert.Equal(0, api.Replacements);
+
+        await (agree ? chat.AcceptMemoriesAsync(NoRender) : chat.DeclineMemoriesAsync(NoRender));
+        Assert.Null(chat.MemoryOffer);
+        Assert.Equal("Reply", chat.Messages[^1].Content);
+        Assert.Equal(["Checked", agree ? "Unchecked" : "Off"], api.MemoryUse);
+        Assert.Equal(action == "edit" ? "Changed" : chat.LastQuestion!.Content, chat.LastQuestion!.Content);
+    }
+
+    [Fact]
+    public async Task AWaitingMessageCanStayUnsent()
+    {
+        var api = new StubApi { Online = [OpenAi], Active = "small", CannotCheckMemories = true };
+        var chat = await OpenOnlineAsync(api, false);
+        await chat.OfferMemoriesAsync();
+        await chat.AcceptMemoriesAsync(NoRender);
+        await chat.SendAsync(NoRender);
+        chat.CancelMemories();
+        Assert.Null(chat.MemoryOffer);
+        Assert.True(chat.HasUnansweredPrompt);
+        Assert.Single(api.Requests);
+    }
+
+    [Fact]
+    public async Task TheSettingThatAlwaysSendsMemoriesSkipsTheQuestions()
+    {
+        var api = new StubApi { Online = [OpenAi], Limits = new(new(), 0, ["openai"]) };
+        var chat = await OpenOnlineAsync(api, false);
+        Assert.Equal(OnlineMemoryUse.Always, chat.OnlineMemories);
+        await chat.SendAsync(NoRender);
+        Assert.Equal(["Always"], api.MemoryUse);
+
+        await chat.ChangeModelAsync("small");
+        Assert.Equal(OnlineMemoryUse.Off, chat.OnlineMemories);
+        // The question about going online says that memories go too.
+        await chat.ChangeModelAsync(OpenAi.Id);
+        Assert.True(chat.AlwaysSendsMemories(OnlineModel.Parse(chat.PendingModel!.Id)!));
+    }
+
+    [Fact]
+    public async Task SavesWhichMemoriesWereSentWithEachReply()
+    {
+        var ids = new[] { Guid.NewGuid(), Guid.NewGuid() };
+        var api = new StubApi { Online = [OpenAi], Sent = string.Join(',', ids) };
+        var chat = await OpenOnlineAsync(api, false);
+        await chat.SendAsync(NoRender);
+        Assert.Equal(ids, api.SavedMessages[^1]["memories"]!.AsArray().Select(id => id!.GetValue<Guid>()));
+
+        api = new StubApi { Online = [OpenAi], Sent = "none" };
+        chat = await OpenOnlineAsync(api, false);
+        await chat.SendAsync(NoRender);
+        Assert.Empty(api.SavedMessages[^1]["memories"]!.AsArray());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SaysThatMemoriesWereSentEvenIfTheReplyIsNotSaved(bool regenerate)
+    {
+        var api = new StubApi
+        {
+            Online = [OpenAi],
+            Sent = Guid.NewGuid().ToString(),
+            ChatStatus = HttpStatusCode.BadGateway,
+            ErrorType = "online_provider_error"
+        };
+        var chat = await OpenOnlineAsync(api, regenerate);
+        await (regenerate ? chat.RegenerateAsync(NoRender) : chat.SendAsync(NoRender));
+        Assert.Contains("OpenAI may already have received 1 memory", chat.Status);
     }
 
     private static readonly Func<Task> NoRender = () => Task.CompletedTask;
@@ -1137,6 +1300,11 @@ public sealed class ChatViewModelTests
         public string[] FailedProviders { get; init; } = [];
         public bool NoLocalModels { get; init; }
         public bool BudgetUsed { get; init; }
+        /// <summary>Whether the API finds that no local model can check the memories.</summary>
+        public bool CannotCheckMemories { get; init; }
+        /// <summary>The IDs of the memories that the API says it sent.</summary>
+        public string? Sent { get; init; }
+        public List<string> MemoryUse { get; } = [];
         public OnlineLimitStatus Limits { get; init; } = new(new OnlineLimits(MonthlyBudget: 10), 8);
         public HttpStatusCode SummaryStatus { get; set; } = HttpStatusCode.OK;
         public int Summaries { get; private set; }
@@ -1242,6 +1410,17 @@ public sealed class ChatViewModelTests
                         .Where(h => h.Key is "X-FoxMem-Learn" or "X-FoxMem-Online" or "X-FoxMem-Retrieve")
                         .Select(h => $"{h.Key["X-FoxMem-".Length..]}={h.Value.Single()}").Order()]);
                     LearnHeaders.Add(request.Headers.GetValues("X-FoxMem-Learn").Single());
+                    if (request.Headers.TryGetValues("X-FoxMem-Online-Memories", out var use))
+                    {
+                        MemoryUse.Add(use.Single());
+                    }
+                    if (CannotCheckMemories && MemoryUse.LastOrDefault() == "Checked")
+                    {
+                        return new HttpResponseMessage(HttpStatusCode.PreconditionRequired)
+                        {
+                            Content = JsonContent.Create(new { error = new { type = "online_memories_unchecked" } })
+                        };
+                    }
                     return BudgetUsed && request.Headers.GetValues("X-FoxMem-Over-Budget").Single() != "true"
                         ? new HttpResponseMessage(HttpStatusCode.PreconditionRequired)
                         {
@@ -1293,6 +1472,16 @@ public sealed class ChatViewModelTests
         }
 
         private HttpResponseMessage CreateReply()
+        {
+            var reply = CreateReplyCore();
+            if (Sent is not null)
+            {
+                reply.Headers.Add("X-FoxMem-Memories", Sent);
+            }
+            return reply;
+        }
+
+        private HttpResponseMessage CreateReplyCore()
         {
             if (ChatStatus != HttpStatusCode.OK)
             {

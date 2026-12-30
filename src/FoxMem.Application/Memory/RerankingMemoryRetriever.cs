@@ -28,6 +28,14 @@ public sealed class RerankingMemoryRetriever : IMemoryRetriever
         string query,
         int limit = 10,
         CancellationToken cancellationToken = default)
+        => await TrySearchAsync(userId, query, limit, cancellationToken) ?? [];
+
+    /// <summary>Returns null if the model could not check the memories, and an empty list if none are related.</summary>
+    public async Task<IReadOnlyList<MemorySearchResult>?> TrySearchAsync(
+        string userId,
+        string query,
+        int limit,
+        CancellationToken cancellationToken)
     {
         var candidates = await _inner.SearchAsync(userId, query, _candidateLimit, cancellationToken);
 
@@ -59,7 +67,7 @@ public sealed class RerankingMemoryRetriever : IMemoryRetriever
             when (!cancellationToken.IsCancellationRequested)
         {
             _onFailure?.Invoke(exception);
-            return [];
+            return null;
         }
         catch (Exception exception)
             when (exception is
@@ -75,7 +83,7 @@ public sealed class RerankingMemoryRetriever : IMemoryRetriever
             cancellationToken.ThrowIfCancellationRequested();
 
             _onFailure?.Invoke(exception);
-            return [];
+            return null;
         }
     }
 }

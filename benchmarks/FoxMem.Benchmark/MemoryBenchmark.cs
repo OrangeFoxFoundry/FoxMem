@@ -101,11 +101,16 @@ internal sealed class MemoryBenchmark
     {
         var search = _services.GetRequiredService<HybridMemoryRetriever>();
         var retriever = _services.GetRequiredService<IMemoryRetriever>();
+        // Online chats use this when no local model is loaded.
+        var strict = _services.GetRequiredService<StrictMemoryRetriever>();
         var keys = _data.Memories.ToDictionary(memory => CreateId(memory.Key), memory => memory.Key);
         var searched = new Tally("Relevant memories found by search");
         var kept = new Tally("Relevant memories given to the chat model");
         var correct = new Tally("Memories given that were relevant");
         var quiet = new Tally("Questions rightly given no memories");
+        var strictKept = new Tally("No local model: relevant memories given");
+        var strictCorrect = new Tally("No local model: given and relevant");
+        var strictQuiet = new Tally("No local model: rightly given none");
 
         return await RunAsync("Retrieval", _data.Retrieval, item => item.Question, async (item, token) =>
         {
@@ -128,13 +133,20 @@ internal sealed class MemoryBenchmark
             correct.Add(given.Intersect(item.Relevant).Count(), given.Length);
             quiet.Passed += item.Relevant.Length == 0 && given.Length == 0 ? 1 : 0;
 
+            var close = await GetKeysAsync(strict, item.Question, ContextLimit, token);
+            var closeAndRelevant = close.Intersect(item.Relevant).Count();
+            strictKept.Add(closeAndRelevant, item.Relevant.Length);
+            strictCorrect.Add(closeAndRelevant, close.Length);
+            strictQuiet.Add(item.Relevant.Length == 0 && close.Length == 0 ? 1 : 0, item.Relevant.Length == 0 ? 1 : 0);
+
             return new CaseResult(item.Question, given,
             [
                 .. item.Relevant.Except(candidates).Select(key => $"Not found by search: {key}"),
                 .. item.Relevant.Intersect(candidates).Except(given).Select(key => $"Dropped by reranking: {key}"),
                 .. given.Except(item.Relevant).Select(key => $"Not relevant: {key}")
             ]);
-        }, Timeout.InfiniteTimeSpan, [searched, kept, correct, quiet], cancellationToken);
+        }, Timeout.InfiniteTimeSpan, [searched, kept, correct, quiet, strictKept, strictCorrect, strictQuiet],
+            cancellationToken);
 
         async Task<string[]> GetKeysAsync(IMemoryRetriever source, string question, int limit, CancellationToken token)
         {

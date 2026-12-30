@@ -5,6 +5,7 @@ namespace FoxMem.Core.Abstractions;
 public interface IChatSessionStore
 {
     Task<IReadOnlyList<ChatSession>> ListAsync(string userId, CancellationToken ct = default);
+    /// <summary>Looks up the memories that were sent for each reply, as only their IDs are saved with it.</summary>
     Task<ChatSessionDetail?> GetAsync(string userId, Guid id, CancellationToken ct = default);
     Task<ChatSession> CreateAsync(string userId, string model, CancellationToken ct = default);
     Task<bool> ChangeModelAsync(string userId, Guid id, string previous, string model, CancellationToken ct = default);

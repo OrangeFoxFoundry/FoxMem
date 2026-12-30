@@ -32,7 +32,7 @@ The benchmark uses the same services, prompts, limits and time limits as the API
 | Retrieval | 20 questions about 28 memories | Does chat receive the memories that help, and none when nothing fits? |
 | Duplicates | 13 candidates against the same memories | Does it spot repeated, extra, conflicting and new facts? |
 
-Each part reports separate steps, so you can see where a mistake starts. In retrieval, a memory that search finds but chat never receives was dropped by reranking. In duplicates, the relationship to the matching memory can be right while the overall advice is wrong.
+Each part reports separate steps, so you can see where a mistake starts. In retrieval, a memory that search finds but chat never receives was dropped by reranking. The **No local model** lines show what an [online chat](Chat.md#letting-an-online-model-see-memories) would be sent if no local model was loaded to check the memories. In duplicates, the relationship to the matching memory can be right while the overall advice is wrong.
 
 The console lists every case that lost marks. The full output is saved as JSON in `artifacts/benchmark`, which Git ignores. If the chat model does not load, read `chat-server.log` in the same folder.
 
@@ -60,6 +60,15 @@ Qwen3 14B (Q4_K_M) with Nomic Embed Text v1.5 (f16), on a Radeon RX 9060 XT with
 | | Overall advice that was right | 11 of 13 |
 
 The overall advice was right in only 4 of 13 before a change to the comparison limit. Search nearly always returns more than eight memories, and FoxMem used to say it was uncertain whenever that happened. It now does so only when the ones it left out may matter. All four conflicts were right before and after. The two that are still wrong are ones where the model misjudged the relationship.
+
+Online chats can use memories without a local model, but nothing then removes the unrelated ones. FoxMem uses a stricter search in that case. A memory must be very close in meaning (0.66 or more), or fairly close (0.60) and share a word with the message. On the same 20 questions, measured on 30 December 2026 with only the embedding model:
+
+| Search without a local model | Relevant memories given | Memories given that were relevant | Rightly given none |
+| --- | --- | --- | --- |
+| Ordinary search | 19 of 19 | 19 of 58 | 2 of 5 |
+| Strict search | 13 of 19 | 13 of 19 | 3 of 5 |
+
+These limits were chosen using these questions and 20 others, so expect real use to be a little worse. They suit Nomic Embed Text v1.5, and another embedding model would need its own.
 
 Two runs gave the same scores and the same output for every case. Each took under five minutes, including loading the model. Extraction was the slowest part, at about ten seconds a message.
 

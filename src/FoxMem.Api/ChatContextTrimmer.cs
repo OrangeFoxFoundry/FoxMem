@@ -75,13 +75,13 @@ internal static class ChatContextTrimmer
     /// <summary>
     /// Keeps a chat with an online model within the user's limit. It removes messages in steps of a quarter of the
     /// limit, so that the start of the chat stays the same for a while. The provider can only reuse messages, which
-    /// costs less, if the ones before them have not changed.
+    /// costs less, if the ones before them have not changed. Reserved is for text that is added to the request later.
     /// </summary>
-    public static int? Trim(JsonObject request, int limit)
+    public static int? Trim(JsonObject request, int limit, int reserved = 0)
     {
         var messages = request["messages"]!.AsArray();
         var tokens = messages.Select(m => OnlineLimits.EstimateTokens(GetText(m, "content") ?? "")).ToArray();
-        var excess = tokens.Sum() - limit;
+        var excess = tokens.Sum() + reserved - limit;
         if (excess <= 0)
         {
             return 0;

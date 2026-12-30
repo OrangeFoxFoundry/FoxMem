@@ -62,6 +62,9 @@
 .online-provider label { flex-wrap: wrap; }
 .online-provider select { width: auto; padding: 6px 8px; }
 .online-provider input[type=number] { width: 100px; padding: 6px 8px; }
+.settings-advanced > summary { font-weight: 550; cursor: pointer; }
+.settings-danger { margin-top: 14px; border: 1px solid var(--danger); border-radius: 8px; padding: 14px; color: var(--danger); }
+.settings-danger p:first-child { margin-top: 0; }
 .backup-confirm { border-top: 1px solid var(--border); margin-top: 18px; padding-top: 18px; }
 .model-list .backup-save { margin-left: 0; color: var(--text); }
 .model-list .backup-save:hover { text-decoration: none; }

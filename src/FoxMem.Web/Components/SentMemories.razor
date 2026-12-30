@@ -1,0 +1,30 @@
+@namespace FoxMem.Web.Components
+@using FoxMem.Core.Models
+
+@if (Memories.Length == 0)
+{
+    <p class="chat-sent-memories">No memories were sent.</p>
+}
+else
+{
+    <details class="chat-sent-memories">
+        <summary>@(Memories.Length == 1 ? "1 memory" : $"{Memories.Length} memories") sent to @ProviderName</summary>
+        <ul>
+            @foreach (var memory in Memories)
+            {
+                <li>
+                    @(memory.Content ?? "A memory that you have deleted since")
+                    @if (memory.IsChanged)
+                    {
+                        <em>(changed since it was sent)</em>
+                    }
+                </li>
+            }
+        </ul>
+    </details>
+}
+
+@code {
+    [Parameter, EditorRequired] public SentMemory[] Memories { get; set; } = [];
+    [Parameter, EditorRequired] public string ProviderName { get; set; } = "";
+}

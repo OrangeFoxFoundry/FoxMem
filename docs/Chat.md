@@ -28,11 +28,26 @@ You can chat with Claude using your own Anthropic API key. It is off until you [
 ### What is sent
 
 - Each message sends the conversation so far to `api.anthropic.com`, with a short instruction from FoxMem. FoxMem doesn't connect to Anthropic through any other address.
-- FoxMem doesn't add your memories. If the chat started on a local model, earlier replies may already include details from them.
+- FoxMem doesn't add your memories unless you [allow it in that chat](#letting-an-online-model-see-memories). If the chat started on a local model, earlier replies may already include details from them.
 - FoxMem asks before a chat with messages in it moves to an online provider. You can switch back to a local model or turn Anthropic off at any time, but you can't take back anything already sent.
 - Finding, suggesting and comparing memories stays on your computer. Online chats don't suggest memories. If you ask FoxMem to remember something, it only checks for conflicts if a local model is already loaded.
 
 Anthropic keeps what you send under its own rules. When this was written in December 2026, it said that Claude Opus 5.6 and Claude Fable 5.2 need messages to be kept for 30 days, that messages flagged by its safety systems can be kept for up to two years, and that it doesn't train on them without permission. Check [Anthropic's current policy](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention).
+
+### Letting an online model see memories
+
+This is off in every new chat, and when you open a saved one. To turn it on, tick **Let Anthropic see memories** below the message box and read the warning.
+
+- FoxMem sends up to five memories that seem related with each message. It sends their text only, not their subject, tags or dates.
+- Anthropic can keep them under its own rules. You can untick the box at any time, but **you can't take back anything already sent**.
+- Each reply lists the memories sent with that message. FoxMem saves which ones they were, not a copy, so the list shows their current text. If you delete a memory, its text goes from the list too. If a reply isn't saved, FoxMem says how many memories may have been sent.
+- Earlier replies can repeat memories, and so can a summary. They still go with each message after you untick the box, so start a new chat to leave them behind.
+
+**Load a local model first if you can.** It checks which memories really relate to your message before any are sent, and that check stays on your computer. FoxMem never loads a model for this by itself.
+
+Without a local model, FoxMem relies on a stricter search. It misses some related memories, and **it can send private ones that have nothing to do with your message**. In [our test](Benchmark.md#results-so-far), about a third of the memories it chose were unrelated. The warning says when this applies. If the local model stops being available during a chat, FoxMem holds your next message and asks before it sends unchecked memories.
+
+To skip these questions, open **Advanced** at the bottom of **Settings** and turn on **Always let Anthropic see memories**. Every chat with a Claude model then sends memories without asking, including saved chats and when no local model is loaded. Those chats show **Memories are being sent**. Turning off **Allow Anthropic models in chat** also turns this off, and restoring a backup can't turn it on.
 
 ### What it costs
 
@@ -43,6 +58,7 @@ Anthropic charges your API account for each message. A Claude Pro plan doesn't c
 - Every message sends the earlier ones again, so long chats cost more. FoxMem sends up to 50,000 tokens at a time, and you can choose from 25,000 to 100,000 in **Settings**. This is an estimate, so Anthropic's count can differ. See [Summarising long chats](#summarising-long-chats) for what happens near the limit.
 - **Reuse earlier messages to cut costs** is on by default. Anthropic keeps the chat ready for five minutes after each message and charges much less to read it again in that time. If you usually wait longer than that, turn it off in **Settings**, as storing the chat costs a quarter more than sending it. Short chats cost the same either way.
 - A reply can use up to 25,000 tokens, including thinking.
+- Sending memories adds up to about 2,000 tokens to each message. The estimate always allows for the full amount.
 - If you stop a reply, or Claude refuses to finish one, you may still be charged. The monthly total includes these, but for a stopped reply it can't include the thinking.
 
 The costs are FoxMem's own estimates in US dollars, using the prices from December 2026. They don't include tax, other apps that use your account, or replies from before FoxMem started counting. Deleting a chat or restoring a backup doesn't change the monthly total. Your real bill is on the Billing page.
@@ -68,6 +84,8 @@ In **Settings**, choose what happens near the limit:
 You can also select **Summarise earlier messages** below the message box at any time, once there is enough to summarise. If a summary fails or you stop it, the chat stays as it was. When the chat gets long again, the next summary is made from the last one and the messages since, so small details can fade over several summaries.
 
 ## Memory options
+
+These apply to local models. [Online models](#letting-an-online-model-see-memories) have their own box.
 
 - **Retrieve memories** adds up to five relevant approved memories to the request.
 - **Learn memories** lets FoxMem suggest memories from your message. Learning must also be enabled in the launcher. See [Reviewing candidates](Candidates.md). Regenerating a complete reply does not learn from your message again. Editing a message can add new suggestions, and any from the original stay on **Candidates**.
@@ -130,13 +148,13 @@ With trimming on, the `X-FoxMem-Omitted-Messages` response header gives the numb
 | `PUT /api/chat-sessions/{id}` | `title` |
 | `PUT /api/chat-sessions/{id}/model` | `previous`, `model`, `confirmOnline` |
 | `DELETE /api/chat-sessions/{id}` | |
-| `POST /api/chat-sessions/{id}/messages` | `expectedCount`, `role`, `content`, `isPartial`, `model`, `tokens` |
-| `PUT /api/chat-sessions/{id}/reply` | `previous`, `question`, `content`, `isPartial`, `model`, `tokens` |
+| `POST /api/chat-sessions/{id}/messages` | `expectedCount`, `role`, `content`, `isPartial`, `model`, `tokens`, `memories` |
+| `PUT /api/chat-sessions/{id}/reply` | `previous`, `question`, `content`, `isPartial`, `model`, `tokens`, `memories` |
 
 These routes only store conversations. Adding a message does not generate a reply. Messages must alternate between `user` and `assistant`. `expectedCount` is the number of messages already saved, and `previous` is the current model. If either is out of date, the API returns `409` and changes nothing.
 
 Changing the model returns `428` if it would send the chat to a new online provider. Set `confirmOnline` to `true` once the user has agreed.
 
-For a reply, the optional `model` records which model wrote it. The optional `tokens` records what it used as `input`, `output` and, if known, `reasoning`, which is part of `output`, and `cost`, an estimate in US dollars. Replies saved by older versions have neither.
+For a reply, the optional `model` records which model wrote it. The optional `tokens` records what it used as `input`, `output` and, if known, `reasoning`, which is part of `output`, and `cost`, an estimate in US dollars. For an online model, the optional `memories` lists the IDs of up to five memories that were sent. The API returns them with their current `content`, which is `null` if the memory was deleted, and `isChanged`. Replies saved by older versions have none of these.
 
 `PUT .../reply` replaces the last reply. Its `previous` is the `createdAt` of the last message, and the API also returns `409` if that is out of date. Set the optional `question` to replace the user message as well. It is required if that message has no reply yet. If the title came from the first message, it changes with it.

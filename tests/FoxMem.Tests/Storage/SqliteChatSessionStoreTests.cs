@@ -245,6 +245,7 @@ public sealed class SqliteChatSessionStoreTests : IDisposable
             using var command = connection.CreateCommand();
             command.CommandText = """
                 DROP TABLE chat_summaries;
+                ALTER TABLE chat_messages DROP COLUMN memories;
                 ALTER TABLE chat_messages DROP COLUMN model;
                 ALTER TABLE chat_messages DROP COLUMN input_tokens;
                 ALTER TABLE chat_messages DROP COLUMN output_tokens;

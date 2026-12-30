@@ -13,9 +13,11 @@ public static class OnlineEndpoints
         var group = app.MapGroup("/api/online");
         group.MapGet("", List);
         group.MapPut("/{id}", Change);
+        group.MapPut("/{id}/memories", ChangeMemories);
         group.MapGet("/models", GetModelsAsync);
-        group.MapGet("/limits", (OnlineAccess access, OnlineSpending spending) =>
-            new OnlineLimitStatus(access.Limits, spending.ThisMonth));
+        group.MapGet("/limits", (OnlineAccess access, OnlineSpending spending,
+            IEnumerable<IOnlineChatProvider> providers) => new OnlineLimitStatus(access.Limits, spending.ThisMonth,
+                [.. providers.Where(p => access.AlwaysSendsMemories(p.Provider)).Select(p => p.Provider.Id)]));
         group.MapPut("/limits", (OnlineLimits limits, OnlineAccess access, WebKey webKey, HttpContext context) =>
             !webKey.Matches(context) ? Forbid()
             : limits.IsValid
@@ -29,7 +31,8 @@ public static class OnlineEndpoints
 
     private static IEnumerable<OnlineProviderStatus> List(IEnumerable<IOnlineChatProvider> providers,
         OnlineAccess access) => providers.Select(p => new OnlineProviderStatus(
-            p.Provider.Id, p.Provider.Name, access.GetKey(p.Provider) is not null, access.IsOn(p.Provider)));
+            p.Provider.Id, p.Provider.Name, access.GetKey(p.Provider) is not null, access.IsOn(p.Provider),
+            access.AlwaysSendsMemories(p.Provider)));
 
     private static IResult Change(string id, OnlineSwitch request, IEnumerable<IOnlineChatProvider> providers,
         OnlineAccess access, WebKey webKey, HttpContext context)
@@ -50,6 +53,28 @@ public static class OnlineEndpoints
         }
 
         return Save(() => access.SetOn(provider, request.On));
+    }
+
+    /// <summary>Changes whether every chat with this provider sends memories without asking.</summary>
+    private static IResult ChangeMemories(string id, OnlineSwitch request, IEnumerable<IOnlineChatProvider> providers,
+        OnlineAccess access, WebKey webKey, HttpContext context)
+    {
+        if (!webKey.Matches(context))
+        {
+            return Forbid();
+        }
+
+        if (providers.FirstOrDefault(p => p.Provider.Id == id)?.Provider is not { } provider)
+        {
+            return Results.NotFound();
+        }
+
+        if (request.On && !access.IsOn(provider))
+        {
+            return Results.Problem($"Allow {provider.Name} models in chat first.", statusCode: 422);
+        }
+
+        return Save(() => access.SetAlwaysSendsMemories(provider, request.On));
     }
 
     private static IResult Save(Action change)

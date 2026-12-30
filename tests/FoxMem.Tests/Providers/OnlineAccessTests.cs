@@ -56,6 +56,28 @@ public sealed class OnlineAccessTests : IDisposable
     }
 
     [Fact]
+    public void AlwaysSendingMemoriesIsPerProviderAndEndsWhenTheProviderIsTurnedOff()
+    {
+        var access = CreateWithoutEncryption(_folder);
+        access.SetOn(OnlineProvider.OpenAi, true);
+        access.SetOn(OnlineProvider.Anthropic, true);
+        Assert.False(access.AlwaysSendsMemories(OnlineProvider.Anthropic));
+
+        access.SetAlwaysSendsMemories(OnlineProvider.Anthropic, true);
+        access.SetLimits(new OnlineLimits(25_000));
+        Assert.True(CreateWithoutEncryption(_folder).AlwaysSendsMemories(OnlineProvider.Anthropic));
+        Assert.False(access.AlwaysSendsMemories(OnlineProvider.OpenAi));
+
+        access.SetOn(OnlineProvider.Anthropic, false);
+        access.SetOn(OnlineProvider.Anthropic, true);
+        Assert.False(access.AlwaysSendsMemories(OnlineProvider.Anthropic));
+
+        access.SetAlwaysSendsMemories(OnlineProvider.Anthropic, true);
+        File.WriteAllText(Path.Combine(_folder, "settings.json"), "damaged");
+        Assert.False(access.AlwaysSendsMemories(OnlineProvider.Anthropic));
+    }
+
+    [Fact]
     public void EveryProviderIsOffUntilItHasBothASwitchAndAKey()
     {
         var access = CreateWithoutEncryption(_folder);

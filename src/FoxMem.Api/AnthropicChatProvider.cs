@@ -65,17 +65,17 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
         }
     }
 
-    public async Task<HttpResponseMessage> ChatAsync(JsonObject request, bool reuseMessages,
+    public async Task<HttpResponseMessage> ChatAsync(JsonObject request, bool reuseMessages, string? memories = null,
         CancellationToken cancellationToken = default)
     {
         if (KnownModels.FirstOrDefault(m => m.Id == GetString(request["model"])) is not { } model ||
-            CreateParams(request, model.Id, reuseMessages) is not { } parameters)
+            CreateParams(request, model.Id, reuseMessages, memories) is not { } parameters)
         {
             return CreateError("FoxMem can't send this chat to Anthropic.");
         }
 
         // Hold the most this reply could cost aside until it ends, so the budget cannot be passed twice at once.
-        var estimate = EstimateCost(request, model);
+        var estimate = EstimateCost(request, memories, model);
         var reservation = _spending.Reserve(estimate);
 
         IAsyncEnumerator<RawMessageStreamEvent>? events = null;
@@ -125,8 +125,11 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
         MaxRetries = 0
     };
 
-    /// <summary>Returns null if the request is not a text chat.</summary>
-    private static MessageCreateParams? CreateParams(JsonObject request, string model, bool reuseMessages)
+    /// <summary>
+    /// Returns null if the request is not a text chat, or if there are memories and the last message is not the user's.
+    /// </summary>
+    private static MessageCreateParams? CreateParams(JsonObject request, string model, bool reuseMessages,
+        string? memories)
     {
         if (request["messages"] is not JsonArray items)
         {
@@ -135,6 +138,7 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
 
         var system = new List<string>();
         var messages = new List<MessageParam>();
+        string? question = null;
         foreach (var item in items)
         {
             if (item is not JsonObject message || GetString(message["content"]) is not { } text)
@@ -154,9 +158,11 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
                     system.Add(text);
                     break;
                 case "user":
+                    question = text;
                     messages.Add(new UserMessageParam { Content = text });
                     break;
                 case "assistant":
+                    question = null;
                     messages.Add(new AssistantMessageParam { Content = text });
                     break;
                 default:
@@ -164,9 +170,23 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
             }
         }
 
-        if (messages.Count == 0)
+        if (messages.Count == 0 || (memories is not null && question is null))
         {
             return null;
+        }
+
+        if (memories is not null)
+        {
+            // The next message sends this chat without these memories. Anthropic can only reuse what stays the same, so
+            // what it keeps must end before them.
+            messages[^1] = new UserMessageParam
+            {
+                Content = new List<ContentBlockParam>
+                {
+                    new TextBlockParam { Text = question!, CacheControl = reuseMessages ? new CacheControlEphemeral() : null },
+                    new TextBlockParam { Text = memories }
+                }
+            };
         }
 
         // Without "fallbacks", a refused message is never passed to a model that the user did not choose.
@@ -177,7 +197,7 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
             OutputConfig = new OutputConfig { Effort = Effort.Medium },
             Messages = messages
         };
-        if (reuseMessages)
+        if (reuseMessages && memories is null)
         {
             // Anthropic keeps the chat for five minutes after each use, and charges less to read it again.
             parameters = parameters with { CacheControl = new CacheControlEphemeral() };
@@ -229,12 +249,13 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
     }
 
     /// <summary>The most a reply could cost: the whole prompt sent new, and the reply at its token limit.</summary>
-    private static decimal EstimateCost(JsonObject request, ClaudeModel model)
+    private static decimal EstimateCost(JsonObject request, string? memories, ClaudeModel model)
     {
         var prompt = request["messages"] is JsonArray messages
             ? messages.Sum(m => m is JsonObject message && GetString(message["content"]) is { } text
                 ? OnlineLimits.EstimateTokens(text) : 0)
             : 0;
+        prompt += memories is null ? 0 : OnlineLimits.EstimateTokens(memories);
 
         return model.GetCost(new ClaudeUse(Input: prompt, Output: MaxReplyTokens));
     }

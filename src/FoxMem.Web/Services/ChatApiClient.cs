@@ -55,18 +55,20 @@ public sealed class ChatApiClient
     }
 
     public async Task<ChatMessageDto> AppendAsync(Guid id, int expectedCount, string role,
-        string content, bool isPartial, string? model = null, TokenUseDto? tokens = null, CancellationToken ct = default)
+        string content, bool isPartial, string? model = null, TokenUseDto? tokens = null, Guid[]? memories = null,
+        CancellationToken ct = default)
     {
         using var response = await _httpClient.PostAsJsonAsync($"{SessionsPath}/{id}/messages",
-            new { expectedCount, role, content, isPartial, model, tokens }, ct);
+            new { expectedCount, role, content, isPartial, model, tokens, memories }, ct);
         return await ReadResponseAsync<ChatMessageDto>(response, ct);
     }
 
     public async Task<ChatMessageDto> ReplaceReplyAsync(Guid id, DateTimeOffset previous, string? question,
-        string content, bool isPartial, string? model = null, TokenUseDto? tokens = null, CancellationToken ct = default)
+        string content, bool isPartial, string? model = null, TokenUseDto? tokens = null, Guid[]? memories = null,
+        CancellationToken ct = default)
     {
         using var response = await _httpClient.PutAsJsonAsync($"{SessionsPath}/{id}/reply",
-            new { previous, question, content, isPartial, model, tokens }, ct);
+            new { previous, question, content, isPartial, model, tokens, memories }, ct);
         return await ReadResponseAsync<ChatMessageDto>(response, ct);
     }
 
@@ -130,17 +132,19 @@ public sealed class ChatApiClient
     private static Exception? CreateOnlineException((string? Type, string? Message) error) => error switch
     {
         ("online_budget_reached", _) => new OnlineBudgetException(),
+        ("online_memories_unchecked", _) => new OnlineMemoryException(),
         (OnlineErrorType, { } message) => new ChatReplyException(message),
         _ => null
     };
 
     /// <summary>
     /// Set overBudget once the user agrees to go over this month's budget for online models. The messages must not
-    /// include any that the summary covers.
+    /// include any that the summary covers. RetrieveMemory is for local models, and onlineMemories for online ones.
     /// </summary>
     public async IAsyncEnumerable<ChatReplyChunk> StreamAsync(string model, string modelName,
         IReadOnlyList<ChatMessageDto> messages, bool retrieveMemory, bool learnMemory, MemoryOutcome? outcome = null,
-        ChatSummary? summary = null, bool overBudget = false, [EnumeratorCancellation] CancellationToken ct = default)
+        ChatSummary? summary = null, bool overBudget = false,
+        OnlineMemoryUse onlineMemories = OnlineMemoryUse.Off, [EnumeratorCancellation] CancellationToken ct = default)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromMinutes(10));
@@ -177,9 +181,16 @@ public sealed class ChatApiClient
         if (isOnline)
         {
             AllowOnline(request, overBudget);
+            request.Headers.Add("X-FoxMem-Online-Memories", onlineMemories.ToString());
         }
         request.Headers.Add("X-FoxMem-Trim", "true");
         using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
+        if (response.Headers.TryGetValues("X-FoxMem-Memories", out var sent))
+        {
+            yield return new ChatReplyChunk("", Memories: string.Concat(sent).Split(',')
+                .Select(id => Guid.TryParse(id, out var memory) ? memory : Guid.Empty).Where(id => id != Guid.Empty).ToArray());
+        }
+
         if (!response.IsSuccessStatusCode)
         {
             if (response.StatusCode == HttpStatusCode.RequestEntityTooLarge)

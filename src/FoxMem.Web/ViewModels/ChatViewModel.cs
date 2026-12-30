@@ -15,6 +15,11 @@ public sealed class ChatViewModel
     private string? _serverModel;
     private Func<Func<Task>, Task>? _sendAnyway;
     private bool _allowOverBudget;
+    private bool _hasLocalModel;
+    // What the user agreed to in this chat, and with which provider. It is not saved, so every chat starts without it.
+    private (string? Provider, OnlineMemoryUse Use) _memoryConsent;
+    // Sends the message that is waiting for an answer about memories.
+    private Func<Func<Task>, Task>? _sendWaiting;
     // Whether the user chose not to summarise this chat, and whether it was over the limit then.
     private (bool Chosen, bool WasOverLimit) _declined;
     // The size of the instruction that ChatApiClient adds.
@@ -40,6 +45,14 @@ public sealed class ChatViewModel
     public MemoryProposal? Proposal { get; private set; }
     public bool RetrieveMemory { get; set; } = true;
     public bool LearnMemory { get; set; } = true;
+    /// <summary>What may be sent to the current online model. RetrieveMemory is only for local models.</summary>
+    public OnlineMemoryUse OnlineMemories => Online is not { } online ? OnlineMemoryUse.Off
+        : AlwaysSendsMemories(online) ? OnlineMemoryUse.Always
+        : _memoryConsent.Provider == online.Provider ? _memoryConsent.Use : OnlineMemoryUse.Off;
+    /// <summary>A question about sending memories to an online model. Nothing is sent until the user answers.</summary>
+    public MemoryOffer? MemoryOffer { get; private set; }
+    public bool CanChangeMemories => HasModel && !IsBusy && Proposal is null && PendingModel is null &&
+        SummaryOffer is null && MemoryOffer is null;
     public bool IsBusy { get; private set; }
     public bool IsGenerating { get; private set; }
     /// <summary>Whether the model is reasoning and has not started its answer.</summary>
@@ -72,6 +85,7 @@ public sealed class ChatViewModel
     /// </summary>
     public int NextTokens => InstructionTokens + SentMessages.Sum(m => OnlineLimits.EstimateTokens(m.Content)) +
         (Summary is null ? 0 : OnlineLimits.EstimateTokens(Summary.Describe())) +
+        (OnlineMemories == OnlineMemoryUse.Off ? 0 : OnlineLimits.MemoryTokens) +
         (string.IsNullOrWhiteSpace(Draft) ? 0 : OnlineLimits.EstimateTokens(Draft));
     /// <summary>About what sending the next message costs, without the reply. Reused messages can cost less.</summary>
     public decimal? NextCost => Limits is { } limits && Models.FirstOrDefault(m => m.Id == CurrentModel)?.Price is { } price
@@ -97,7 +111,8 @@ public sealed class ChatViewModel
     public bool IsBudgetUsed => Limits is { } limits && limits.Spent >= limits.Limits.MonthlyBudget;
     public bool IsOverLimit => Limits is { } limits && NextTokens > limits.Limits.SendTokens;
     public bool CanOfferSummary => CanAct && EditText is null && !HasUnansweredPrompt && SummaryPlan is not null;
-    private bool CanAct => HasModel && !IsBusy && Proposal is null && PendingModel is null && SummaryOffer is null;
+    private bool CanAct => HasModel && !IsBusy && Proposal is null && PendingModel is null && SummaryOffer is null &&
+        MemoryOffer is null;
     public bool CanSend => CanAct && !HasUnansweredPrompt && EditText is null &&
         !string.IsNullOrWhiteSpace(Draft);
     public bool CanRegenerate => CanAct && EditText is null &&
@@ -185,9 +200,74 @@ public sealed class ChatViewModel
         }
     }
 
+    /// <summary>Whether the user's settings always send memories to this model's provider.</summary>
+    public bool AlwaysSendsMemories(OnlineModel model) => Limits?.AlwaysMemories?.Contains(model.Provider) == true;
+
+    /// <summary>Warns the user before the online model gets any memories.</summary>
+    public Task OfferMemoriesAsync() => !CanChangeMemories || Online is null ? Task.CompletedTask : RunAsync(async () =>
+    {
+        // The warning depends on whether a local model can check the memories, so look now.
+        await RefreshServerModelAsync();
+        MemoryOffer = new MemoryOffer(_hasLocalModel, IsWaiting: false);
+    });
+
+    /// <summary>Agrees to what <see cref="MemoryOffer"/> says, then sends the message that was waiting, if any.</summary>
+    public Task AcceptMemoriesAsync(Func<Task> render) => AnswerMemoriesAsync(
+        MemoryOffer is { HasLocalModel: true } ? OnlineMemoryUse.Checked : OnlineMemoryUse.Unchecked, render);
+
+    /// <summary>Turns memories off in this chat, then sends the message that was waiting, if any.</summary>
+    public Task DeclineMemoriesAsync(Func<Task> render) => AnswerMemoriesAsync(OnlineMemoryUse.Off, render);
+
+    private Task AnswerMemoriesAsync(OnlineMemoryUse use, Func<Task> render)
+    {
+        if (IsBusy || MemoryOffer is null || Online is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        _memoryConsent = (Online.Provider, use);
+        var send = _sendWaiting;
+        ClearMemoryOffer();
+        return send?.Invoke(render) ?? Task.CompletedTask;
+    }
+
+    /// <summary>Closes the question without sending the message that was waiting.</summary>
+    public void CancelMemories()
+    {
+        if (!IsBusy)
+        {
+            ClearMemoryOffer();
+        }
+    }
+
+    public void StopMemories()
+    {
+        if (!CanChangeMemories)
+        {
+            return;
+        }
+
+        _memoryConsent = default;
+        Status = Messages.Count == 0 ? null : "This chat won't send any more memories. Earlier replies may repeat " +
+            "some, and they go with each message. To leave them behind, start a new chat.";
+    }
+
+    private void ClearMemoryOffer()
+    {
+        MemoryOffer = null;
+        _sendWaiting = null;
+    }
+
+    private void ResetMemories()
+    {
+        ClearMemoryOffer();
+        _memoryConsent = default;
+    }
+
     private async Task RefreshLimitsAsync()
     {
-        if (Online is null)
+        // The question about moving a chat online also depends on these.
+        if (Online is null && PendingModel is null)
         {
             return;
         }
@@ -230,11 +310,13 @@ public sealed class ChatViewModel
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             var status = await _modelApi.GetAsync(timeout.Token);
             _serverModel = status?.Loading?.Id ?? status?.Active;
+            _hasLocalModel = status?.Active is not null;
         }
         catch (Exception ex) when (IsExpected(ex))
         {
             // This only drives a hint, so chat carries on without it.
             _serverModel = null;
+            _hasLocalModel = false;
         }
     }
 
@@ -251,6 +333,7 @@ public sealed class ChatViewModel
         Messages.Clear();
         ClearProposals();
         ClearSummary();
+        ResetMemories();
         CurrentResponse = "";
         OmittedMessages = 0;
         Draft = "";
@@ -264,6 +347,15 @@ public sealed class ChatViewModel
     private async Task OpenCoreAsync(Guid id)
     {
         var detail = await _api.GetAsync(id);
+        if (id == ActiveSession?.Id)
+        {
+            ClearMemoryOffer();
+        }
+        else
+        {
+            ResetMemories();
+        }
+
         ActiveSession = detail.Session;
         PendingModel = null;
         ClearProposals();
@@ -293,6 +385,12 @@ public sealed class ChatViewModel
 
         if (ActiveSession is null)
         {
+            if (OnlineModel.Parse(model)?.Provider != Online?.Provider)
+            {
+                ResetMemories();
+            }
+
+            ClearMemoryOffer();
             SelectedModel = model;
             return;
         }
@@ -328,6 +426,12 @@ public sealed class ChatViewModel
     {
         // The user has agreed by now, or there are no messages to send.
         await _api.ChangeModelAsync(ActiveSession!.Id, ActiveSession.Model, model, confirmOnline: true);
+        if (OnlineModel.Parse(model)?.Provider != Online?.Provider)
+        {
+            ResetMemories();
+        }
+
+        ClearMemoryOffer();
         ActiveSession = ActiveSession with { Model = model };
         // The new model may have another price, or not need a summary. Retry asks again if it does.
         SummaryOffer = null;
@@ -358,6 +462,7 @@ public sealed class ChatViewModel
         PendingModel = null;
         ClearProposals();
         ClearSummary();
+        ResetMemories();
         Messages.Clear();
         Draft = "";
         EditText = null;
@@ -399,7 +504,8 @@ public sealed class ChatViewModel
 
     public Task RetryAsync(Func<Task> render) => RunAsync(async () =>
     {
-        if (HasUnansweredPrompt && ActiveSession is not null && Proposal is null && SummaryOffer is null)
+        if (HasUnansweredPrompt && ActiveSession is not null && Proposal is null && SummaryOffer is null &&
+            MemoryOffer is null)
         {
             await AskOrGenerateAsync(render);
         }
@@ -766,6 +872,7 @@ public sealed class ChatViewModel
 
         EditText = null;
         _sendAnyway = null;
+        ClearMemoryOffer();
         Proposal?.Cancel();
         Proposal = null;
     }
@@ -849,6 +956,7 @@ public sealed class ChatViewModel
         bool reachedLimit = false;
         bool hasThought = false;
         TokenUseDto? tokens = null;
+        Guid[]? memories = null;
         CurrentResponse = "";
         OmittedMessages = 0;
         var name = Models.FirstOrDefault(m => m.Id == session.Model)?.Name ?? session.Model;
@@ -864,7 +972,7 @@ public sealed class ChatViewModel
         {
             await render();
             await foreach (var chunk in _api.StreamAsync(session.Model, name, SentMessages.ToArray(),
-                RetrieveMemory, learn, outcome, Summary, _allowOverBudget, cts.Token))
+                RetrieveMemory, learn, outcome, Summary, _allowOverBudget, OnlineMemories, cts.Token))
             {
                 if (chunk.OmittedMessages > 0)
                 {
@@ -874,6 +982,7 @@ public sealed class ChatViewModel
                 reachedLimit |= chunk.ReachedLimit;
                 hasThought |= chunk.IsThinking;
                 tokens = chunk.Tokens ?? tokens;
+                memories = chunk.Memories ?? memories;
                 if (response.Length + chunk.Text.Length > 262144)
                 {
                     throw new InvalidDataException("The response exceeded the storage limit.");
@@ -911,12 +1020,14 @@ public sealed class ChatViewModel
         {
             partial = true;
             Error = "Nothing was sent, because this month's budget for online models is used up.";
-            _sendAnyway = replacement switch
-            {
-                null => RetryAsync,
-                { Question: null } => RegenerateAsync,
-                _ => SendEditAsync
-            };
+            _sendAnyway = SendAgain(replacement);
+        }
+        catch (OnlineMemoryException)
+        {
+            partial = true;
+            Status = "Nothing was sent.";
+            MemoryOffer = new MemoryOffer(HasLocalModel: false, IsWaiting: true);
+            _sendWaiting = SendAgain(replacement);
         }
         catch (Exception ex) when (IsExpected(ex))
         {
@@ -952,6 +1063,7 @@ public sealed class ChatViewModel
             }
 
             CurrentResponse = "";
+            ReportMemories(memories);
             if (replacement is not null)
             {
                 Status = $"{Status} {replacement.KeptStatus}".TrimStart();
@@ -961,6 +1073,7 @@ public sealed class ChatViewModel
         else if (previous is not null && (partial || (reachedLimit && !previous.IsPartial)))
         {
             CurrentResponse = "";
+            ReportMemories(memories);
             if (!partial)
             {
                 Status = "The new reply was cut off because it reached the length limit.";
@@ -981,15 +1094,33 @@ public sealed class ChatViewModel
             using var saveTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             var saved = replacement is null
                 ? await _api.AppendAsync(session.Id, Messages.Count,
-                    "assistant", CurrentResponse, partial, session.Model, tokens, saveTimeout.Token)
+                    "assistant", CurrentResponse, partial, session.Model, tokens, memories, saveTimeout.Token)
                 : await _api.ReplaceReplyAsync(session.Id, replacement.Last.CreatedAt, replacement.Question,
-                    CurrentResponse, partial, session.Model, tokens, saveTimeout.Token);
+                    CurrentResponse, partial, session.Model, tokens, memories, saveTimeout.Token);
             _ownReplies.Remove(saved.Sequence);
             Messages.Add(saved);
             CurrentResponse = "";
         }
 
         await ReloadAsync(session.Id);
+    }
+
+    private Func<Func<Task>, Task> SendAgain(Replacement? replacement) => replacement switch
+    {
+        null => RetryAsync,
+        { Question: null } => RegenerateAsync,
+        _ => SendEditAsync
+    };
+
+    /// <summary>Says that memories were sent when there is no saved reply to list them.</summary>
+    private void ReportMemories(Guid[]? memories)
+    {
+        if (memories is { Length: > 0 } && Online is { } online)
+        {
+            Status = $"{Status} {online.ProviderName} may already have received " +
+                $"{(memories.Length == 1 ? "1 memory" : $"{memories.Length} memories")} with this message.";
+            Status = Status.TrimStart();
+        }
     }
 
     private async Task RefreshSessionsAsync() => Sessions = await _api.ListAsync();

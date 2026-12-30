@@ -149,7 +149,7 @@ public sealed class AnthropicChatProviderTests : IDisposable
         var upstream = new UnfinishedStream(Events(Start, Text));
         _network.Body = new StreamContent(upstream);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        using var response = await _provider.ChatAsync(CreateRequest("claude-opus-5-6", ("user", "Hi")), true, stop.Token);
+        using var response = await _provider.ChatAsync(CreateRequest("claude-opus-5-6", ("user", "Hi")), true, null, stop.Token);
         await using var stream = await response.Content.ReadAsStreamAsync(stop.Token);
         Assert.True(await stream.ReadAsync(new byte[1024], stop.Token) > 0);
         await stop.CancelAsync();
@@ -181,7 +181,7 @@ public sealed class AnthropicChatProviderTests : IDisposable
     public async Task TheUserCanTurnOffReusingMessages()
     {
         _network.Reply = Events(Start, Text, End("end_turn"), Stop);
-        using var response = await _provider.ChatAsync(CreateRequest("claude-opus-5-6", ("user", "Hi")), false,
+        using var response = await _provider.ChatAsync(CreateRequest("claude-opus-5-6", ("user", "Hi")), false, null,
             TestContext.Current.CancellationToken);
         Assert.DoesNotContain("cache_control", Assert.Single(_network.Requests).Body);
     }
@@ -193,6 +193,37 @@ public sealed class AnthropicChatProviderTests : IDisposable
     public async Task SendsNothingItDoesNotUnderstand(string model, string role)
     {
         using var response = await ChatAsync(model, (role, "Hi"));
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        Assert.Empty(_network.Requests);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SendsMemoriesAfterTheMessagesThatCanBeReused(bool reuse)
+    {
+        _network.Reply = Events(Start, Text, End("end_turn"), Stop);
+        await ReadAsync(await _provider.ChatAsync(CreateRequest("claude-opus-5-6",
+            ("system", "Be brief"), ("user", "One"), ("assistant", "Two"), ("user", "Three")), reuse, "Memories",
+            TestContext.Current.CancellationToken));
+
+        var sent = JsonNode.Parse(Assert.Single(_network.Requests).Body)!.AsObject();
+        // Reuse for the whole request would store the memories too, and the next message would never match that.
+        Assert.False(sent.ContainsKey("cache_control"));
+        Assert.Equal("Be brief", sent["system"]!.GetValue<string>());
+        var messages = sent["messages"]!.AsArray();
+        Assert.Equal("One", messages[0]!["content"]!.GetValue<string>());
+        var last = messages[2]!["content"]!.AsArray();
+        Assert.Equal(["Three", "Memories"], last.Select(b => b!["text"]!.GetValue<string>()));
+        Assert.Equal(reuse ? "ephemeral" : null, last[0]!["cache_control"]?["type"]!.GetValue<string>());
+        Assert.Null(last[1]!["cache_control"]);
+    }
+
+    [Fact]
+    public async Task RefusesToSendMemoriesWithoutAQuestion()
+    {
+        using var response = await _provider.ChatAsync(CreateRequest("claude-opus-5-6",
+            ("user", "One"), ("assistant", "Two")), true, "Memories", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
         Assert.Empty(_network.Requests);
     }
@@ -281,7 +312,7 @@ public sealed class AnthropicChatProviderTests : IDisposable
     }
 
     private Task<HttpResponseMessage> ChatAsync(string model, params (string Role, string Content)[] messages) =>
-        _provider.ChatAsync(CreateRequest(model, messages), true, TestContext.Current.CancellationToken);
+        _provider.ChatAsync(CreateRequest(model, messages), true, null, TestContext.Current.CancellationToken);
 
     private static JsonObject CreateRequest(string model, params (string Role, string Content)[] messages) => new()
     {
