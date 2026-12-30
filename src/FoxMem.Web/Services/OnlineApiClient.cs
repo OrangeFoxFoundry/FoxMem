@@ -25,6 +25,9 @@ public sealed class OnlineApiClient
     public Task SetAsync(string id, bool on, CancellationToken ct) =>
         PutAsync(Uri.EscapeDataString(id), new OnlineSwitch(on), ct);
 
+    public Task SetAlwaysMemoriesAsync(string id, bool always, CancellationToken ct) =>
+        PutAsync($"{Uri.EscapeDataString(id)}/memories", new OnlineSwitch(always), ct);
+
     private async Task PutAsync<T>(string path, T value, CancellationToken ct)
     {
         using var response = await _client.PutAsJsonAsync($"{Route}/{path}", value, ct);

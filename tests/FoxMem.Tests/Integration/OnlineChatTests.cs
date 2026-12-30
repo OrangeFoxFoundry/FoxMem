@@ -43,6 +43,8 @@ public sealed class OnlineChatTests
         var message = Assert.Single(request["messages"]!.AsArray());
         Assert.Equal("walnut desks", message!["content"]!.GetValue<string>());
         Assert.True(Assert.Single(chosen.Reuse));
+        Assert.Null(Assert.Single(chosen.Memories));
+        Assert.False(response.Headers.Contains("X-FoxMem-Memories"));
         Assert.Empty(other.Requests);
         Assert.Equal(0, factory.Provider.ChatCalls);
     }
@@ -257,7 +259,7 @@ public sealed class OnlineChatTests
     }
 
     /// <summary>Every provider is on and has a key.</summary>
-    private static OnlineAccess CreateAccess(FoxMemApiFactory factory)
+    internal static OnlineAccess CreateAccess(FoxMemApiFactory factory)
     {
         var access = OnlineAccessTests.CreateWithoutEncryption(
             Path.Combine(Path.GetDirectoryName(factory.DatabasePath)!, "online"));
@@ -313,8 +315,9 @@ public sealed class OnlineChatTests
             Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
         }
 
-        Assert.Equal(new OnlineLimitStatus(new OnlineLimits(), 0),
-            await client.GetFromJsonAsync<OnlineLimitStatus>("/api/online/limits", ct));
+        var saved = await client.GetFromJsonAsync<OnlineLimitStatus>("/api/online/limits", ct);
+        Assert.Equal((new OnlineLimits(), 0m), (saved!.Limits, saved.Spent));
+        Assert.Empty(saved.AlwaysMemories!);
     }
 
     [Fact]
@@ -403,8 +406,11 @@ public sealed class OnlineChatTests
     internal static HttpClient CreateClient(FoxMemApiFactory factory, params IOnlineChatProvider[] providers) =>
         CreateClient(factory, CreateAccess(factory), providers);
 
-    private static HttpClient CreateClient(FoxMemApiFactory factory, OnlineAccess access,
-        params IOnlineChatProvider[] providers)
+    internal static HttpClient CreateClient(FoxMemApiFactory factory, OnlineAccess access,
+        params IOnlineChatProvider[] providers) => CreateClient(factory, access, _ => { }, providers);
+
+    internal static HttpClient CreateClient(FoxMemApiFactory factory, OnlineAccess access,
+        Action<IServiceCollection> configure, params IOnlineChatProvider[] providers)
     {
         var client = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
@@ -415,6 +421,8 @@ public sealed class OnlineChatTests
             {
                 services.AddSingleton(provider);
             }
+
+            configure(services);
         })).CreateClient();
         client.DefaultRequestHeaders.Add("X-Api-Key", FoxMemApiFactory.ApiKey);
         return client;
@@ -441,6 +449,7 @@ public sealed class OnlineChatTests
         public int ModelLists { get; private set; }
         public List<JsonObject> Requests { get; } = [];
         public List<bool> Reuse { get; } = [];
+        public List<string?> Memories { get; } = [];
         /// <summary>Writes the reply to each request instead of the usual one.</summary>
         public Func<HttpResponseMessage>? Answer { get; set; }
 
@@ -451,11 +460,12 @@ public sealed class OnlineChatTests
                 : Task.FromResult<IReadOnlyList<OnlineModelName>>([new("model", "Model")]);
         }
 
-        public Task<HttpResponseMessage> ChatAsync(JsonObject request, bool reuseMessages,
+        public Task<HttpResponseMessage> ChatAsync(JsonObject request, bool reuseMessages, string? memories = null,
             CancellationToken cancellationToken = default)
         {
             Requests.Add(request.DeepClone().AsObject());
             Reuse.Add(reuseMessages);
+            Memories.Add(memories);
             return Task.FromResult(Answer?.Invoke() ?? new HttpResponseMessage
             {
                 Content = new StringContent(Reply, System.Text.Encoding.UTF8, "application/json")

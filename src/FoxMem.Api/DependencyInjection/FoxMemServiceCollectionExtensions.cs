@@ -90,6 +90,7 @@ public static class FoxMemServiceCollectionExtensions
     public static IServiceCollection AddFoxMemRetrieval(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddScoped<MemoryContextBuilder>();
+        services.AddScoped<OnlineMemorySelector>();
 
         var section = configuration.GetSection("FoxMem:Embeddings");
 
@@ -119,6 +120,10 @@ public static class FoxMemServiceCollectionExtensions
                 provider.GetRequiredService<IVectorStore>(),
                 provider.GetRequiredService<IEmbeddingProvider>(),
                 minimumSimilarity));
+
+        services.AddScoped<StrictMemoryRetriever>(provider => new StrictMemoryRetriever(
+            provider.GetRequiredService<SqliteMemoryStore>(),
+            provider.GetRequiredService<SemanticMemoryRetriever>()));
 
         services.AddScoped<HybridMemoryRetriever>(provider =>
         {

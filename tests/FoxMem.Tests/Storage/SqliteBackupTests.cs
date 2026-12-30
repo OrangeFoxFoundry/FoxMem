@@ -135,7 +135,7 @@ public sealed class SqliteBackupTests : IDisposable
         var (memories, chats, backup) = CreateStores();
         var copy = Path.Combine(_folder, "foxmem.before-update.foxmem");
         Assert.Equal(5L, Scalar(copy, "PRAGMA user_version;"));
-        Assert.Equal(9L, Scalar(DatabasePath, "PRAGMA user_version;"));
+        Assert.Equal(10L, Scalar(DatabasePath, "PRAGMA user_version;"));
 
         await memories.DeleteAsync("local", memory.Id, ct);
         await using (var file = File.OpenRead(copy))

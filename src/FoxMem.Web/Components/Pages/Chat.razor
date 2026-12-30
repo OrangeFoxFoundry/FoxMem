@@ -102,7 +102,12 @@
                     <strong>Send this chat to @recipient.ProviderName?</strong>
                     It has @(ViewModel.Messages.Count == 1 ? "1 message" : $"{ViewModel.Messages.Count:N0} messages").
                     @recipient.ProviderName will receive them with your next message, not just the new one. Earlier
-                    replies may include details from your memories.@(ViewModel.HasSummary ? " This includes the summary of this chat." : "") You can switch back later, but you can't take back
+                    replies may include details from your memories.@(ViewModel.HasSummary ? " This includes the summary of this chat." : "")
+                    @if (ViewModel.AlwaysSendsMemories(recipient))
+                    {
+                        <strong>Your settings also send it up to five memories with each message.</strong>
+                    }
+                    You can switch back later, but you can't take back
                     anything already sent.
                 </p>
                 <div class="chat-actions">
@@ -215,6 +220,10 @@
                             <ChatMessageContent Content="@message.Content" />
                         }
                     </div>
+                    @if (message.Memories is { } sent && OnlineModel.Parse(message.Model) is { } receiver)
+                    {
+                        <SentMemories Memories="sent" ProviderName="@receiver.ProviderName" />
+                    }
                     @if (ViewModel.GetOutcome(message) is { } outcome)
                     {
                         <p class="chat-memory-label" role="status">
@@ -276,7 +285,7 @@
 
         <div class="chat-composer">
             @if (ViewModel.HasUnansweredPrompt && !ViewModel.IsBusy && ViewModel.EditText is null && ViewModel.Proposal is null &&
-                ViewModel.SummaryOffer is null && !ViewModel.IsOverBudget)
+                ViewModel.SummaryOffer is null && ViewModel.MemoryOffer is null && !ViewModel.IsOverBudget)
             {
                 <div class="chat-notice">
                     The last message has no saved reply.
@@ -331,6 +340,46 @@
                     </div>
                 </div>
             }
+            @if (ViewModel.MemoryOffer is { } memoryOffer && ViewModel.Online is { } reader)
+            {
+                <div class="chat-notice chat-online-warning" role="alert">
+                    @if (memoryOffer.IsWaiting)
+                    {
+                        <p>
+                            <strong>No local model can check your memories now, so your message is waiting.</strong>
+                            Without that check, FoxMem relies on search alone.
+                            <strong>Private memories that have nothing to do with your message may be sent to @reader.ProviderName.</strong>
+                            You can't take back anything already sent.
+                        </p>
+                    }
+                    else
+                    {
+                        <p>
+                            <strong>Let @reader.ProviderName see your memories?</strong>
+                            FoxMem will send up to five memories that seem related with each message in this chat.
+                            @reader.ProviderName can keep them under its own rules. Each reply lists the ones that were sent.
+                            @if (!memoryOffer.HasLocalModel)
+                            {
+                                <strong>No local model is loaded to check them, so private memories that have nothing to do with your message may be sent.</strong>
+                            }
+                            You can turn this off at any time, but you can't take back anything already sent.
+                        </p>
+                    }
+                    <div class="chat-actions">
+                        @if (memoryOffer.IsWaiting)
+                        {
+                            <button type="button" class="chat-primary" disabled="@ViewModel.IsBusy" @onclick="DeclineMemoriesAsync">Send without memories</button>
+                            <button type="button" class="foxmem-button" disabled="@ViewModel.IsBusy" @onclick="AcceptMemoriesAsync">Send with unchecked memories</button>
+                            <button type="button" class="foxmem-button" disabled="@ViewModel.IsBusy" @onclick="ViewModel.CancelMemories">Don't send yet</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="chat-primary" disabled="@ViewModel.IsBusy" @onclick="AcceptMemoriesAsync">Send memories in this chat</button>
+                            <button type="button" class="foxmem-button" disabled="@ViewModel.IsBusy" @onclick="ViewModel.CancelMemories">Cancel</button>
+                        }
+                    </div>
+                </div>
+            }
             <textarea class="chat-draft" rows="3" maxlength="16000" aria-label="Message"
                       placeholder="Message FoxMem... (Shift+Enter for a new line)"
                       @ref="_draft" @bind="ViewModel.Draft" @bind:event="oninput" @onkeydown="OnDraftKeyAsync"
@@ -338,10 +387,27 @@
             <div class="chat-composer-actions">
                 @if (ViewModel.Online is not null)
                 {
-                    <p class="chat-online-note">
-                        Sending gives this conversation to @ViewModel.Online.ProviderName, which charges you for usage.
-                        FoxMem doesn't add your memories.
-                    </p>
+                    <div class="chat-online-note">
+                        <p>
+                            Sending gives this conversation to @ViewModel.Online.ProviderName, which charges you for usage.
+                            @(ViewModel.OnlineMemories == OnlineMemoryUse.Off ? "FoxMem doesn't add your memories."
+                                : "FoxMem adds up to five memories that seem related.")
+                        </p>
+                        @if (ViewModel.OnlineMemories == OnlineMemoryUse.Always)
+                        {
+                            <p class="chat-memories-always">
+                                <strong>Memories are being sent.</strong> <a href="/settings">Change this in Settings</a>
+                            </p>
+                        }
+                        else
+                        {
+                            <label>
+                                <input type="checkbox" disabled="@(!ViewModel.CanChangeMemories)" @onchange="ChangeMemoriesAsync"
+                                       checked="@(ViewModel.OnlineMemories != OnlineMemoryUse.Off || ViewModel.MemoryOffer is not null)" />
+                                Let @ViewModel.Online.ProviderName see memories
+                            </label>
+                        }
+                    </div>
                 }
                 else
                 {
@@ -462,10 +528,24 @@
         RequestScroll();
     }
 
-    private Task AcceptSummaryAsync() => RunSummaryAsync(ViewModel.AcceptSummaryAsync);
-    private Task DeclineSummaryAsync() => RunSummaryAsync(ViewModel.DeclineSummaryAsync);
+    private Task ChangeMemoriesAsync()
+    {
+        CancelActions();
+        if (ViewModel.OnlineMemories == OnlineMemoryUse.Off)
+        {
+            return ViewModel.OfferMemoriesAsync();
+        }
 
-    private async Task RunSummaryAsync(Func<Func<Task>, Task> action)
+        ViewModel.StopMemories();
+        return Task.CompletedTask;
+    }
+
+    private Task AcceptMemoriesAsync() => AnswerAsync(ViewModel.AcceptMemoriesAsync);
+    private Task DeclineMemoriesAsync() => AnswerAsync(ViewModel.DeclineMemoriesAsync);
+    private Task AcceptSummaryAsync() => AnswerAsync(ViewModel.AcceptSummaryAsync);
+    private Task DeclineSummaryAsync() => AnswerAsync(ViewModel.DeclineSummaryAsync);
+
+    private async Task AnswerAsync(Func<Func<Task>, Task> action)
     {
         RequestScroll(force: true);
         await action(RenderStreamAsync);

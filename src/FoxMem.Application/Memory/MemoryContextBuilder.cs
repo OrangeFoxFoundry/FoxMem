@@ -1,5 +1,6 @@
 using System.Text.Json;
 using FoxMem.Core.Abstractions;
+using StoredMemory = FoxMem.Core.Models.Memory;
 
 namespace FoxMem.Application.Memory;
 
@@ -12,7 +13,7 @@ public sealed class MemoryContextBuilder
         _retriever = retriever;
     }
 
-    private const int MaxMemories = 5;
+    public const int MaxMemories = 5;
     private const int MaxContextCharacters = 4000;
 
     public async Task<string> BuildAsync(string userId, string query, CancellationToken cancellationToken = default)
@@ -28,18 +29,32 @@ public sealed class MemoryContextBuilder
             limit: MaxMemories,
             cancellationToken: cancellationToken);
 
+        return Describe(results.Select(result => result.Memory), memory => new
+        {
+            id = memory.Id,
+            content = memory.Content,
+            type = memory.Type.ToString(),
+            subject = memory.Subject
+        }).Text;
+    }
+
+    /// <summary>
+    /// Describes memories to an online model, which only gets their content. Included has the ones that fit.
+    /// </summary>
+    public static (string Text, IReadOnlyList<StoredMemory> Included) DescribeOnline(
+        IEnumerable<StoredMemory> memories) => Describe(memories, memory => new { content = memory.Content });
+
+    private static (string Text, IReadOnlyList<StoredMemory> Included) Describe<T>(
+        IEnumerable<StoredMemory> items, Func<StoredMemory, T> select)
+    {
         var entries = new List<string>();
+        var included = new List<StoredMemory>();
         var usedCharacters = 2;
 
-        foreach (var result in results)
+        foreach (var item in items)
         {
-            var entry = JsonSerializer.Serialize(new
-            {
-                id = result.Memory.Id,
-                content = result.Memory.Content,
-                type = result.Memory.Type.ToString(),
-                subject = result.Memory.Subject
-            });
+            // This escapes < and >, so a memory cannot imitate a tag.
+            var entry = JsonSerializer.Serialize(select(item));
 
             if (usedCharacters + entry.Length + 1 > MaxContextCharacters)
             {
@@ -47,17 +62,18 @@ public sealed class MemoryContextBuilder
             }
 
             entries.Add(entry);
+            included.Add(item);
             usedCharacters += entry.Length + 1;
         }
 
         if (entries.Count == 0)
         {
-            return string.Empty;
+            return (string.Empty, included);
         }
 
         var memories = $"[{string.Join(",", entries)}]";
 
-        return $"""
+        return ($"""
             Personal context supplied by FoxMem:
 
             The following memories provide background knowledge
@@ -78,6 +94,6 @@ public sealed class MemoryContextBuilder
 
             Personal memories (JSON):
             {memories}
-            """;
+            """, included);
     }
 }

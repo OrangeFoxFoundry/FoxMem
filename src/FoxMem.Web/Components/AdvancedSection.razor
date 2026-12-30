@@ -1,0 +1,110 @@
+@namespace FoxMem.Web.Components
+@using System.Text.Json
+@using FoxMem.Core.Models
+@implements IDisposable
+@inject OnlineApiClient Api
+
+<section class="model-list" aria-label="Advanced settings">
+    <details class="settings-group settings-advanced" @ontoggle="RefreshAsync">
+        <summary>Advanced</summary>
+        @foreach (var provider in _providers)
+        {
+            <div class="online-provider" @key="provider.Id">
+                <h3>Always let @provider.Name see memories</h3>
+                @if (provider.AlwaysMemories)
+                {
+                    <p class="error-panel">
+                        <strong>This is on.</strong> Every chat with an @provider.Name model sends memories, without asking.
+                    </p>
+                    <button type="button" disabled="@_busy" @onclick="() => SetAsync(provider, false)">Turn off</button>
+                    <p class="muted">Turning this off can't take back anything already sent.</p>
+                }
+                else if (_confirming == provider.Id)
+                {
+                    <div class="settings-danger" role="alert">
+                        <p><strong>Warning: this sends private memories to @provider.Name without asking you.</strong></p>
+                        <ul>
+                            <li>Every chat with an @provider.Name model sends up to five memories with each message, including chats you already have.</li>
+                            <li>FoxMem won't ask first, even when no local model is loaded. Memories that have nothing to do with your message may then be sent.</li>
+                            <li>@provider.Name can keep them under its own rules. You can turn this off later, but you can't take back anything already sent.</li>
+                        </ul>
+                        <div class="model-actions">
+                            <button type="button" disabled="@_busy" @onclick="() => SetAsync(provider, true)">Always send memories</button>
+                            <button type="button" disabled="@_busy" @onclick="() => _confirming = null">Cancel</button>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <p class="muted">
+                        @(provider.On ? "Normally you choose this in each chat, and it starts off."
+                            : $"To use this, first allow {provider.Name} models in chat above. Then close and open this section.")
+                    </p>
+                    <button type="button" disabled="@(_busy || !provider.On)" @onclick="() => _confirming = provider.Id">Turn on...</button>
+                }
+            </div>
+        }
+        @if (_providers.Length == 0 && _error is null)
+        {
+            <p class="muted">There are no advanced settings to change.</p>
+        }
+        @if (_error is not null)
+        {
+            <p class="error-panel" role="alert">@_error</p>
+        }
+    </details>
+</section>
+
+@code {
+    private readonly CancellationTokenSource _stop = new();
+    private OnlineProviderStatus[] _providers = [];
+    private string? _confirming;
+    private string? _error;
+    private bool _busy;
+
+    // The provider may have been turned on or off above since this was last open.
+    private Task RefreshAsync() => RunAsync(() => Task.CompletedTask);
+
+    private Task SetAsync(OnlineProviderStatus provider, bool always) =>
+        RunAsync(() => Api.SetAlwaysMemoriesAsync(provider.Id, always, _stop.Token));
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        _confirming = null;
+        try
+        {
+            try
+            {
+                await action();
+            }
+            catch (InvalidDataException ex)
+            {
+                _error = ex.Message;
+            }
+
+            // Show what is really saved, even if the change failed.
+            _providers = await Api.GetAsync(_stop.Token);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException)
+        {
+            _error = "Could not check the advanced settings. Check that FoxMem is running, then close and open this section.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        _stop.Cancel();
+        _stop.Dispose();
+    }
+}

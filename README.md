@@ -93,7 +93,7 @@ Point an OpenAI-compatible client at `http://127.0.0.1:5000/v1` and use your loc
 
 With a local chat model, your chats, approved memories and model inference stay on your computer. The Windows launcher checks GitHub for updates on startup unless you untick **Check GitHub when FoxMem starts**. You choose when to install an update. Downloading a model from **Discover** contacts Hugging Face.
 
-If you turn on [online models](docs/Chat.md#online-models), the chats that use one are sent to its provider. Anthropic is the only one so far. FoxMem doesn't add your memories to those chats, but if you switch an existing chat to an online model, its earlier replies may repeat some. Chats with local models still stay on your computer.
+If you turn on [online models](docs/Chat.md#online-models), the chats that use one are sent to its provider. Anthropic is the only one so far. FoxMem doesn't add your memories to those chats unless you [allow it](docs/Chat.md#letting-an-online-model-see-memories), but if you switch an existing chat to an online model, its earlier replies may repeat some. Chats with local models still stay on your computer.
 
 Keep the services on loopback. Apart from online models, FoxMem only connects to chat and embedding servers on this computer. They receive your prompts and selected memories, so only use servers you trust. Treat your database, backups, conversation history, API keys and launcher logs as private. Please [report security issues privately](SECURITY.md).
 

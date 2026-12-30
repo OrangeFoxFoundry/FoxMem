@@ -107,7 +107,12 @@
 .chat-usage p { margin: 4px 0 0; display: flex; align-items: center; flex-wrap: wrap; gap: 2px 14px; }
 .chat-usage meter { width: 90px; }
 .chat-usage-warning { color: var(--chat-accent); font-weight: 600; }
-.chat-online-note { flex: 1 1 240px; min-width: 0; color: var(--chat-accent); font-size: 12px; }
+.chat-online-note { flex: 1 1 240px; min-width: 0; color: var(--chat-accent); font-size: 12px; display: grid; gap: 6px; }
+.chat-online-note p { margin: 0; }
+.chat-online-note label { display: flex; gap: 5px; align-items: center; justify-self: start; color: var(--text); cursor: pointer; }
+.chat-online-note input { accent-color: var(--chat-accent); }
+.chat-memories-always { color: var(--danger); }
+.chat-memories-always a { color: inherit; text-decoration: underline; }
 .chat-error { border-color: #783b40; color: var(--danger); }
 .chat-transcript { flex: 1; min-height: 0; overflow: auto; padding: 24px clamp(14px, 4vw, 46px); }
 .chat-empty { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 14px; }
@@ -133,6 +138,9 @@
 .chat-memory li { margin: 4px 0; }
 .chat-memory li .foxmem-tag { margin-right: 6px; }
 .chat-memory .chat-error-text, .chat-conflict { color: var(--danger); }
+.chat-sent-memories { margin: 8px 0 4px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.chat-sent-memories summary { cursor: pointer; }
+.chat-sent-memories ul { margin: 6px 0 0; padding-left: 20px; }
 .chat-memory-label { margin: 8px 0 4px; padding-top: 8px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .chat-message-meta { display: flex; align-items: center; gap: 10px; font-size: 12px; margin-bottom: 8px; }
 .chat-assistant .chat-message-meta strong { color: var(--chat-accent); }

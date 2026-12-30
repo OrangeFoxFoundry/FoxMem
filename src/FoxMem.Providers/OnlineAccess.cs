@@ -75,8 +75,29 @@ public sealed class OnlineAccess
     public void SetOn(OnlineProvider provider, bool isOn) => Change(settings =>
     {
         var others = settings.On.Where(id => id != provider.Id);
-        return settings with { On = isOn ? [.. others, provider.Id] : [.. others] };
+        return settings with
+        {
+            On = isOn ? [.. others, provider.Id] : [.. others],
+            // Turning the provider on again later must not bring this back without a new warning.
+            AlwaysMemories = isOn ? settings.AlwaysMemories : Without(settings.AlwaysMemories, provider)
+        };
     });
+
+    /// <summary>
+    /// Whether the user chose to send memories with every chat to this provider, without asking. Restoring a backup
+    /// cannot turn this on.
+    /// </summary>
+    public bool AlwaysSendsMemories(OnlineProvider provider) => ReadSettings() is var settings &&
+        settings.On.Contains(provider.Id) && settings.AlwaysMemories?.Contains(provider.Id) == true;
+
+    public void SetAlwaysSendsMemories(OnlineProvider provider, bool always) => Change(settings =>
+    {
+        var others = Without(settings.AlwaysMemories, provider);
+        return settings with { AlwaysMemories = always ? [.. others, provider.Id] : others };
+    });
+
+    private static string[] Without(string[]? ids, OnlineProvider provider) =>
+        [.. (ids ?? []).Where(id => id != provider.Id)];
 
     public OnlineLimits Limits
     {
@@ -148,5 +169,5 @@ public sealed class OnlineAccess
         : throw new PlatformNotSupportedException("Online models are only available on Windows.");
 
     private sealed record Settings(string[] On, int? SendLimit = null, decimal? MonthlyBudget = null,
-        bool? ReuseMessages = null, LongChatMode? LongChats = null);
+        bool? ReuseMessages = null, LongChatMode? LongChats = null, string[]? AlwaysMemories = null);
 }

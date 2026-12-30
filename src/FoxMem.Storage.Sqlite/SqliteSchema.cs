@@ -4,7 +4,7 @@ namespace FoxMem.Storage.Sqlite;
 
 internal static class SqliteSchema
 {
-    internal const int CurrentVersion = 9;
+    internal const int CurrentVersion = 10;
 
     public static void Initialise(string connectionString)
     {
@@ -97,6 +97,12 @@ internal static class SqliteSchema
         if (version == 8)
         {
             MigrateToVersion9(connection, transaction);
+            version = 9;
+        }
+
+        if (version == 9)
+        {
+            MigrateToVersion10(connection, transaction);
         }
 
         transaction.Commit();
@@ -446,6 +452,20 @@ internal static class SqliteSchema
             );
 
             PRAGMA user_version = 9;
+            """;
+        command.ExecuteNonQuery();
+    }
+
+    private static void MigrateToVersion10(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        // The IDs of the memories that went to an online provider. The text is not copied, so that deleting a memory
+        // really deletes it.
+        command.CommandText = """
+            ALTER TABLE chat_messages ADD COLUMN memories TEXT CHECK (json_valid(memories));
+
+            PRAGMA user_version = 10;
             """;
         command.ExecuteNonQuery();
     }

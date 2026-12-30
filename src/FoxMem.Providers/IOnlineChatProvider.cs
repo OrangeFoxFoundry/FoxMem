@@ -18,9 +18,11 @@ public interface IOnlineChatProvider
     /// <summary>
     /// Sends an OpenAI-style chat request and returns a response in the same style. Error responses must not contain
     /// the provider's own text, which could repeat part of the API key or the chat. Set reuseMessages if the same
-    /// messages are likely to be sent again soon, as that can cost less.
+    /// messages are likely to be sent again soon, as that can cost less. Set memories to the text that describes the
+    /// user's memories, if they agreed to send some. It goes after the last message, which must be the user's, and is
+    /// not part of the messages that can be reused.
     /// </summary>
-    Task<HttpResponseMessage> ChatAsync(JsonObject request, bool reuseMessages,
+    Task<HttpResponseMessage> ChatAsync(JsonObject request, bool reuseMessages, string? memories = null,
         CancellationToken cancellationToken = default);
 }
 

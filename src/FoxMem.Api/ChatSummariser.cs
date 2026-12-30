@@ -62,7 +62,7 @@ internal static class ChatSummariser
                     new JsonObject { ["role"] = "user", ["content"] = prompt })
             };
             // This is only sent once, so storing it for reuse would cost more and save nothing.
-            using var response = await provider.ChatAsync(request, reuseMessages: false, ct);
+            using var response = await provider.ChatAsync(request, reuseMessages: false, cancellationToken: ct);
             (content, var used) = await ReadAsync(response, ct);
             cost = used is null ? cost : (cost ?? 0) + used;
         }
