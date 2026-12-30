@@ -198,17 +198,24 @@ public static class FoxMemServiceCollectionExtensions
         }
 
         services.AddSingleton<IOnlineChatProvider>(provider => new AnthropicChatProvider(
-            new SocketsHttpHandler
-            {
-                AllowAutoRedirect = false,
-                UseCookies = false,
-                ConnectTimeout = TimeSpan.FromSeconds(30),
-                PooledConnectionLifetime = TimeSpan.FromMinutes(5)
-            },
+            CreateOnlineNetwork(),
             provider.GetRequiredService<OnlineAccess>(),
             provider.GetRequiredService<OnlineSpending>(),
             provider.GetRequiredService<ILogger<AnthropicChatProvider>>()));
+        services.AddSingleton<IOnlineChatProvider>(provider => new OpenAiChatProvider(
+            CreateOnlineNetwork(),
+            provider.GetRequiredService<OnlineAccess>(),
+            provider.GetRequiredService<OnlineSpending>(),
+            provider.GetRequiredService<ILogger<OpenAiChatProvider>>()));
     }
+
+    private static SocketsHttpHandler CreateOnlineNetwork() => new()
+    {
+        AllowAutoRedirect = false,
+        UseCookies = false,
+        ConnectTimeout = TimeSpan.FromSeconds(30),
+        PooledConnectionLifetime = TimeSpan.FromMinutes(5)
+    };
 
     private static void RegisterEmbeddingProvider(IServiceCollection services, IConfigurationSection section)
     {

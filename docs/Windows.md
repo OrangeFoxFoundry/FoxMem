@@ -18,11 +18,16 @@ Only browsers you open from the launcher can use FoxMem. See [Browser sign-in](#
 
 ## Online models
 
-FoxMem works without these. To chat with Claude, select **Online model keys...** in the launcher window and paste your own [Anthropic API key](https://platform.claude.com/keys/api-keys). When you create the key, choose one workspace as its **Scope**, as FoxMem doesn't support **Organization** keys. Copy it straight away, because the full key is only shown once. The key is encrypted for your Windows account and saved in `%LOCALAPPDATA%\FoxMem\Online`, outside the database. Backups never include it, and it is never shown in the browser. Select **Remove** to delete it.
+FoxMem works without these. To chat with Claude or GPT models, select **Online model keys...** in the launcher window and paste your own API key.
 
-Then turn on **Allow Anthropic models in chat** in **Settings**. Read [Online models](Chat.md#online-models) first, as it explains what is sent and what it costs.
+- **Anthropic:** create a key in the [Claude Console](https://platform.claude.com/keys/api-keys). Choose one workspace as its **Scope**, as FoxMem doesn't support **Organization** keys.
+- **OpenAI:** create a key on the [OpenAI Platform](https://platform.openai.com/settings/organization/api-keys). If you limit its permissions, it must still be able to list models and write to the Responses API.
 
-If you use `Start-FoxMem.ps1`, run `.\Start-FoxMem.ps1 -SetAnthropicKey` to save the key. The two launchers share it.
+Copy the key straight away, because the full key is only shown once. It is encrypted for your Windows account and saved in `%LOCALAPPDATA%\FoxMem\Online`, outside the database. Backups never include it, and it is never shown in the browser. Select **Remove** to delete it.
+
+Then turn on **Allow Anthropic models in chat** or **Allow OpenAI models in chat** in **Settings**. Read [Online models](Chat.md#online-models) first, as it explains what is sent and what it costs.
+
+If you use `Start-FoxMem.ps1`, run `.\Start-FoxMem.ps1 -SetAnthropicKey` or `.\Start-FoxMem.ps1 -SetOpenAIKey` to save a key. The two launchers share it.
 
 ## Browser sign-in
 

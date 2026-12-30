@@ -1,7 +1,5 @@
 using System.IO.Pipelines;
-using System.Net;
 using System.Text;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Anthropic;
 using Anthropic.Exceptions;
@@ -21,8 +19,6 @@ namespace FoxMem.Api;
 internal sealed class AnthropicChatProvider : IOnlineChatProvider
 {
     private const string Host = "api.anthropic.com";
-    // Claude thinks before it answers, and both count towards this.
-    private const int MaxReplyTokens = 25_000;
 
     // Prices are from https://platform.claude.com/docs/en/about-claude/pricing on 28 December 2026.
     private static readonly ClaudeModel[] KnownModels =
@@ -68,20 +64,22 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
     public async Task<HttpResponseMessage> ChatAsync(JsonObject request, bool reuseMessages, string? memories = null,
         CancellationToken cancellationToken = default)
     {
-        if (KnownModels.FirstOrDefault(m => m.Id == GetString(request["model"])) is not { } model ||
-            CreateParams(request, model.Id, reuseMessages, memories) is not { } parameters)
+        if (KnownModels.FirstOrDefault(m => m.Id == OnlineChat.GetString(request["model"])) is not { } model ||
+            OnlineChat.ReadMessages(request, memories) is not { } messages)
         {
-            return CreateError("FoxMem can't send this chat to Anthropic.");
+            return OnlineChat.CreateError("FoxMem can't send this chat to Anthropic.");
         }
 
         // Hold the most this reply could cost aside until it ends, so the budget cannot be passed twice at once.
-        var estimate = EstimateCost(request, memories, model);
+        var estimate = model.GetCost(new ClaudeUse(Input: OnlineChat.EstimatePrompt(messages, memories),
+            Output: OnlineChat.MaxReplyTokens));
         var reservation = _spending.Reserve(estimate);
 
         IAsyncEnumerator<RawMessageStreamEvent>? events = null;
         try
         {
-            events = CreateClient().Messages.CreateStreaming(parameters, cancellationToken)
+            events = CreateClient().Messages.CreateStreaming(
+                    CreateParams(messages, model.Id, reuseMessages, memories), cancellationToken)
                 .GetAsyncEnumerator(cancellationToken);
             // Nothing is sent until here, so a refused request fails before the reply starts.
             if (!await events.MoveNextAsync())
@@ -97,21 +95,19 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
             }
 
             // Nothing reached the model, so release the reservation without charging for it.
-            AddToSpending(reservation, 0);
+            OnlineChat.Settle(_spending, reservation, 0, _logger);
 
             if (ex is OperationCanceledException)
             {
                 throw;
             }
 
-            return CreateError(Explain(ex));
+            return OnlineChat.CreateError(Explain(ex));
         }
 
         var pipe = new Pipe();
         _ = CopyReplyAsync(events, pipe.Writer, model, reservation, estimate);
-        var content = new StreamContent(pipe.Reader.AsStream());
-        content.Headers.ContentType = new("text/event-stream");
-        return new HttpResponseMessage { Content = content };
+        return OnlineChat.CreateReply(pipe);
     }
 
     // A new client for each request means that a changed or removed key applies straight away.
@@ -125,54 +121,15 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
         MaxRetries = 0
     };
 
-    /// <summary>
-    /// Returns null if the request is not a text chat, or if there are memories and the last message is not the user's.
-    /// </summary>
-    private static MessageCreateParams? CreateParams(JsonObject request, string model, bool reuseMessages,
-        string? memories)
+    private static MessageCreateParams CreateParams(IReadOnlyList<(string Role, string Text)> chat, string model,
+        bool reuseMessages, string? memories)
     {
-        if (request["messages"] is not JsonArray items)
-        {
-            return null;
-        }
-
-        var system = new List<string>();
+        var system = chat.Where(m => m.Role == "system").Select(m => m.Text).ToArray();
         var messages = new List<MessageParam>();
-        string? question = null;
-        foreach (var item in items)
+        foreach (var (role, text) in chat.Where(m => m.Role != "system"))
         {
-            if (item is not JsonObject message || GetString(message["content"]) is not { } text)
-            {
-                return null;
-            }
-
-            // Anthropic refuses empty messages.
-            if (string.IsNullOrWhiteSpace(text))
-            {
-                continue;
-            }
-
-            switch (GetString(message["role"]))
-            {
-                case "system":
-                    system.Add(text);
-                    break;
-                case "user":
-                    question = text;
-                    messages.Add(new UserMessageParam { Content = text });
-                    break;
-                case "assistant":
-                    question = null;
-                    messages.Add(new AssistantMessageParam { Content = text });
-                    break;
-                default:
-                    return null;
-            }
-        }
-
-        if (messages.Count == 0 || (memories is not null && question is null))
-        {
-            return null;
+            messages.Add(role == "user" ? new UserMessageParam { Content = text }
+                : new AssistantMessageParam { Content = text });
         }
 
         if (memories is not null)
@@ -183,7 +140,7 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
             {
                 Content = new List<ContentBlockParam>
                 {
-                    new TextBlockParam { Text = question!, CacheControl = reuseMessages ? new CacheControlEphemeral() : null },
+                    new TextBlockParam { Text = chat.Last(m => m.Role == "user").Text, CacheControl = reuseMessages ? new CacheControlEphemeral() : null },
                     new TextBlockParam { Text = memories }
                 }
             };
@@ -193,7 +150,7 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
         var parameters = new MessageCreateParams
         {
             Model = model,
-            MaxTokens = MaxReplyTokens,
+            MaxTokens = OnlineChat.MaxReplyTokens,
             OutputConfig = new OutputConfig { Effort = Effort.Medium },
             Messages = messages
         };
@@ -203,7 +160,7 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
             parameters = parameters with { CacheControl = new CacheControlEphemeral() };
         }
 
-        return system.Count == 0 ? parameters : parameters with { System = string.Join("\n\n", system) };
+        return system.Length == 0 ? parameters : parameters with { System = string.Join("\n\n", system) };
     }
 
     /// <summary>Rewrites Anthropic's events in the style that the gateway and the chat page use.</summary>
@@ -220,7 +177,7 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
                 {
                     use = use.Add(events.Current);
                     if (Translate(events.Current, use, model) is { } chunk &&
-                        !await WriteAsync(writer, chunk.ToJsonString()))
+                        !await OnlineChat.WriteAsync(writer, chunk))
                     {
                         // The user stopped the reply, or closed the page.
                         return;
@@ -236,40 +193,15 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
         }
         catch (Exception ex)
         {
-            await WriteAsync(writer, CreateErrorBody(Explain(ex)).ToJsonString());
+            await OnlineChat.WriteAsync(writer, OnlineChat.CreateErrorBody(Explain(ex)));
             completed = true;
         }
         finally
         {
             // A stopped reply never reports its thinking, so charge the full estimate for it. This comes first, so
             // that the chat page sees the new total as soon as the reply ends.
-            AddToSpending(reservation, completed ? model.GetCost(use) : estimate);
+            OnlineChat.Settle(_spending, reservation, completed ? model.GetCost(use) : estimate, _logger);
             await writer.CompleteAsync();
-        }
-    }
-
-    /// <summary>The most a reply could cost: the whole prompt sent new, and the reply at its token limit.</summary>
-    private static decimal EstimateCost(JsonObject request, string? memories, ClaudeModel model)
-    {
-        var prompt = request["messages"] is JsonArray messages
-            ? messages.Sum(m => m is JsonObject message && GetString(message["content"]) is { } text
-                ? OnlineLimits.EstimateTokens(text) : 0)
-            : 0;
-        prompt += memories is null ? 0 : OnlineLimits.EstimateTokens(memories);
-
-        return model.GetCost(new ClaudeUse(Input: prompt, Output: MaxReplyTokens));
-    }
-
-    private void AddToSpending(Guid reservation, decimal cost)
-    {
-        try
-        {
-            _spending.Settle(reservation, cost);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            _logger.LogWarning("The monthly total for online models could not be saved ({ErrorType}).",
-                ex.GetType().Name);
         }
     }
 
@@ -277,13 +209,12 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
     {
         if (item.TryPickContentBlockStart(out var block) && block.ContentBlock.TryPickThinking(out _))
         {
-            // Anthropic does not send the thinking itself. This only tells the chat page that it has started.
-            return CreateChunk(new JsonObject { ["reasoning_content"] = "..." });
+            return OnlineChat.CreateThinkingChunk();
         }
 
         if (item.TryPickContentBlockDelta(out var delta) && delta.Delta.TryPickText(out var text))
         {
-            return CreateChunk(new JsonObject { ["content"] = text.Text });
+            return OnlineChat.CreateChunk(new JsonObject { ["content"] = text.Text });
         }
 
         if (!item.TryPickDelta(out var end))
@@ -291,45 +222,16 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
             return null;
         }
 
-        var chunk = CreateChunk([], end.Delta.StopReason?.Raw() switch
+        var reason = end.Delta.StopReason?.Raw() switch
         {
             null => null,
             "max_tokens" or "model_context_window_exceeded" => "length",
             "refusal" => "content_filter",
             _ => "stop"
-        });
-        chunk["usage"] = new JsonObject
-        {
-            ["prompt_tokens"] = use.Prompt,
-            ["completion_tokens"] = use.Output,
-            ["completion_tokens_details"] = new JsonObject
-            {
-                ["reasoning_tokens"] = end.Usage.OutputTokensDetails?.ThinkingTokens
-            },
-            ["cost"] = model.GetCost(use)
         };
-        return chunk;
+        return OnlineChat.CreateLastChunk(reason, use.Prompt, use.Output, end.Usage.OutputTokensDetails?.ThinkingTokens,
+            model.GetCost(use));
     }
-
-    private static JsonObject CreateChunk(JsonObject delta, string? finishReason = null) => new()
-    {
-        ["choices"] = new JsonArray(new JsonObject { ["delta"] = delta, ["finish_reason"] = finishReason })
-    };
-
-    /// <summary>Returns false when nobody is reading any more.</summary>
-    private static async Task<bool> WriteAsync(PipeWriter writer, string data) =>
-        !(await writer.WriteAsync(Encoding.UTF8.GetBytes($"data: {data}\n\n"))).IsCompleted;
-
-    // The API answers 502 because its own 401 means that FoxMem's key is wrong.
-    private static HttpResponseMessage CreateError(string message) => new(HttpStatusCode.BadGateway)
-    {
-        Content = JsonContent.Create(CreateErrorBody(message))
-    };
-
-    private static JsonObject CreateErrorBody(string message) => new()
-    {
-        ["error"] = new JsonObject { ["message"] = message, ["type"] = "online_provider_error" }
-    };
 
     /// <summary>
     /// Describes a problem in FoxMem's own words. Anthropic's text could repeat part of the key or the chat, so it is
@@ -364,9 +266,6 @@ internal sealed class AnthropicChatProvider : IOnlineChatProvider
             _ => "Anthropic's reply was interrupted. Retry the message."
         };
     }
-
-    private static string? GetString(JsonNode? node) =>
-        node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 
     /// <summary>
     /// Prices are in US dollars for a million tokens. LongPromptRate multiplies them all when a prompt is over 100,000

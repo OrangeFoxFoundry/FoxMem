@@ -45,6 +45,24 @@ public sealed class OnlineAccessTests : IDisposable
     }
 
     [Theory]
+    [InlineData("openai", "sk-ant-api03-not-a-real-key-0123456789-0123456789", false)]
+    [InlineData("anthropic", "sk-proj-not-a-real-key-0123456789-0123456789", false)]
+    [InlineData("openai", "sk-proj-not-a-real-key-0123456789-0123456789", true)]
+    [InlineData("anthropic", "sk-ant-api03-not-a-real-key-0123456789-0123456789", true)]
+    // Neither company says that its keys will always start the same way.
+    [InlineData("openai", "new-style-not-a-real-key-0123456789-0123456789", true)]
+    [InlineData("anthropic", "new-style-not-a-real-key-0123456789-0123456789", true)]
+    public void RefusesAnotherProvidersKey(string id, string key, bool accepted)
+    {
+        var access = CreateWithoutEncryption(_folder);
+        var provider = OnlineProvider.Available.Single(p => p.Id == id);
+        var error = Record.Exception(() => access.SaveKey(provider, key));
+        Assert.Equal(accepted, error is null);
+        Assert.Equal(accepted ? key : null, access.GetKey(provider));
+        Assert.DoesNotContain(key, error?.Message ?? "");
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("not hex")]
     [InlineData("00FF00FF")]

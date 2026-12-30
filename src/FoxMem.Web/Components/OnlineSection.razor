@@ -45,8 +45,11 @@
                     <p class="muted">
                         Used this month: @Money.Describe(status.Spent). Chat warns you at 80%, and asks before each
                         message once the budget is used up. One reply can still go a little over. This is FoxMem's own
-                        estimate, using prices from December 2026. It doesn't include other apps, or all of a stopped
-                        reply, so check your <a href="https://platform.claude.com/spending/billing" target="_blank" rel="noopener noreferrer">balance with Anthropic</a> too. Leave it blank for no budget.
+                        estimate, using prices from December 2026. It doesn't include other apps, and it counts the most
+                        that a stopped reply could have cost, so check your balance with
+                        <a href="https://platform.claude.com/spending/billing" target="_blank" rel="noopener noreferrer">Anthropic</a>
+                        or <a href="https://platform.openai.com/settings/organization/billing" target="_blank" rel="noopener noreferrer">OpenAI</a>
+                        too. Leave it blank for no budget.
                     </p>
                 </div>
                 <div class="online-provider">
@@ -88,9 +91,10 @@
                         Reuse earlier messages to cut costs
                     </label>
                     <p class="muted">
-                        Asks the provider to keep the chat ready for five minutes after each message. Sending it again in
-                        that time costs much less. If you usually wait longer between messages, turn this off, as storing
-                        the chat costs a quarter more than sending it. Short chats cost the same either way.
+                        Asks the provider to keep the chat ready after each message, for five minutes with Anthropic and at
+                        least 30 with OpenAI. Sending it again in that time costs much less. If you usually wait longer
+                        between messages, turn this off, as storing the chat costs a quarter more than sending it. Short
+                        chats cost the same either way.
                     </p>
                 </div>
             }

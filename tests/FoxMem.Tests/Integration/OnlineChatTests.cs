@@ -16,7 +16,7 @@ namespace FoxMem.Tests.Integration;
 
 public sealed class OnlineChatTests
 {
-    private const string Key = "sk-test-not-a-real-key-0123456789-0123456789";
+    private const string Key = "test-not-a-real-key-0123456789-0123456789";
     private const string Reply = """{"choices":[{"finish_reason":"stop","message":{"content":"Online reply"}}]}""";
 
     [Theory]

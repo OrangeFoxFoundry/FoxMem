@@ -59,6 +59,14 @@ public sealed class OnlineAccess
                 "full key once, when you create it. If you can't copy it now, create a new one.");
         }
 
+        // The boxes are next to each other, and using a key sends it to that box's provider.
+        if (key.StartsWith("sk-", StringComparison.Ordinal) &&
+            key.StartsWith("sk-ant-", StringComparison.Ordinal) != (provider == OnlineProvider.Anthropic))
+        {
+            throw new InvalidDataException($"That looks like another provider's key, not one from {provider.Name}. " +
+                "Nothing was saved.");
+        }
+
         Write(KeyPath(provider), Convert.ToHexString(_encrypt(Encoding.Unicode.GetBytes(key))));
     }
 

@@ -43,7 +43,7 @@ These links work in the browser that FoxMem opened. In any other, FoxMem asks yo
 
 You can switch **Learn memories** and **Retrieve memories** on or off independently in chat. Learning also needs to be enabled in the launcher. To save something straight away, start a message with "please remember that..." and FoxMem [asks before saving it](docs/Chat.md#asking-foxmem-to-remember-something). Suggestions and retrieval can both miss things.
 
-You can also chat with [Claude, using your own API key](docs/Chat.md#online-models). This is off by default, and it sends those chats to Anthropic.
+You can also chat with [Claude or GPT models, using your own API key](docs/Chat.md#online-models). This is off by default, and it sends those chats to Anthropic or OpenAI.
 
 You can change a conversation's model between messages. See [Chat](docs/Chat.md), [Reviewing candidates](docs/Candidates.md) and [Backing up and restoring](docs/Backup.md) for more.
 
@@ -93,7 +93,7 @@ Point an OpenAI-compatible client at `http://127.0.0.1:5000/v1` and use your loc
 
 With a local chat model, your chats, approved memories and model inference stay on your computer. The Windows launcher checks GitHub for updates on startup unless you untick **Check GitHub when FoxMem starts**. You choose when to install an update. Downloading a model from **Discover** contacts Hugging Face.
 
-If you turn on [online models](docs/Chat.md#online-models), the chats that use one are sent to its provider. Anthropic is the only one so far. FoxMem doesn't add your memories to those chats unless you [allow it](docs/Chat.md#letting-an-online-model-see-memories), but if you switch an existing chat to an online model, its earlier replies may repeat some. Chats with local models still stay on your computer.
+If you turn on [online models](docs/Chat.md#online-models), the chats that use one are sent to its provider, Anthropic or OpenAI. FoxMem doesn't add your memories to those chats unless you [allow it](docs/Chat.md#letting-an-online-model-see-memories), but if you switch an existing chat to an online model, its earlier replies may repeat some. Chats with local models still stay on your computer.
 
 Keep the services on loopback. Apart from online models, FoxMem only connects to chat and embedding servers on this computer. They receive your prompts and selected memories, so only use servers you trust. Treat your database, backups, conversation history, API keys and launcher logs as private. Please [report security issues privately](SECURITY.md).
 

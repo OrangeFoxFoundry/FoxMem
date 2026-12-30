@@ -27,7 +27,7 @@ dotnet format whitespace --folder . --verify-no-changes
 | `FoxMem.Providers` | OpenAI-compatible chat and embedding clients, and the keys and switches for online models |
 | `FoxMem.Storage.Sqlite` | Memories, chat sessions, full-text search, vectors and backups |
 | `FoxMem.ModelManagement` | Model library, downloads and the managed chat `llama-server` |
-| `FoxMem.Api` | HTTP API, background workers, dependency injection and the Claude chat client |
+| `FoxMem.Api` | HTTP API, background workers, dependency injection and the Claude and OpenAI chat clients |
 | `FoxMem.Web` | Blazor interface. Reaches data through the API |
 | `FoxMem.Launcher` | Starts and stops the local services, with their logs and launcher settings. Not tied to Windows |
 | `FoxMem.Desktop` | Windows launcher window, updates and key storage. Downloads the embedding model during setup |
