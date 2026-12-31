@@ -23,7 +23,7 @@ Add models and set the default on **Models**. Set the context size and GPU layer
 
 ## Online models
 
-You can chat with Claude or GPT models using your own Anthropic or OpenAI API key. Each provider is off until you [add its key in the launcher](Windows.md#online-models) and turn it on in **Settings**, for example with **Allow OpenAI models in chat**. FoxMem never picks an online model for you. The model list, the chat and each reply name the provider, such as **Online: OpenAI**.
+You can chat with Claude or GPT models using your own Anthropic or OpenAI API key. Each provider is off until you [add its key in the launcher](Windows.md#online-models) and turn it on in **Settings**, for example with **Allow OpenAI models**. FoxMem never picks an online model for you. The model list, the chat and each reply name the provider, such as **Online: OpenAI**.
 
 FoxMem lists only the models it knows and your key can use: Claude Opus 5.6, Sonnet 5.6, Haiku 5.5 and Fable 5.2, and GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.1 Terra and GPT-6 Luna.
 
@@ -32,7 +32,7 @@ FoxMem lists only the models it knows and your key can use: Claude Opus 5.6, Son
 - Each message sends the conversation so far to the provider of the model you chose, with a short instruction from FoxMem. FoxMem only connects to `api.anthropic.com` for Anthropic and `api.openai.com` for OpenAI.
 - FoxMem doesn't add your memories unless you [allow it in that chat](#letting-an-online-model-see-memories). If the chat started on a local model, earlier replies may already include details from them.
 - FoxMem asks before a chat with messages in it moves to an online provider, or from one to the other. You can switch back to a local model or turn a provider off at any time, but you can't take back anything already sent.
-- Finding, suggesting and comparing memories stays on your computer. Online chats don't suggest memories. If you ask FoxMem to remember something, it only checks for conflicts if a local model is already loaded.
+- Finding, suggesting and comparing memories for chat stays on your computer. The only other place that can send memories is **Organise memories**, if you [choose an online model there](Candidates.md#organising-with-an-online-model). Online chats don't suggest memories. If you ask FoxMem to remember something, it only checks for conflicts if a local model is already loaded.
 
 Each provider keeps what you send under its own rules. This is what they said in December 2026, so check the current policies.
 
@@ -106,7 +106,7 @@ These apply to local models. [Online models](#letting-an-online-model-see-memori
 
 Start a message or sentence with a phrase such as "please remember that..." or "save this: ...". FoxMem shows the exact text and asks **Save this as a memory?** before you get a reply.
 
-- **Save** adds the memory straight away, without a candidate to review.
+- **Save** adds the memory straight away, without a candidate to review. It has no subject or tags until you [organise your memories](Candidates.md#organising-memories).
 - **Edit** changes the text first. FoxMem can't tell when a detail is missing, so add anything the memory needs to make sense later, such as which motorcycle a torque figure is for.
 - **Cancel** saves nothing.
 

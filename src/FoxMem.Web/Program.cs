@@ -55,6 +55,8 @@ void AddApiClient<TClient>(TimeSpan timeout) where TClient : class
 
 AddApiClient<FoxMemApiClient>(TimeSpan.FromSeconds(15));
 AddApiClient<ChatApiClient>(TimeSpan.FromMinutes(10));
+// The first suggestion can wait for a model to load.
+AddApiClient<MemoryCategoryApiClient>(TimeSpan.FromMinutes(5));
 AddApiClient<ModelApiClient>(TimeSpan.FromMinutes(4));
 AddApiClient<CandidateReviewApiClient>(TimeSpan.FromSeconds(45));
 AddApiClient<OnlineApiClient>(TimeSpan.FromSeconds(15));

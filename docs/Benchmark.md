@@ -18,7 +18,7 @@ Close FoxMem, as the benchmark uses ports 8080 and 8081. Then run this from the 
 dotnet run --project benchmarks/FoxMem.Benchmark --configuration Release -p:EnableSourceLink=false
 ```
 
-To run only some parts, add `--` and their names, for example `-- retrieval duplicates`. The parts are `extraction`, `retrieval` and `duplicates`. Press Ctrl+C to stop early.
+To run only some parts, add `--` and their names, for example `-- retrieval duplicates`. The parts are `extraction`, `retrieval`, `duplicates` and `organise`. Press Ctrl+C to stop early.
 
 The benchmark uses a temporary database, which it deletes afterwards. It does not read or change your memories, chats or model settings.
 
@@ -31,6 +31,7 @@ The benchmark uses the same services, prompts, limits and time limits as the API
 | Extraction | 15 messages | Does it suggest the facts worth keeping, and nothing else? |
 | Retrieval | 20 questions about 28 memories | Does chat receive the memories that help, and none when nothing fits? |
 | Duplicates | 13 candidates against the same memories | Does it spot repeated, extra, conflicting and new facts? |
+| Organise | The same 28 memories, with their subjects and tags removed | Does search get better once the model has [filed them again](Candidates.md#organising-memories)? |
 
 Each part reports separate steps, so you can see where a mistake starts. In retrieval, a memory that search finds but chat never receives was dropped by reranking. The **No local model** lines show what an [online chat](Chat.md#letting-an-online-model-see-memories) would be sent if no local model was loaded to check the memories. In duplicates, the relationship to the matching memory can be right while the overall advice is wrong.
 

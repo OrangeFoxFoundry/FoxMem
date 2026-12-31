@@ -96,6 +96,8 @@ app.MapBackupEndpoints();
 app.MapMemoryExtractionEndpoints();
 app.MapMemoryCandidateEndpoints();
 
+app.MapMemoryCategoryEndpoints();
+
 if (builder.Configuration.GetValue<bool>("FoxMem:Resolution:Enabled"))
 {
     app.MapMemoryResolutionEndpoints();

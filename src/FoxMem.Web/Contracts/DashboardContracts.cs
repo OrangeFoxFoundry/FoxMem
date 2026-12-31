@@ -16,6 +16,14 @@ public sealed record MemoryDto(
     DateTimeOffset? CreatedAt = null,
     string? SourceConversationId = null);
 
+/// <summary>How a memory is filed.</summary>
+public sealed record MemoryCategoriesDto(string Type, string? Subject, string[] Tags);
+
+public sealed record MemoryCategoryChangeDto(Guid Id, DateTimeOffset UpdatedAt, string Type, string? Subject,
+    string[] Tags);
+
+public sealed record MemoryCategoryUndoDto(int Count, DateTimeOffset ChangedAt);
+
 /// <summary>What FoxMem already holds that is close to a new memory.</summary>
 public sealed record SimilarMemoriesDto(MemoryDto? SameText, MemoryDto[] Similar, bool MentionsSecret);
 

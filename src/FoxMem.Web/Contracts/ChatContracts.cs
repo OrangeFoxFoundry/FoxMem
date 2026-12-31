@@ -30,7 +30,24 @@ public sealed record SummaryOffer(bool IsManual, string? Error = null);
 public sealed record MemoryOffer(bool HasLocalModel, bool IsWaiting);
 
 /// <summary>Price is only known for online models.</summary>
-public sealed record ChatProviderModel(string Id, string? Name = null, OnlinePrice? Price = null);
+public sealed record ChatProviderModel(string Id, string? Name = null, OnlinePrice? Price = null)
+{
+    /// <summary>Names the model for a list. An online one also shows its provider, and whether it costs the least or most.</summary>
+    public string Describe(IEnumerable<ChatProviderModel> models)
+    {
+        if (OnlineModel.Parse(Id) is not { } online)
+        {
+            return Name ?? Id;
+        }
+
+        var prices = models.Select(m => m.Price?.Output).OfType<decimal>().ToArray();
+        var price = prices.Length < 2 || Price is null ? ""
+            : Price.Output == prices.Min() ? ", lowest cost"
+            : Price.Output == prices.Max() ? ", highest cost" : "";
+        return $"{Name ?? online.Name} (Online: {online.ProviderName}{price})";
+    }
+}
+
 public sealed record ChatModelList(ChatProviderModel[] Data);
 
 /// <summary>Failed names the providers whose models could not be listed.</summary>

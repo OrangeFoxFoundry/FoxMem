@@ -130,12 +130,12 @@ public sealed class SqliteBackupTests : IDisposable
         var memory = await AddMemoryAsync(new SqliteMemoryStore(ConnectionString), "Keep me");
         SqliteConnection.ClearAllPools();
         // Simulate the previous schema by removing everything from version 6 onwards.
-        Scalar(DatabasePath, "DROP TABLE chat_summaries; DROP TABLE chat_messages; DROP TABLE chat_sessions; PRAGMA user_version = 5;");
+        Scalar(DatabasePath, "DROP TABLE memory_category_undo; DROP TABLE chat_summaries; DROP TABLE chat_messages; DROP TABLE chat_sessions; PRAGMA user_version = 5;");
 
         var (memories, chats, backup) = CreateStores();
         var copy = Path.Combine(_folder, "foxmem.before-update.foxmem");
         Assert.Equal(5L, Scalar(copy, "PRAGMA user_version;"));
-        Assert.Equal(10L, Scalar(DatabasePath, "PRAGMA user_version;"));
+        Assert.Equal(11L, Scalar(DatabasePath, "PRAGMA user_version;"));
 
         await memories.DeleteAsync("local", memory.Id, ct);
         await using (var file = File.OpenRead(copy))

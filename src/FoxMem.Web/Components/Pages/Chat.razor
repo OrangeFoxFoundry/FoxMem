@@ -51,7 +51,7 @@
                         }
                         @foreach (var model in ViewModel.Models)
                         {
-                            <option value="@model.Id">@DescribeModel(model)</option>
+                            <option value="@model.Id">@model.Describe(ViewModel.Models)</option>
                         }
                     </select>
                     @if (ViewModel.Online is not null)
@@ -646,17 +646,6 @@
         {
             _copyStatus = "Clipboard unavailable. Select and copy the text manually.";
         }
-    }
-
-    private string DescribeModel(ChatProviderModel model) => OnlineModel.Parse(model.Id) is { } online
-        ? $"{model.Name ?? online.Name} (Online: {online.ProviderName}{DescribePrice(model)})" : model.Name ?? model.Id;
-
-    private string DescribePrice(ChatProviderModel model)
-    {
-        var prices = ViewModel.Models.Select(m => m.Price?.Output).OfType<decimal>().ToArray();
-        return prices.Length < 2 || model.Price is not { } price ? ""
-            : price.Output == prices.Min() ? ", lowest cost"
-            : price.Output == prices.Max() ? ", highest cost" : "";
     }
 
     private string DescribeWriter(string id, OnlineModel writer, TokenUseDto? tokens)

@@ -75,6 +75,41 @@ internal static class OnlineChat
         return chunk;
     }
 
+    /// <summary>Waits for a whole reply, for work where a part of one is no use.</summary>
+    public static async Task<OnlineReply> ReadReplyAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        await using var stream = await response.Content.ReadAsStreamAsync(ct);
+        using var reader = new StreamReader(stream);
+        if (!response.IsSuccessStatusCode)
+        {
+            return OnlineReply.Failed(JsonNode.Parse(await reader.ReadToEndAsync(ct)));
+        }
+
+        var text = new StringBuilder();
+        decimal? cost = null;
+        string? reason = null;
+        while (await reader.ReadLineAsync(ct) is { } line)
+        {
+            if (!line.StartsWith("data:", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var data = JsonNode.Parse(line[5..]);
+            if (data?["error"] is not null)
+            {
+                return OnlineReply.Failed(data);
+            }
+
+            var choice = data?["choices"]?[0];
+            text.Append(choice?["delta"]?["content"]?.GetValue<string>());
+            reason = choice?["finish_reason"]?.GetValue<string>() ?? reason;
+            cost = data?["usage"]?["cost"]?.GetValue<decimal>() ?? cost;
+        }
+
+        return new OnlineReply(text.ToString().Trim(), reason, cost);
+    }
+
     // The API answers 502 because its own 401 means that FoxMem's key is wrong.
     public static HttpResponseMessage CreateError(string message) => new(HttpStatusCode.BadGateway)
     {
@@ -105,4 +140,13 @@ internal static class OnlineChat
 
     public static string? GetString(JsonNode? node) =>
         node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+}
+
+/// <summary>A whole reply, or the reason that there is none. Error is in FoxMem's own words, so it is safe to show.</summary>
+internal sealed record OnlineReply(string Text, string? FinishReason, decimal? Cost, bool HasFailed = false,
+    string? Error = null)
+{
+    // The providers' clients write these messages, not the providers.
+    public static OnlineReply Failed(JsonNode? body) =>
+        new("", null, null, HasFailed: true, body?["error"]?["message"]?.GetValue<string>());
 }

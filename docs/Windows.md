@@ -25,7 +25,7 @@ FoxMem works without these. To chat with Claude or GPT models, select **Online m
 
 Copy the key straight away, because the full key is only shown once. It is encrypted for your Windows account and saved in `%LOCALAPPDATA%\FoxMem\Online`, outside the database. Backups never include it, and it is never shown in the browser. Select **Remove** to delete it.
 
-Then turn on **Allow Anthropic models in chat** or **Allow OpenAI models in chat** in **Settings**. Read [Online models](Chat.md#online-models) first, as it explains what is sent and what it costs.
+Then turn on **Allow Anthropic models** or **Allow OpenAI models** in **Settings**. Read [Online models](Chat.md#online-models) first, as it explains what is sent and what it costs.
 
 If you use `Start-FoxMem.ps1`, run `.\Start-FoxMem.ps1 -SetAnthropicKey` or `.\Start-FoxMem.ps1 -SetOpenAIKey` to save a key. The two launchers share it.
 

@@ -17,6 +17,7 @@
                 disabled="@(ViewModel.IsLoading || ViewModel.IsSaving || ViewModel.Error is not null || ViewModel.Draft is not null)">
             Add memory
         </button>
+        <a class="foxmem-button" href="/memories/organise">Organise</a>
         <button type="button" class="foxmem-button" @onclick="RefreshAsync" disabled="@(ViewModel.IsLoading || ViewModel.IsSaving)">
             @(ViewModel.IsLoading ? "Refreshing..." : "↻ Refresh")
         </button>

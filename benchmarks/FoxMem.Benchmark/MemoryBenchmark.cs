@@ -29,7 +29,9 @@ internal sealed class MemoryBenchmark
         _warnings = warnings;
     }
 
-    public async Task StoreMemoriesAsync(CancellationToken cancellationToken)
+    /// <param name="cancellationToken">Stops the run.</param>
+    /// <param name="categorised">Whether to keep the subjects and tags from the dataset.</param>
+    public async Task StoreMemoriesAsync(CancellationToken cancellationToken, bool categorised = true)
     {
         var store = _services.GetRequiredService<IMemoryStore>();
         var savedAt = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
@@ -40,20 +42,25 @@ internal sealed class MemoryBenchmark
             {
                 Id = CreateId(memory.Key),
                 UserId = UserId,
-                Subject = memory.Subject,
+                Subject = categorised ? memory.Subject : null,
                 Content = memory.Content,
-                Type = memory.Type,
-                Tags = memory.Tags,
+                Type = categorised ? memory.Type : MemoryType.Semantic,
+                Tags = categorised ? memory.Tags : [],
                 CreatedAt = savedAt,
                 UpdatedAt = savedAt
             }, cancellationToken);
         }
 
+        await IndexAsync(_data.Memories.Length, cancellationToken);
+    }
+
+    private async Task IndexAsync(int expected, CancellationToken cancellationToken)
+    {
         var result = await _services.GetRequiredService<MemoryEmbeddingIndexer>().IndexAsync(UserId, cancellationToken);
 
-        if (result.Indexed != _data.Memories.Length)
+        if (result.Indexed != expected)
         {
-            throw new InvalidDataException($"Only {result.Indexed} of {_data.Memories.Length} memories were indexed.");
+            throw new InvalidDataException($"Only {result.Indexed} of {expected} memories were indexed.");
         }
     }
 
@@ -97,7 +104,7 @@ internal sealed class MemoryBenchmark
         }, TimeSpan.FromMinutes(2), [found, correct, quiet, allowed], cancellationToken);
     }
 
-    public async Task<SectionResult> RunRetrievalAsync(CancellationToken cancellationToken)
+    public async Task<SectionResult> RunRetrievalAsync(string name, CancellationToken cancellationToken)
     {
         var search = _services.GetRequiredService<HybridMemoryRetriever>();
         var retriever = _services.GetRequiredService<IMemoryRetriever>();
@@ -112,7 +119,7 @@ internal sealed class MemoryBenchmark
         var strictCorrect = new Tally("No local model: given and relevant");
         var strictQuiet = new Tally("No local model: rightly given none");
 
-        return await RunAsync("Retrieval", _data.Retrieval, item => item.Question, async (item, token) =>
+        return await RunAsync(name, _data.Retrieval, item => item.Question, async (item, token) =>
         {
             searched.Total += item.Relevant.Length;
             kept.Total += item.Relevant.Length;
@@ -153,6 +160,50 @@ internal sealed class MemoryBenchmark
             var results = await source.SearchAsync(UserId, question, limit, token);
             return results.Select(result => keys[result.Memory.Id]).ToArray();
         }
+    }
+
+    /// <summary>
+    /// Removes every subject and tag, lets the model file the memories again and compares search before and after.
+    /// The memories stay as the model filed them, so this has to be the last part.
+    /// </summary>
+    public async Task<SectionResult[]> RunOrganiseAsync(CancellationToken cancellationToken)
+    {
+        await StoreMemoriesAsync(cancellationToken, categorised: false);
+        var before = await RunRetrievalAsync("Retrieval with no categories", cancellationToken);
+
+        var categoriser = _services.GetRequiredService<IMemoryCategoriser>();
+        var usable = new Tally("Usable suggestions");
+        var distinct = new Tally("Suggestions with a subject of their own");
+        var types = new Tally("Types that match the dataset");
+        var changes = new List<MemoryCategoryChange>();
+        var memories = (await _services.GetRequiredService<IMemoryStore>().GetAllAsync(UserId, cancellationToken))
+            .ToDictionary(memory => memory.Id);
+
+        var organised = await RunAsync("Organise", _data.Memories, item => item.Content, async (item, token) =>
+        {
+            usable.Total++;
+            // The page also passes the newest suggestions first.
+            var subjects = changes.Select(change => change.Categories.Subject!).Reverse().ToArray();
+            var suggestion = await categoriser.SuggestAsync(item.Content, subjects, token);
+            var isNew = !subjects.Contains(suggestion.Subject);
+            usable.Passed++;
+            distinct.Add(isNew ? 1 : 0, 1);
+            types.Add(suggestion.Type == item.Type ? 1 : 0, 1);
+            changes.Add(new MemoryCategoryChange(CreateId(item.Key), memories[CreateId(item.Key)].UpdatedAt, suggestion));
+
+            return new CaseResult(item.Content,
+                [$"{suggestion.Subject} ({suggestion.Type}): {string.Join(", ", suggestion.Tags)}"],
+                [
+                    .. isNew ? Array.Empty<string>() : [$"Subject used twice: {suggestion.Subject}"],
+                    .. suggestion.Type == item.Type ? Array.Empty<string>() : [$"Called {suggestion.Type}, not {item.Type}"]
+                ]);
+        }, TimeSpan.FromSeconds(60), [usable, distinct, types], cancellationToken);
+
+        var changed = await _services.GetRequiredService<IMemoryCategoryStore>()
+            .ApplyAsync(UserId, Guid.NewGuid(), changes, cancellationToken);
+        await IndexAsync(changed.Count, cancellationToken);
+        var after = await RunRetrievalAsync("Retrieval after organising", cancellationToken);
+        return [before, organised, after];
     }
 
     public async Task<SectionResult> RunDuplicatesAsync(CancellationToken cancellationToken)

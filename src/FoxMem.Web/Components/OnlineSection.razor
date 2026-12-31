@@ -10,7 +10,8 @@
             <p class="muted">
                 These are off by default. If you choose an online model for a chat, that chat's messages are sent to the
                 provider, which can keep them under its own rules. Memories are only sent if you allow it in
-                that chat. Finding, suggesting and comparing memories always stays on this computer.
+                that chat, or if you choose an online model on the Organise memories page, which asks you each time.
+                Finding, suggesting and comparing memories for chat always stays on this computer.
             </p>
             @foreach (var provider in _providers)
             {
@@ -18,7 +19,7 @@
                     <label>
                         <input type="checkbox" checked="@provider.On" disabled="@(_busy || !(provider.HasKey || provider.On))"
                                @onchange="() => SetAsync(provider)" />
-                        Allow @provider.Name models in chat
+                        Allow @provider.Name models
                     </label>
                     @if (!provider.HasKey)
                     {

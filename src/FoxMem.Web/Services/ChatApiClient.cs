@@ -106,11 +106,7 @@ public sealed class ChatApiClient
         using var request = new HttpRequestMessage(HttpMethod.Post, $"{SessionsPath}/{id}/summary");
         AllowOnline(request, overBudget);
         using var response = await _httpClient.SendAsync(request, ct);
-        if (!response.IsSuccessStatusCode && await ReadErrorAsync(response, ct) is { Type: not null } error)
-        {
-            throw CreateOnlineException(error) ?? new HttpRequestException(null, null, response.StatusCode);
-        }
-
+        await ThrowOnlineErrorAsync(response, ct);
         return await ReadResponseAsync<ChatSummary>(response, ct);
     }
 
@@ -123,9 +119,18 @@ public sealed class ChatApiClient
 
     // The web app's identity is proved by the web key, which Program.cs adds to every request. This only tells the API
     // whether the user has agreed to go over this month's budget.
-    private static void AllowOnline(HttpRequestMessage request, bool overBudget)
+    internal static void AllowOnline(HttpRequestMessage request, bool overBudget)
     {
         request.Headers.Add("X-FoxMem-Over-Budget", overBudget ? "true" : "false");
+    }
+
+    /// <summary>Throws an exception that explains why an online model could not be used, if the API said so.</summary>
+    internal static async Task ThrowOnlineErrorAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        if (!response.IsSuccessStatusCode && await ReadErrorAsync(response, ct) is { Type: not null } error)
+        {
+            throw CreateOnlineException(error) ?? new HttpRequestException(null, null, response.StatusCode);
+        }
     }
 
     /// <summary>Returns null if the message may not be safe to show.</summary>

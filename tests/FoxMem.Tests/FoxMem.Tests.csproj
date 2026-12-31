@@ -41,6 +41,8 @@
     <Compile Include="../../src/FoxMem.Web/Services/FoxMemApiClient.cs" Link="Web/FoxMemApiClient.cs" />
     <Compile Include="../../src/FoxMem.Web/Services/BackupApiClient.cs" Link="Web/BackupApiClient.cs" />
     <Compile Include="../../src/FoxMem.Web/ViewModels/MemoriesViewModel.cs" Link="Web/MemoriesViewModel.cs" />
+    <Compile Include="../../src/FoxMem.Web/Services/MemoryCategoryApiClient.cs" Link="Web/MemoryCategoryApiClient.cs" />
+    <Compile Include="../../src/FoxMem.Web/ViewModels/OrganiseViewModel.cs" Link="Web/OrganiseViewModel.cs" />
   </ItemGroup>
 
   <ItemGroup>

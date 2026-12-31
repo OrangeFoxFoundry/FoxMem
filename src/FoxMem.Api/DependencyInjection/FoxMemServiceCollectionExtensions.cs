@@ -44,6 +44,14 @@ public static class FoxMemServiceCollectionExtensions
                 return new SqliteMemoryCandidateStore(connectionString);
             });
 
+        services.AddSingleton<IMemoryCategoryStore>(
+            provider =>
+            {
+                _ = provider.GetRequiredService<SqliteMemoryStore>();
+
+                return new SqliteMemoryCategoryStore(connectionString);
+            });
+
         services.AddSingleton<IMemoryResolutionStore>(
             provider =>
             {
@@ -360,6 +368,7 @@ public static class FoxMemServiceCollectionExtensions
             new MemoryResolverOptions(Model: model, EnableThinking: section.GetValue<bool?>("EnableThinking")));
 
         services.AddScoped<IMemoryResolver, OpenAiMemoryResolver>();
+        services.AddScoped<IMemoryCategoriser, OpenAiMemoryCategoriser>();
         services.AddScoped<MemoryResolutionService>(provider =>
             new MemoryResolutionService(
                 provider.GetRequiredService<IMemoryStore>(),

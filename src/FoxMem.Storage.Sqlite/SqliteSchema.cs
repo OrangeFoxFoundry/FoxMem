@@ -4,7 +4,7 @@ namespace FoxMem.Storage.Sqlite;
 
 internal static class SqliteSchema
 {
-    internal const int CurrentVersion = 10;
+    internal const int CurrentVersion = 11;
 
     public static void Initialise(string connectionString)
     {
@@ -103,6 +103,12 @@ internal static class SqliteSchema
         if (version == 9)
         {
             MigrateToVersion10(connection, transaction);
+            version = 10;
+        }
+
+        if (version == 10)
+        {
+            MigrateToVersion11(connection, transaction);
         }
 
         transaction.Commit();
@@ -466,6 +472,33 @@ internal static class SqliteSchema
             ALTER TABLE chat_messages ADD COLUMN memories TEXT CHECK (json_valid(memories));
 
             PRAGMA user_version = 10;
+            """;
+        command.ExecuteNonQuery();
+    }
+
+    private static void MigrateToVersion11(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        // Only the latest run is kept. Deleting a memory deletes its row here too, as tags can repeat its words.
+        command.CommandText = """
+            CREATE TABLE memory_category_undo (
+                user_id TEXT NOT NULL,
+                memory_id TEXT NOT NULL,
+                run_id TEXT NOT NULL,
+                changed_at TEXT NOT NULL,
+                old_type INTEGER NOT NULL,
+                old_subject TEXT,
+                old_tags TEXT NOT NULL,
+                new_type INTEGER NOT NULL,
+                new_subject TEXT,
+                new_tags TEXT NOT NULL,
+                PRIMARY KEY (user_id, memory_id),
+                FOREIGN KEY (user_id, memory_id)
+                    REFERENCES memories(user_id, id) ON DELETE CASCADE
+            );
+
+            PRAGMA user_version = 11;
             """;
         command.ExecuteNonQuery();
     }

@@ -32,6 +32,30 @@ To use the new information, edit the existing memory and reject the candidate. Y
 
 Open [Memories](http://127.0.0.1:5001/memories) and select **Add memory**. Only the text is required. FoxMem won't add the same text twice, but this form doesn't check for similar or conflicting memories.
 
+## Organising memories
+
+Memories you save yourself, such as with "please remember that...", have no subject or tags. They show as **Uncategorised**, and FoxMem can only find them by their text. To fill these in, open **Memories**, select **Organise** and then **Suggest categories**.
+
+- Your local model reads each memory and suggests a subject, a type and tags. Your memories stay on your computer unless you [choose an online model](#organising-with-an-online-model).
+- Nothing changes until you select **Accept** or **Accept all**. You can change a suggestion first, or **Skip** it.
+- Only the subject, type and tags change. The text and dates stay as they are.
+- **Undo** puts back the categories from before your latest run. It leaves out any memory whose categories you changed again since. You can undo it later too, until you accept something from a new run.
+- Choose **All of them** to check memories that already have a subject.
+
+FoxMem leaves out expired memories, any over 4,000 characters and any that mention terms such as "password" or "API key". Suggestions you haven't accepted are lost when you leave the page. The model can be wrong, so read its suggestions, especially from a small model.
+
+FoxMem warns you if two memories would have the same subject. [It won't approve a candidate](#conflicts) whose subject is already used, so give each memory a subject of its own, such as `vehicles.motorcycle.tyres`.
+
+### Organising with an online model
+
+If you use [online models](Chat.md#online-models), you can choose one under **Which model?**. The page always starts with your local model, and FoxMem shows a warning and waits for your answer before every online run. **Always let Anthropic see memories** and **Always let OpenAI see memories** don't skip that warning, as they are only for chats.
+
+- The provider gets the full text of every memory in the run, one at a time, including anything private. It also gets up to 60 subjects that your other memories use, so that related ones are filed together.
+- The provider can keep them [under its own rules](Chat.md#what-is-sent), even if you delete the memory in FoxMem. **You can't take back anything already sent.**
+- FoxMem doesn't send memories or subjects that mention terms such as "password" or "API key". It can miss other secrets, so check first.
+- The provider charges your account. The warning shows a rough estimate, and the cost counts towards your **Monthly budget**. If the budget runs out, FoxMem stops the run. It only goes over the budget if you agree.
+- **Stop** waits for the memory being checked, as you would still pay for it.
+
 ## Correcting a memory
 
 Open [Memories](http://127.0.0.1:5001/memories) and select **Details** next to the memory.
@@ -45,4 +69,4 @@ Keyword search uses the change straight away. With local models running, FoxMem 
 
 Deleting a memory does not change your chats or the candidate it came from, so the words can still appear there. FoxMem may suggest the memory again if you mention it in chat.
 
-You can also use the API with your FoxMem API key. `POST /api/memories/similar` takes the `content` of a new memory and returns any with the same text and up to three similar ones. `POST /api/memories/compare` also takes a `model` and compares the text using the chat model. Neither saves anything. `DELETE /api/memories/{id}` removes a memory. `PUT /api/memories/{id}` replaces the whole memory, so include every field you want to keep.
+You can also use the API with your FoxMem API key. `POST /api/memories/similar` takes the `content` of a new memory and returns any with the same text and up to three similar ones. `POST /api/memories/compare` also takes a `model` and compares the text using the chat model. Neither saves anything. `DELETE /api/memories/{id}` removes a memory. `PUT /api/memories/{id}` replaces the whole memory, so include every field you want to keep. `POST /api/memories/{id}/suggest-categories` asks the local model to file a memory and saves nothing. Other apps can't use an online model for this.

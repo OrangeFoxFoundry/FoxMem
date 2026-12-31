@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using FoxMem.Providers.Abstractions;
 using Microsoft.AspNetCore.Hosting;
@@ -135,6 +136,10 @@ public sealed class FoxMemApiFactory : WebApplicationFactory<Program>
         public int ChatCalls { get; private set; }
         public int? ContextSize { get; set; }
         public JsonObject? LastRequest { get; private set; }
+
+        /// <summary>What the model answers when the request is not streamed.</summary>
+        public Func<JsonObject, string> Reply { get; set; } = _ => """{"relationship":"duplicate"}""";
+
         public static string StreamResponse =>
             "data: {\"choices\":[{\"delta\":{\"content\":\"" + new string('x', 18000) + "\"}}]}\n\n" +
             "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n" +
@@ -171,18 +176,10 @@ public sealed class FoxMemApiFactory : WebApplicationFactory<Program>
                 });
             }
 
-            return Respond("""
-                {
-                    "choices": [
-                        {
-                            "finish_reason": "stop",
-                            "message": {
-                                "content": "{\"relationship\":\"duplicate\"}"
-                            }
-                        }
-                    ]
-                }
-                """);
+            return Respond(JsonSerializer.Serialize(new
+            {
+                choices = new[] { new { finish_reason = "stop", message = new { content = Reply(request) } } }
+            }));
         }
 
         public Task<int?> GetContextSizeAsync(CancellationToken cancellationToken = default) =>

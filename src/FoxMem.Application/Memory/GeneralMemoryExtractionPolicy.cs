@@ -21,6 +21,9 @@ public sealed class GeneralMemoryExtractionPolicy
     /// <summary>Looks for terms such as "password". This is not a complete check for private information.</summary>
     public static bool MentionsSecret(string text) => SecretPattern.IsMatch(text);
 
+    /// <summary>Whether this is a dot-separated subject, such as "equipment.3d_printer".</summary>
+    internal static bool IsSubject(string subject) => subject.Length <= 128 && SubjectPattern.IsMatch(subject);
+
     public GeneralMemoryCandidate? Validate(string originalMessage, GeneralMemoryCandidate candidate)
     {
         if (!CanProcess(originalMessage))
@@ -41,7 +44,7 @@ public sealed class GeneralMemoryExtractionPolicy
         var evidence = candidate.Evidence;
         var tags = candidate.Tags;
 
-        if (string.IsNullOrWhiteSpace(subject) || subject.Length > 128 || !SubjectPattern.IsMatch(subject))
+        if (string.IsNullOrWhiteSpace(subject) || !IsSubject(subject))
         {
             return null;
         }

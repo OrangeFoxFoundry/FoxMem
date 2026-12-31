@@ -26,9 +26,9 @@ public sealed record MemoryRequest(
             errors["content"] = ["Content is too long."];
         }
 
-        if (Type is null || !Enum.IsDefined(Type.Value))
+        foreach (var (name, messages) in ValidateCategories(Type, Subject, Tags))
         {
-            errors["type"] = ["Invalid memory type."];
+            errors[name] = messages;
         }
 
         if (!double.IsFinite(Importance) || Importance is < 0 or > 1)
@@ -41,24 +41,41 @@ public sealed record MemoryRequest(
             errors["confidence"] = ["Confidence must be between 0 and 1."];
         }
 
-        if (Subject?.Length > 256)
-        {
-            errors["subject"] = ["Subject is too long."];
-        }
-
         if (SourceConversationId?.Length > 256)
         {
             errors["sourceConversationId"] = ["Source conversation ID is too long."];
         }
 
-        if (Tags is not null &&
-            (Tags.Length > 32 || Tags.Any(tag => string.IsNullOrWhiteSpace(tag) || tag.Length > 100)))
+        return errors;
+    }
+
+    internal static Dictionary<string, string[]> ValidateCategories(MemoryType? type, string? subject, string[]? tags)
+    {
+        var errors = new Dictionary<string, string[]>();
+
+        if (type is null || !Enum.IsDefined(type.Value))
+        {
+            errors["type"] = ["Invalid memory type."];
+        }
+
+        if (subject?.Length > 256)
+        {
+            errors["subject"] = ["Subject is too long."];
+        }
+
+        if (tags is not null &&
+            (tags.Length > 32 || tags.Any(tag => string.IsNullOrWhiteSpace(tag) || tag.Length > 100)))
         {
             errors["tags"] = ["Invalid memory tags."];
         }
 
         return errors;
     }
+
+    internal static string[] CleanTags(string[]? tags) => tags?
+        .Select(tag => tag.Trim())
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToArray() ?? [];
 
     public Memory ToMemory(string userId, Memory? existing = null)
     {
@@ -72,10 +89,7 @@ public sealed record MemoryRequest(
             Type = Type!.Value,
             Subject = Subject?.Trim(),
 
-            Tags = Tags?
-                .Select(tag => tag.Trim())
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToArray() ?? [],
+            Tags = CleanTags(Tags),
 
             Importance = Importance,
             Confidence = Confidence,

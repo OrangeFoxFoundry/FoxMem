@@ -244,6 +244,7 @@ public sealed class SqliteChatSessionStoreTests : IDisposable
             connection.Open();
             using var command = connection.CreateCommand();
             command.CommandText = """
+                DROP TABLE memory_category_undo;
                 DROP TABLE chat_summaries;
                 ALTER TABLE chat_messages DROP COLUMN memories;
                 ALTER TABLE chat_messages DROP COLUMN model;
@@ -275,7 +276,7 @@ public sealed class SqliteChatSessionStoreTests : IDisposable
         {
             connection.Open();
             using var command = connection.CreateCommand();
-            command.CommandText = "DROP TABLE chat_summaries; DROP TABLE chat_messages; DROP TABLE chat_sessions; PRAGMA user_version = 5;";
+            command.CommandText = "DROP TABLE memory_category_undo; DROP TABLE chat_summaries; DROP TABLE chat_messages; DROP TABLE chat_sessions; PRAGMA user_version = 5;";
             command.ExecuteNonQuery();
         }
 

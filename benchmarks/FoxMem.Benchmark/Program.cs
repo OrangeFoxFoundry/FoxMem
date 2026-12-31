@@ -15,7 +15,7 @@ namespace FoxMem.Benchmark;
 
 internal static class Program
 {
-    private static readonly string[] Sections = ["extraction", "retrieval", "duplicates"];
+    private static readonly string[] Sections = ["extraction", "retrieval", "duplicates", "organise"];
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -91,11 +91,12 @@ internal static class Program
 
                 foreach (var section in Sections.Intersect(sections))
                 {
-                    results.Add(section switch
+                    results.AddRange(section switch
                     {
-                        "extraction" => await benchmark.RunExtractionAsync(cancellationToken),
-                        "retrieval" => await benchmark.RunRetrievalAsync(cancellationToken),
-                        _ => await benchmark.RunDuplicatesAsync(cancellationToken)
+                        "extraction" => [await benchmark.RunExtractionAsync(cancellationToken)],
+                        "retrieval" => [await benchmark.RunRetrievalAsync("Retrieval", cancellationToken)],
+                        "duplicates" => [await benchmark.RunDuplicatesAsync(cancellationToken)],
+                        _ => await benchmark.RunOrganiseAsync(cancellationToken)
                     });
                 }
             }

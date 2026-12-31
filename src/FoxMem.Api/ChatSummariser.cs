@@ -100,48 +100,20 @@ internal static class ChatSummariser
 
     private static async Task<(string Text, decimal? Cost)> ReadAsync(HttpResponseMessage response, CancellationToken ct)
     {
-        await using var stream = await response.Content.ReadAsStreamAsync(ct);
-        using var reader = new StreamReader(stream);
-        if (!response.IsSuccessStatusCode)
+        var reply = await OnlineChat.ReadReplyAsync(response, ct);
+        if (reply.HasFailed)
         {
-            throw new ChatSummaryException(FindError(JsonNode.Parse(await reader.ReadToEndAsync(ct))));
+            throw new ChatSummaryException(reply.Error ?? "The model could not write a summary.");
         }
 
-        var text = new StringBuilder();
-        decimal? cost = null;
-        string? reason = null;
-        while (await reader.ReadLineAsync(ct) is { } line)
-        {
-            if (!line.StartsWith("data:", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            var data = JsonNode.Parse(line[5..]);
-            if (data?["error"] is not null)
-            {
-                throw new ChatSummaryException(FindError(data));
-            }
-
-            var choice = data?["choices"]?[0];
-            text.Append(choice?["delta"]?["content"]?.GetValue<string>());
-            reason = choice?["finish_reason"]?.GetValue<string>() ?? reason;
-            cost = data?["usage"]?["cost"]?.GetValue<decimal>() ?? cost;
-        }
-
-        var summary = text.ToString().Trim();
         // An unfinished summary would lose part of the chat without anyone noticing.
-        return reason switch
+        return reply.FinishReason switch
         {
-            "stop" when summary.Length is > 0 and <= ChatSummary.MaxContentLength => (summary, cost),
+            "stop" when reply.Text.Length is > 0 and <= ChatSummary.MaxContentLength => (reply.Text, reply.Cost),
             "content_filter" => throw new ChatSummaryException("The model declined to summarise this chat."),
             _ => throw new ChatSummaryException("The model did not finish the summary.")
         };
     }
-
-    // The provider writes these messages in FoxMem's own words, so they are safe to show.
-    private static string FindError(JsonNode? body) =>
-        body?["error"]?["message"]?.GetValue<string>() ?? "The model could not write a summary.";
 }
 
 /// <summary>The summary failed. The message is safe to show.</summary>

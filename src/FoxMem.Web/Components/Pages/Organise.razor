@@ -1,0 +1,261 @@
+@page "/memories/organise"
+@namespace FoxMem.Web.Components.Pages
+@using FoxMem.Core.Models
+@using FoxMem.Web.Services
+@using FoxMem.Web.ViewModels
+@implements IDisposable
+@inject FoxMemApiClient MemoryApi
+@inject MemoryCategoryApiClient CategoryApi
+@inject ChatApiClient ChatApi
+
+<PageTitle>FoxMem - Organise memories</PageTitle>
+
+<div class="page-heading">
+    <div>
+        <h1>Organise memories</h1>
+    </div>
+    <a class="foxmem-button" href="/memories">Back to Memories</a>
+</div>
+
+@if (ViewModel.IsLoading)
+{
+    <div class="foxmem-panel" role="status">Loading memories...</div>
+}
+else
+{
+    <section class="foxmem-panel" aria-labelledby="organise-start">
+        <h2 id="organise-start">Suggest categories</h2>
+        <p class="muted">
+            A model reads each memory and suggests a subject, a type and tags, which help FoxMem find it again.
+            Nothing changes until you accept it, and the text of a memory never changes.
+        </p>
+        <fieldset class="organise-scope" disabled="@ViewModel.IsRunning">
+            <legend>Which memories?</legend>
+            <label class="memory-check">
+                <input type="radio" name="scope" checked="@(!ViewModel.IncludeAll)" @onchange="() => ViewModel.ChooseScope(false)" />
+                Uncategorised (@ViewModel.UncategorisedCount)
+            </label>
+            <label class="memory-check">
+                <input type="radio" name="scope" checked="@ViewModel.IncludeAll" @onchange="() => ViewModel.ChooseScope(true)" />
+                All of them (@ViewModel.MemoryCount)
+            </label>
+        </fieldset>
+        @if (ViewModel.OnlineModels.Length > 0)
+        {
+            <label class="memory-field organise-model">
+                <span>Which model?</span>
+                <select disabled="@ViewModel.IsRunning" value="@(ViewModel.Model?.Id ?? "")"
+                        @onchange="args => ViewModel.ChooseModel(args.Value?.ToString())">
+                    <option value="">Your local model</option>
+                    @foreach (var model in ViewModel.OnlineModels)
+                    {
+                        <option value="@model.Id">@model.Describe(ViewModel.OnlineModels)</option>
+                    }
+                </select>
+            </label>
+        }
+        @if (ViewModel.Online is { } online)
+        {
+            <p class="organise-place organise-online">
+                <strong>Online: @online.ProviderName.</strong>
+                @(ViewModel.IsRunning ? "FoxMem is sending your memories, one at a time." : "FoxMem asks you before it sends any memories.")
+            </p>
+        }
+        else
+        {
+            <p class="organise-place muted">Your memories stay on this computer.</p>
+        }
+        @if (ViewModel.OnlineError is { } onlineError)
+        {
+            <p class="muted" role="status">@onlineError</p>
+        }
+        @if (ViewModel is { Offer: { } offer, Online: { } recipient })
+        {
+            var count = offer.Memories.Count == 1 ? "1 memory" : $"{offer.Memories.Count:N0} memories";
+            <div class="settings-danger organise-offer" role="alert">
+                <p><strong>Send @count to @recipient.ProviderName?</strong></p>
+                <ul>
+                    <li>
+                        @recipient.ProviderName gets the <strong>full text</strong> of each one, including anything
+                        private, such as your health, money or other people. It also gets subjects that your other
+                        memories use.
+                    </li>
+                    <li>
+                        <strong>You can't take back anything already sent.</strong> @recipient.ProviderName can keep it
+                        under its own rules, even if you delete the memory here.
+                        @if (FindPolicy(recipient) is { } policy)
+                        {
+                            <a href="@policy" target="_blank" rel="noopener noreferrer">Read what @recipient.ProviderName keeps</a>
+                        }
+                    </li>
+                    <li>
+                        FoxMem leaves out memories that mention terms such as "password" or "API key". It can miss
+                        others, so check for anything secret first.
+                    </li>
+                    <li>
+                        @recipient.ProviderName charges your account@(offer.Cost is { } cost ? $", very roughly {Money.Describe(cost).Replace("about ", "")} for this" : "").
+                        @if (offer.IsOverBudget)
+                        {
+                            <strong>This month's budget is used up, so this goes over it.</strong>
+                        }
+                    </li>
+                </ul>
+                <p>Your local model can do this without sending anything, and it's free.</p>
+                <div class="memory-page-actions">
+                    <button type="button" class="foxmem-button" disabled="@ViewModel.IsSaving" @onclick="ViewModel.CancelOffer">Cancel</button>
+                    <button type="button" class="candidate-reject" disabled="@ViewModel.IsSaving" @onclick="AcceptOfferAsync">Send @count to @recipient.ProviderName</button>
+                </div>
+            </div>
+        }
+        <div class="memory-page-actions">
+            @if (ViewModel.IsRunning)
+            {
+                <button type="button" class="candidate-reject" disabled="@ViewModel.IsStopping" @onclick="ViewModel.Stop">
+                    @(ViewModel.IsStopping ? "Stopping after this one..." : "Stop")
+                </button>
+            }
+            else if (ViewModel.Offer is null)
+            {
+                <button type="button" class="candidate-primary" disabled="@(ViewModel.TargetCount == 0 || ViewModel.IsSaving)" @onclick="StartAsync">
+                    @(ViewModel.Suggestions.Count > 0 ? "Start again" : "Suggest categories")
+                </button>
+            }
+            @if (ViewModel is { Undo: { } undo, IsRunning: false })
+            {
+                <button type="button" class="foxmem-button" disabled="@ViewModel.IsSaving" @onclick="ViewModel.UndoAsync">
+                    Undo @undo.Count from @undo.ChangedAt.ToLocalTime().ToString("dd MMM 'at' HH:mm")
+                </button>
+            }
+        </div>
+        @if (ViewModel.IsRunning)
+        {
+            <div role="status" class="organise-progress">
+                <progress max="@ViewModel.Total" value="@ViewModel.Checked" aria-label="Memories checked"></progress>
+                <span>
+                    Checked @ViewModel.Checked of @ViewModel.Total.
+                    @(ViewModel.Checked == 0 && ViewModel.Online is null ? "The model may need up to three minutes to load first." : "You can review suggestions while it works.")
+                </span>
+            </div>
+        }
+        else if (ViewModel.Total > 0)
+        {
+            <p class="muted">
+                Checked @ViewModel.Checked of @ViewModel.Total.
+                @(ViewModel.Unchanged > 0 ? $"{ViewModel.Unchanged} needed no change." : "")
+                @ViewModel.Spending
+            </p>
+        }
+        else if (ViewModel.TargetCount == 0 && ViewModel.Error is null)
+        {
+            <p class="muted">@(ViewModel.MemoryCount == 0 ? "You have no memories yet." : "Every memory has a subject. Choose All of them to check them again.")</p>
+        }
+    </section>
+
+    @if (ViewModel.Error is { } error)
+    {
+        <div class="candidate-alert candidate-error" role="alert">@error</div>
+    }
+    @if (ViewModel.Notice is { } notice)
+    {
+        <div class="candidate-alert candidate-success" role="status">@notice</div>
+    }
+
+    @if (ViewModel.Suggestions.Count > 0)
+    {
+        <section class="foxmem-panel" aria-labelledby="organise-review">
+            <div class="section-heading">
+                <div>
+                    <h2 id="organise-review">Review @ViewModel.Suggestions.Count @(ViewModel.Suggestions.Count == 1 ? "suggestion" : "suggestions")</h2>
+                    <p class="muted">You can change a suggestion before you accept it. Undo covers the latest run only.</p>
+                </div>
+                <button type="button" class="candidate-primary" disabled="@(ViewModel.IsSaving || ViewModel.IsRunning)" @onclick="ViewModel.ApplyAllAsync">
+                    @(ViewModel.IsSaving ? "Saving..." : "Accept all")
+                </button>
+            </div>
+            @foreach (var item in ViewModel.Suggestions)
+            {
+                <article class="organise-item" @key="item">
+                    <p class="memory-content">@item.Memory.Content</p>
+                    <p class="organise-now">
+                        Now: <span class="memory-subject">@(string.IsNullOrWhiteSpace(item.Memory.Subject) ? "Uncategorised" : item.Memory.Subject)</span>,
+                        @item.Memory.Type, @(item.Memory.Tags is { Length: > 0 } tags ? string.Join(", ", tags) : "no tags")
+                    </p>
+                    <fieldset class="organise-fields" disabled="@ViewModel.IsSaving">
+                        <label class="memory-field">
+                            <span>Subject</span>
+                            <input type="text" maxlength="256" @bind="item.Subject" />
+                        </label>
+                        <label class="memory-field">
+                            <span>Type</span>
+                            <select @bind="item.Type">
+                                @foreach (var type in Enum.GetNames<MemoryType>())
+                                {
+                                    <option value="@type.ToLowerInvariant()">@type</option>
+                                }
+                            </select>
+                        </label>
+                        <label class="memory-field">
+                            <span>Tags, separated by commas</span>
+                            <input type="text" maxlength="3300" @bind="item.Tags" />
+                        </label>
+                        <div class="candidate-buttons">
+                            <button type="button" class="foxmem-button" @onclick="() => ViewModel.Skip(item)">Skip</button>
+                            <button type="button" class="candidate-primary" @onclick="() => ViewModel.ApplyAsync(item)">Accept</button>
+                        </div>
+                    </fieldset>
+                    @if (ViewModel.IsShared(item))
+                    {
+                        <p class="candidate-warning">
+                            Another memory has this subject. If they say different things, make this one more specific, as
+                            FoxMem won't approve a candidate with a subject that is already used.
+                        </p>
+                    }
+                </article>
+            }
+        </section>
+    }
+
+    @if (ViewModel.Skipped.Count > 0)
+    {
+        <section class="foxmem-panel" aria-labelledby="organise-skipped">
+            <h2 id="organise-skipped">Left alone</h2>
+            <p class="muted">You can add a subject and tags to these yourself with Edit on the Memories page.</p>
+            <ul class="organise-skipped">
+                @foreach (var (memory, reason) in ViewModel.Skipped)
+                {
+                    <li><span class="memory-content">@memory.Content</span><span class="muted">@reason</span></li>
+                }
+            </ul>
+        </section>
+    }
+}
+
+@code {
+    private OrganiseViewModel ViewModel = default!;
+
+    protected override Task OnInitializedAsync()
+    {
+        ViewModel = new OrganiseViewModel(MemoryApi, CategoryApi, ChatApi);
+        // The memories don't wait for the providers, which can be slow to answer.
+        return Task.WhenAll(LoadAsync(), ViewModel.LoadOnlineModelsAsync());
+    }
+
+    private async Task LoadAsync()
+    {
+        await ViewModel.LoadAsync();
+        StateHasChanged();
+    }
+
+    private Task StartAsync() => ViewModel.StartAsync(() => InvokeAsync(StateHasChanged));
+
+    private Task AcceptOfferAsync() => ViewModel.AcceptOfferAsync(() => InvokeAsync(StateHasChanged));
+
+    private static string? FindPolicy(OnlineModel model) => model.Provider switch
+    {
+        "anthropic" => "https://platform.claude.com/docs/en/manage-claude/api-and-data-retention",
+        "openai" => "https://developers.openai.com/api/docs/guides/your-data",
+        _ => null
+    };
+
+    public void Dispose() => ViewModel.Dispose();
+}

@@ -5,8 +5,8 @@ namespace FoxMem.Providers.Abstractions;
 
 /// <summary>
 /// Sends chats to a company's servers. It is separate from <see cref="ILlmProvider"/> so that suggesting, reranking
-/// and comparing memories cannot reach an online model by mistake. Only the chat gateway may send chats with it, which
-/// includes asking for a summary of the same chat.
+/// and comparing memories cannot reach an online model by mistake. Only the chat gateway may use it, which includes
+/// asking for a summary of the same chat, and the Organise memories page once the user agrees to that run.
 /// </summary>
 public interface IOnlineChatProvider
 {

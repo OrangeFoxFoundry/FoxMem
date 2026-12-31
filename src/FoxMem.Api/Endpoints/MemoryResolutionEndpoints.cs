@@ -206,7 +206,7 @@ public static class MemoryResolutionEndpoints
         }
     }
 
-    private static bool IsExpected(Exception exception) => exception is
+    internal static bool IsExpected(Exception exception) => exception is
         HttpRequestException or
         JsonException or
         InvalidDataException or

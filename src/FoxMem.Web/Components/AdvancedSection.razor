@@ -38,7 +38,7 @@
                 {
                     <p class="muted">
                         @(provider.On ? "Normally you choose this in each chat, and it starts off."
-                            : $"To use this, first allow {provider.Name} models in chat above. Then close and open this section.")
+                            : $"To use this, first allow {provider.Name} models above. Then close and open this section.")
                     </p>
                     <button type="button" disabled="@(_busy || !provider.On)" @onclick="() => _confirming = provider.Id">Turn on...</button>
                 }

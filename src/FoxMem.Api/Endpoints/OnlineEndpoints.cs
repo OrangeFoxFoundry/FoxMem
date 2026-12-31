@@ -71,7 +71,7 @@ public static class OnlineEndpoints
 
         if (request.On && !access.IsOn(provider))
         {
-            return Results.Problem($"Allow {provider.Name} models in chat first.", statusCode: 422);
+            return Results.Problem($"Allow {provider.Name} models first.", statusCode: 422);
         }
 
         return Save(() => access.SetAlwaysSendsMemories(provider, request.On));
